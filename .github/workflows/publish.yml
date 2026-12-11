@@ -9,15 +9,17 @@ permissions:
 
 jobs:
   build:
+    # Downstream safety: inherited jobs run only in the upstream repository.
+    if: github.repository == 'aws-samples/aws-auto-inventory'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: [3.9]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.10'
 
@@ -26,31 +28,33 @@ jobs:
       - run: pip install pyinstaller
       - run: pyinstaller --name aws-auto-inventory-${{ matrix.os }} --onefile scan.py
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.os == 'windows-latest'
         with:
           name: aws-auto-inventory-${{ matrix.os }}
           path: dist\aws-auto-inventory-windows-latest.exe
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: matrix.os != 'windows-latest'
         with:
           name: aws-auto-inventory-${{ matrix.os }}
           path: ./dist/aws-auto-inventory-${{ matrix.os }}
 
   release:
+    # Downstream safety: inherited jobs run only in the upstream repository.
+    if: github.repository == 'aws-samples/aws-auto-inventory'
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4.1.7
+      - uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e # v4.1.7
         with:
           name: aws-auto-inventory-ubuntu-latest
 
-      - uses: actions/download-artifact@v4.1.7
+      - uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e # v4.1.7
         with:
           name: aws-auto-inventory-macos-latest
 
-      - uses: actions/download-artifact@v4.1.7
+      - uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e # v4.1.7
         with:
           name: aws-auto-inventory-windows-latest
 
@@ -61,7 +65,7 @@ jobs:
       - run: mv aws-auto-inventory-windows-latest.exe aws-auto-inventory-windows.exe
 
       - name: Release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         if: startsWith(github.ref, 'refs/tags/')
         with:
           prerelease: true

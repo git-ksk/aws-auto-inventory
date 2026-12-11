@@ -4,6 +4,9 @@
 
 - [ ] Verify repository controls and full-history secret scan.
 - [ ] Audit inherited workflows, prevent fork publishing, pin actions and validate restricted CI before enabling it; require passing checks on main.
+  - [x] Prepare repository guards, immutable action references and downstream read-only CI; pass local syntax and policy tests.
+  - [ ] Merge reviewed CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks.
+  - [ ] Review actual action/dependency security and add upstream/downstream regression coverage before release.
 - [ ] Classify inherited alerts by affected execution/install path, ownership and evidence; track upstream fixes. Do not require wholesale remediation of unrelated upstream dependencies before beginning the HTML MVP.
 - [ ] For any supported combined scanner/report workflow, resolve and audit its actual dependencies and review a minimal safe scan definition and IAM permissions before recommending it. This gate is separate from offline HTML development.
 
