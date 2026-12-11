@@ -63,7 +63,8 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [x] Define bounds on additional HTML/DOM expansion, table width, depth and interaction cost. Measure representative fixtures against documented thresholds before acceptance; no silent truncation or regression of existing resource limits.
 - [x] Initial local fidelity, heterogeneous/unknown-shape, hostile-data, no-JavaScript, keyboard, browser, printing and scale regressions passed.
 - [x] Initial feature CI 48834809100 (including distribution and Moto) and independent static review passed at 58ee081.
-- [ ] Verify final versioned release candidate CI and obtain explicit merge/release authorization.
+- [x] Additional acceptance remediation: optional table rollback, bounded lazy browsing and legacy raw capacity boundary; both browser engines and local scale gates passed.
+- [ ] Verify remediated candidate CI, limited independent re-review and obtain explicit merge/release authorization.
 
 ### 0.3.0 — CloudShell and workflow validation
 

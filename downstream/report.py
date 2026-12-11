@@ -26,6 +26,7 @@ MAX_VIEW_NODES = 256
 MAX_VIEW_BYTES = 128 * 1024
 MAX_VIEW_TOTAL_NODES = 24000
 MAX_VIEW_TOTAL_BYTES = 8 * 1024 * 1024
+MAX_LAZY_SOURCE = 2 * 1024 * 1024
 STAMP = r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}(?:-\d{2})?"
 REGION = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+-\d+")
 API = re.compile(r"([a-z0-9][a-z0-9-]*)-([a-z][a-z0-9_]*)\.json")
@@ -234,9 +235,93 @@ VIEW_LABELS = {
            "印刷には絞り込み結果の完全なJSONを使用します。", "オブジェクト", "配列", "ルート値", "表示形式"),
 }
 
-STYLE += """article{min-width:0}.view-controls{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0}.view-controls button[aria-pressed=true]{font-weight:bold;border:2px solid #40536c}.params{display:grid;grid-template-columns:minmax(0, min(36%,16rem)) minmax(0,1fr);margin:.25rem 0;border-top:1px solid #d9dce2}.params dt,.params dd{min-width:0;margin:0;padding:.35rem .5rem;border-bottom:1px solid #d9dce2;overflow-wrap:anywhere}.params dt{font-family:ui-monospace,monospace;background:#f0f2f5}.params dd code,.structured code,.compact code{white-space:pre-wrap;overflow-wrap:anywhere;font:13px ui-monospace,monospace}.params details{min-width:0}.params details .params{grid-template-columns:minmax(0,1fr);margin-left:.25rem}.table-scroll{overflow:auto;max-width:100%}.compact table{border-collapse:collapse;width:100%}.compact th,.compact td{border:1px solid #d9dce2;text-align:left;padding:.4rem;vertical-align:top;overflow-wrap:anywhere}.print-note{font-size:.85rem}.raw{overflow-wrap:anywhere}@media(max-width:520px){body{padding:.5rem}.params{grid-template-columns:minmax(0,1fr)}.params dt{border-bottom:0}}@media print{.structured,.compact,.view-controls{display:none!important}.raw[hidden]{display:block!important}}"""
+COMPACT_STYLE = STYLE
+COMPACT_SCRIPT = """(()=>{const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];function apply(){const term=q.value.toLowerCase();for(const c of cards){const hide=!(filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value)&&(!term||c.textContent.toLowerCase().includes(term)));if(c.hidden!==hide)c.hidden=hide;}}q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));document.querySelectorAll('button[data-copy]').forEach(b=>b.addEventListener('click',async()=>{const p=b.parentElement.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}}));})();"""
+
+
+STYLE += """article{min-width:0}.view-controls{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0}.view-controls button[aria-pressed=true]{font-weight:bold;border:2px solid #40536c}.params{display:grid;grid-template-columns:minmax(0, min(36%,16rem)) minmax(0,1fr);margin:.25rem 0;border-top:1px solid #d9dce2}.params dt,.params dd{min-width:0;margin:0;padding:.35rem .5rem;border-bottom:1px solid #d9dce2;overflow-wrap:anywhere}.params dt{font-family:ui-monospace,monospace;background:#f0f2f5}.params dd code,.structured code,.compact code{white-space:pre-wrap;overflow-wrap:anywhere;font:13px ui-monospace,monospace}.params details{min-width:0}.params details .params{grid-template-columns:minmax(0,1fr);margin-left:.25rem}.table-scroll{overflow:auto;max-width:100%}.compact table{border-collapse:collapse;width:100%}.compact th,.compact td{border:1px solid #d9dce2;text-align:left;padding:.4rem;vertical-align:top;overflow-wrap:anywhere}.lazy-nav{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}.print-note{font-size:.85rem}.raw{overflow-wrap:anywhere}@media(max-width:520px){body{padding:.5rem}.params{grid-template-columns:minmax(0,1fr)}.params dt{border-bottom:0}}@media print{.structured,.compact,.view-controls{display:none!important}.raw[hidden]{display:block!important}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
-SCRIPT = """(()=>{const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}}function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}for(const c of cards){const controls=c.querySelector('.view-controls');if(controls){controls.hidden=false;for(const b of controls.querySelectorAll('button'))b.addEventListener('click',()=>choose(c,b.dataset.view));choose(c,'parameters');}const b=c.querySelector('button[data-copy]');if(b){b.hidden=false;b.addEventListener('click',async()=>{const p=c.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){if(controls)choose(c,'raw');const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}});}}document.querySelector('.controls').hidden=false;q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));})();"""
+SCRIPT = r"""(()=>{
+const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
+const ja=document.documentElement.lang==='ja', L=ja?{
+ browse:'設定項目を必要に応じて展開',raw:'元のJSONに戻る',obj:'オブジェクト',arr:'配列',root:'ルート値',prev:'前へ',next:'次へ',retry:'再試行',limit:'表示上限。別の階層を閉じるか元のJSONを使用してください。',fail:'構造化表示の上限または解析エラー。完全なJSONを使用してください。'
+}:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
+let active=null;
+function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
+function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}}
+function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
+function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,'raw');b.textContent=L.browse;c.querySelector('.view-fallback').hidden=false;}
+// Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
+// or place arbitrary object keys on a JavaScript object. All user text is assigned via textContent.
+function indexJson(src){
+ let i=0,count=0;
+ const ws=()=>{while(i<src.length&&' \n\r\t'.includes(src[i]))i++;};
+ function stringEnd(){if(src[i++]!=='"')throw Error('string');while(i<src.length){const ch=src[i++];if(ch==='"')return;if(ch==='\\')i++;}throw Error('unterminated string');}
+ function value(depth){
+  ws();if(++count>50000||depth>80||i>=src.length)throw Error('limit');
+  const start=i,ch=src[i], n={start,end:0,kind:ch,children:null};
+  if(ch==='{'||ch==='['){
+   i++;ws();const close=ch==='{'?'}':']';n.children=[];
+   if(src[i]!==close){while(true){
+    ws();let key;
+    if(ch==='{'){const a=i;stringEnd();key=src.slice(a,i);ws();if(src[i++]!==':')throw Error('colon');}
+    else key='['+n.children.length+']';
+    n.children.push({key,node:value(depth+1)});ws();
+    if(src[i]===close)break;if(src[i++]!==',')throw Error('comma');
+   }}
+   if(src[i++]!==close)throw Error('close');
+  }else if(ch==='"')stringEnd();
+  else{while(i<src.length&&!' ,]}\n\r\t'.includes(src[i]))i++;if(i===start)throw Error('literal');}
+  n.end=i;return n;
+ }
+ const root=value(0);ws();if(i!==src.length)throw Error('tail');return root;
+}
+function startLazy(c,b){
+ if(active&&active.c===c){closeLazy();return;}
+ closeLazy();const p=c.querySelector('.lazy'),raw=c.querySelector('pre'),src=raw.textContent;
+ try{
+  if(src.length>2097152)throw Error('source limit');
+  const root=indexJson(src);
+  active={c,p,b};
+  function literal(n){return element('code',src.slice(n.start,n.end));}
+  function member(key,n){
+   const dt=element('dt');dt.append(element('code',key));const dd=element('dd');dt.dataset.lazyRow='';
+   if(n.children&&n.children.length){
+    const d=element('details'),summary=element('summary',(n.kind==='{'?L.obj:L.arr)+' · '+n.children.length),body=element('div');
+    d.append(summary,body);dd.append(d);
+    d.addEventListener('toggle',()=>{if(!d.isConnected||!active||active.p!==p)return;if(d.open){if(!body.childNodes.length)page(body,n.children);}else body.replaceChildren();});
+   }else dd.append(literal(n));
+   return [dt,dd];
+  }
+  function page(host,items){
+   const nav=element('div'),rows=element('dl'),status=element('span'),prev=element('button',L.prev),next=element('button',L.next),retry=element('button',L.retry);
+   nav.className='lazy-nav';rows.className='params';status.setAttribute('role','status');
+   for(const x of [prev,next,retry])x.type='button';
+   nav.append(prev,status,next,retry);host.append(nav,rows);let offset=0;
+   function render(){
+    rows.replaceChildren();
+    const end=Math.min(offset+50,items.length),used=p.querySelectorAll('[data-lazy-row]').length;
+    prev.disabled=offset===0;next.disabled=end===items.length;retry.hidden=true;
+    status.textContent=(offset+1)+'–'+end+' / '+items.length;
+    if(used+end-offset>2000){status.textContent=L.limit;retry.hidden=false;return;}
+    for(let j=offset;j<end;j++)rows.append(...member(items[j].key,items[j].node));
+   }
+   prev.addEventListener('click',()=>{offset=Math.max(0,offset-50);render();});
+   next.addEventListener('click',()=>{offset+=50;render();});retry.addEventListener('click',render);render();
+  }
+  if(root.children&&root.children.length)page(p,root.children);
+  else{const dl=element('dl');dl.className='params';dl.append(...member(L.root,root));p.append(dl);}
+  choose(c,'lazy');b.textContent=L.raw;c.querySelector('.view-fallback').hidden=true;
+ }catch(_){closeLazy();p.replaceChildren();choose(c,'raw');b.textContent=L.browse;const notice=c.querySelector('.view-fallback');notice.hidden=false;notice.textContent=L.fail;}
+}
+for(const c of cards){
+ const controls=c.querySelector('.view-controls');
+ if(controls){controls.hidden=false;for(const b of controls.querySelectorAll('button'))b.addEventListener('click',()=>choose(c,b.dataset.view));choose(c,'parameters');}
+ const lazy=c.querySelector('button[data-lazy]');if(lazy){lazy.hidden=false;lazy.addEventListener('click',()=>startLazy(c,lazy));}
+ const b=c.querySelector('button[data-copy]');if(b){b.hidden=false;b.addEventListener('click',async()=>{const p=c.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){if(active&&active.c===c)closeLazy();if(controls)choose(c,'raw');const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}});}
+}
+document.querySelector('.controls').hidden=false;q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
+})();"""
 
 
 class ViewLimit(ValueError):
@@ -302,18 +387,24 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         table = (len(keys) <= 6 and all(len(json_string(k)) <= 80 for k in keys)
                  and all(set(row) == set(keys) and all(not isinstance(v, (list, dict)) and len(pretty(v)) <= 80 for v in row.values()) for row in value))
         if table:
-            emit('<section class="compact" data-view-panel="table" hidden><div class="table-scroll"><table><thead><tr>')
-            for key in keys:
-                charge()
-                emit(f'<th scope="col"><code>{esc(json_string(key))}</code></th>')
-            emit('</tr></thead><tbody>')
-            for row in value:
-                emit('<tr>')
+            checkpoint = len(fragments), nodes, size
+            try:
+                emit('<section class="compact" data-view-panel="table" hidden><div class="table-scroll"><table><thead><tr>')
                 for key in keys:
                     charge()
-                    emit(f'<td><code>{literal(row[key])}</code></td>')
-                emit('</tr>')
-            emit('</tbody></table></div></section>')
+                    emit(f'<th scope="col"><code>{esc(json_string(key))}</code></th>')
+                emit('</tr></thead><tbody>')
+                for row in value:
+                    emit('<tr>')
+                    for key in keys:
+                        charge()
+                        emit(f'<td><code>{literal(row[key])}</code></td>')
+                    emit('</tr>')
+                emit('</tbody></table></div></section>')
+            except ViewLimit:
+                length, nodes, size = checkpoint
+                del fragments[length:]
+                table = False
     return "".join(fragments), nodes, size, table
 
 
@@ -384,6 +475,9 @@ def _render(entries, root_name, lang, allow_structured):
                 append(markup)
             else:
                 append(f'<p class="muted view-fallback">{esc(fallback)}</p>')
+                if allow_structured and len(e.value.encode("utf-8")) <= MAX_LAZY_SOURCE:
+                    lazy_label = "Browse parameters on demand" if lang == "en" else "設定項目を必要に応じて展開"
+                    append(f'<button type="button" data-lazy hidden>{esc(lazy_label)}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
             append(f'<button type="button" data-copy hidden>{esc(copy)}</button><pre class="raw" data-view-panel="raw">{esc(e.value)}</pre>')
         append('</article>')
     append(f'<script>{SCRIPT}</script></body></html>')
@@ -395,7 +489,56 @@ def render(entries, root_name, lang):
         return _render(entries, root_name, lang, True)
     except InvalidSnapshot:
         # The optional derived view must not make a formerly accepted raw report fail.
-        return _render(entries, root_name, lang, False)
+        try:
+            return _render(entries, root_name, lang, False)
+        except InvalidSnapshot:
+            return render_compact(entries, root_name, lang)
+
+
+def render_compact(entries, root_name, lang):
+    title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
+    warning = ("Raw-only (size limit). Missing output proves neither absence nor success. Logs unparsed. Keep captured data private."
+               if lang == "en" else "容量上限のためJSONのみ。取得済み結果のみ表示。出力なしは不存在・成功を意味しません。ログ未解析。非公開で管理してください。")
+    csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
+           f"script-src 'sha256-{sha(COMPACT_SCRIPT)}'; style-src 'sha256-{sha(COMPACT_STYLE)}'")
+    out = []
+    size = 0
+
+    def append(fragment):
+        nonlocal size
+        # Join inserts one newline between fragments.
+        size += len(fragment.encode("utf-8")) + bool(out)
+        if size > MAX_RENDERED:
+            raise InvalidSnapshot("Complete HTML byte limit exceeded")
+        out.append(fragment)
+
+    for fragment in [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
+           f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
+           f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{COMPACT_STYLE}</style></head><body>',
+           f'<header><h1>{esc(title)}</h1><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
+           f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
+           f'<div class="controls"><label>{esc(search)}<input id="q" type="search"></label>']:
+        append(fragment)
+    for key, label in (("account", account), ("region", region), ("service", service), ("operation", "API")):
+        append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
+        for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
+            append(f'<option value="{esc(val)}">{esc(unknown if val == "~unknown" else val)}</option>')
+        append('</select></label>')
+    append('</div></header>')
+    if not entries:
+        append(f'<p>{esc(empty)}</p>')
+    for e in entries:
+        attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
+        heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
+        append(f'<article {attrs} class="{"error" if e.error else ""}"><h2>{esc(heading)}</h2>')
+        append(f'<p class="muted">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
+        if e.error:
+            append(f'<p>{esc(invalid)}: {esc(e.error)}</p>')
+        else:
+            append(f'<button type="button" data-copy>{esc(copy)}</button><pre>{esc(e.value)}</pre>')
+        append('</article>')
+    append(f'<script>{COMPACT_SCRIPT}</script></body></html>')
+    return "\n".join(out)
 
 
 def generate(root, output, lang):

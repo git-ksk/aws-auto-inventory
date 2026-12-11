@@ -50,6 +50,24 @@ try {
       const reset=performance.now()-now;
       console.log(JSON.stringify({browser:name,version:browser.version(),openMs:Math.round(open),searchMs:Math.round(search),resetMs:Math.round(reset),matches:1}));
       assert.ok(open<=limits.open,'open limit'); assert.ok(search<=limits.search,'search limit'); assert.ok(reset<=limits.search,'reset limit');
+      if(!structured){
+        const first=page.locator('article[data-operation=describe_records_0]');
+        const second=page.locator('article[data-operation=describe_records_1]');
+        now=performance.now();
+        await first.locator('button[data-lazy]').click();
+        await first.locator('.lazy details').first().locator('summary').first().click();
+        await first.locator('.lazy').getByText('"fictional-0-0"',{exact:true}).waitFor({timeout:limits.search});
+        const lazy=performance.now()-now;
+        assert.ok(lazy<=limits.search,'lazy expansion limit');
+        const last=first.locator('.lazy > dl > dd > details').last();
+        await last.locator('summary').first().click();
+        await last.getByText('"fictional-0-19"',{exact:true}).waitFor({timeout:limits.search});
+        await second.locator('button[data-lazy]').click();
+        assert.equal(await page.locator('.lazy:visible').count(),1);
+        assert.equal(await first.locator('pre').isVisible(),true);
+        assert.ok(await page.locator('[data-lazy-row]').count()<=2000);
+        console.log(JSON.stringify({browser:name,lazyExpansionMs:Math.round(lazy),firstLastVerified:true}));
+      }
       await context.close();
     }finally{await browser.close();}
   }

@@ -26,6 +26,18 @@ try {
     reports[lang] = join(temp, lang+'.html');
     execFileSync('python3',[join(repo,'downstream/report.py'),snapshot,'-o',reports[lang],'--lang',lang]);
   }
+  const lazyRoot=join(temp,'2026-01-02T12-00');
+  const lazyDir=join(lazyRoot,'us-east-1');
+  mkdirSync(lazyDir,{recursive:true});
+  for(const count of [10,20,65]){
+    const records=Array.from({length:count},(_,i)=>({InstanceId:'i-fictional-'+i,State:{Name:'running'},Tags:[{Key:'Name',Value:'東京 lazy'}],...Object.fromEntries(Array.from({length:30},(_,j)=>['Parameter'+j,'value-'+j]))}));
+    const raw=JSON.stringify({Reservations:[{Instances:records}],'hostile<key>':'</code><img src="https://example.invalid/lazy">',literal:'NUM_MARKER',escaped:'a\\b"c',empty:[],nil:null}).replace('"NUM_MARKER"','900719925474099312345');
+    writeFileSync(join(lazyDir,'ec2-get_'+count+'.json'),raw);
+  }
+  writeFileSync(join(lazyDir,'limits-get_rows.json'),JSON.stringify(Array.from({length:41},()=>Array.from({length:50},(_,i)=>i))));
+  writeFileSync(join(lazyDir,'limits-get_nodes.json'),JSON.stringify(Array.from({length:50000},()=>0)));
+  const lazyReport=join(temp,'lazy.html');
+  execFileSync('python3',[join(repo,'downstream/report.py'),lazyRoot,'-o',lazyReport,'--lang','en']);
   const engines = {chromium,webkit};
   const selected = process.env.REPORT_BROWSER;
   if (selected && !Object.hasOwn(engines,selected)) throw Error('Unsupported REPORT_BROWSER');
@@ -103,6 +115,60 @@ try {
           console.log('PASS',name,lang,'file://, values, search, four filters, copy fallback, print, no HTTP requests');
         } finally { await context.close(); }
       }
+      const lazyContext=await browser.newContext({offline:true});
+      try{
+        const page=await lazyContext.newPage(),errors=[],requests=[];
+        page.setDefaultTimeout(5000);
+        page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
+        await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}}));
+        await page.goto(pathToFileURL(lazyReport).href);
+        const card=n=>page.locator('article[data-operation=get_'+n+']');
+        for(const n of [10,20,65]){
+          const c=card(n);
+          await c.locator('[data-lazy]').click();
+          assert.equal(await page.locator('.lazy:visible').count(),1);
+          assert.equal(await c.locator('pre').isVisible(),false);
+          assert.equal(await c.locator('.lazy').getByText('900719925474099312345',{exact:true}).count(),1);
+          assert.equal(await c.locator('.lazy img').count(),0);
+          const a=c.locator('.lazy details').first();
+          await a.locator('summary').first().click();
+          const b=a.locator('details').first();await b.locator('summary').first().click();
+          const d=b.locator('details').first();await d.locator('summary').first().click();
+          const first=d.locator(':scope > div > dl > dd > details').first();await first.locator('summary').first().click();
+          await first.getByText('"i-fictional-0"',{exact:true}).waitFor();
+          if(n===65){
+            await d.locator('button').filter({hasText:/^Next$/}).first().click();
+            const last=d.locator(':scope > div > dl > dd > details').last();await last.locator('summary').first().click();
+            await last.getByText('"i-fictional-64"',{exact:true}).waitFor();
+            assert.equal(await d.getByText('51–65 / 65',{exact:true}).count(),1);
+            await d.locator('summary').first().click();
+            await page.waitForFunction(()=>document.querySelector('article[data-operation=get_65] .lazy details details details').querySelectorAll('[data-lazy-row]').length===0);
+          }
+        }
+        await page.locator('#q').fill('i-fictional-64');assert.equal(await page.locator('article:visible').count(),1);
+        await page.locator('#q').fill('');
+        await page.emulateMedia({media:'print'});assert.equal(await card(65).locator('pre').isVisible(),true);assert.equal(await page.locator('.lazy:visible').count(),0);
+        await page.emulateMedia({media:'screen'});
+        await card(65).locator('button[data-copy]').click();
+        await page.waitForFunction(()=>window.getSelection().toString().includes('900719925474099312345'));
+        assert.equal(await page.locator('.lazy:visible').count(),0);
+        const rows=page.locator('article[data-operation=get_rows]');
+        await rows.locator('[data-lazy]').click();
+        await rows.locator('.lazy details').evaluateAll(ds=>ds.forEach(d=>d.open=true));
+        await rows.getByText('Display limit.',{exact:false}).first().waitFor();
+        assert.ok(await rows.locator('[data-lazy-row]').count()<=2000);
+        await rows.locator('.lazy details').first().evaluate(d=>d.open=false);
+        await page.waitForFunction(()=>document.querySelector('article[data-operation=get_rows] .lazy details').querySelectorAll('[data-lazy-row]').length===0);
+        await rows.locator('button:visible').filter({hasText:/^Retry$/}).first().click();
+        assert.ok(await rows.locator('[data-lazy-row]').count()<=2000);
+        const tooMany=page.locator('article[data-operation=get_nodes]');
+        await tooMany.locator('[data-lazy]').click();
+        assert.equal(await tooMany.locator('pre').isVisible(),true);
+        assert.equal(await page.locator('.lazy:visible').count(),0);
+        assert.match(await tooMany.locator('.view-fallback').innerText(),/limit or parse error/);
+        assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+        console.log('PASS',name,'lazy EC2 10/20/65, pagination, fidelity, single active tree, row/node limits, raw copy, print, offline');
+      }finally{await lazyContext.close();}
       if (name === 'chromium') {
         const actual = await browser.newContext({offline:true, permissions:['clipboard-read','clipboard-write']});
         try {
@@ -126,6 +192,9 @@ try {
         assert.match(await page.locator('pre').first().innerText(),/東京/);
         assert.equal(await page.locator('.controls').isVisible(),false);
         assert.equal(await page.locator('button[data-copy]:visible').count(),0);
+        await page.goto(pathToFileURL(lazyReport).href);
+        assert.equal(await page.locator('button[data-lazy]:visible').count(),0);
+        assert.equal(await page.locator('pre:visible').count(),5);
         console.log('PASS',name,'no JavaScript');
       } finally { await nojs.close(); }
     } finally { await browser.close(); }

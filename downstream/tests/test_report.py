@@ -180,6 +180,7 @@ class ReportTests(unittest.TestCase):
         entries = report.read_snapshot(self.root)
         doc = report.render(entries, self.root.name, "ja")
         size = len(doc.encode("utf-8"))
+        size = len(report.render_compact(entries, self.root.name, "ja").encode())
         with patch.object(report, "MAX_RENDERED", size - 1):
             with self.assertRaisesRegex(report.InvalidSnapshot, "Complete HTML byte limit"):
                 report.generate(self.root, self.output, "ja")
@@ -275,6 +276,47 @@ class StructuredViewTests(unittest.TestCase):
         self.assertGreater(len(enhanced.encode()), len(plain.encode()))
         with patch.object(report, "MAX_RENDERED", len(plain.encode())):
             self.assertEqual(report.render(entries, self.root.name, "en"), plain)
-        with patch.object(report, "MAX_RENDERED", len(plain.encode())-1):
+        compact = report.render_compact(entries, self.root.name, "en")
+        with patch.object(report, "MAX_RENDERED", len(compact.encode())):
+            self.assertEqual(report.render(entries, self.root.name, "en"), compact)
+        with patch.object(report, "MAX_RENDERED", len(compact.encode())-1):
             with self.assertRaises(report.InvalidSnapshot):
                 report.render(entries, self.root.name, "en")
+
+    def test_optional_table_budget_keeps_tree(self):
+        import json
+        for count, columns in [(24,5),(26,5),(30,6)]:
+            value = report.parse(json.dumps([{f"k{j}":i for j in range(columns)} for i in range(count)]).encode())
+            markup,nodes,size,table = report.structured(value,"en")
+            self.assertFalse(table)
+            self.assertIn('class="structured"',markup)
+            self.assertNotIn('<table>',markup)
+            self.assertEqual(nodes,1+count*(1+columns))
+            self.assertEqual(markup.count('class="literal"'),count*columns)
+            self.assertEqual(size,len(markup.encode()))
+        value=report.parse(b'[{"a":1},{"a":2}]')
+        full,nodes,size,table=report.structured(value,"en")
+        self.assertTrue(table)
+        tree,_,_,table=report.structured(value,"en",byte_limit=len(full[:full.index('<section class="compact"')].encode()))
+        self.assertFalse(table)
+        self.assertNotIn('<table>',tree)
+
+    def test_legacy_byte_boundary_and_lazy_source_cap(self):
+        self.write("us-east-1/ec2-get_data.json",'{"a":"'+("x"*1000)+'"}')
+        entries=report.read_snapshot(self.root)
+        # Exact released 0.1.0 output bytes for this fixture (measured from tag).
+        for lang,old_size in [("en",4463),("ja",4628)]:
+            with self.subTest(lang=lang):
+                compact=report.render_compact(entries,self.root.name,lang)
+                self.assertLessEqual(len(compact.encode()),old_size)
+                with patch.object(report,"MAX_RENDERED",old_size):
+                    doc=report.render(entries,self.root.name,lang)
+                    self.assertEqual(doc,compact)
+                parser=Extract();parser.feed(doc)
+                self.assertEqual(parser.values,[entries[0].value])
+        with patch.object(report,"MAX_VIEW_SOURCE",1),patch.object(report,"MAX_LAZY_SOURCE",10):
+            doc=report.render(entries,self.root.name,"en")
+            self.assertNotIn('data-lazy hidden',doc)
+            self.assertIn('class="muted view-fallback"',doc)
+        with patch.object(report,"MAX_VIEW_SOURCE",1):
+            self.assertIn('data-lazy hidden',report.render(entries,self.root.name,"en"))
