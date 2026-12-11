@@ -33,7 +33,7 @@ def remote_head(url):
 
 
 def changed_sensitive(paths):
-    return [p for p in paths if p == ".github" or p.startswith((".github/", "downstream/")) or p in ("AGENTS.md", "SECURITY.md", ".gitignore")]
+    return [p for p in paths if p == ".github" or p.startswith((".github/", "downstream/")) or p in ("AGENTS.md", "SECURITY.md", ".gitignore", ".gitattributes", ".gitmodules")]
 
 
 def git(*args, cwd=ROOT):
@@ -54,7 +54,7 @@ def propose(old, new):
         raise RuntimeError("Remote changed or local main is not current; inspect and retry")
     git("merge-base", "--is-ancestor", old, base)
     git("merge-base", "--is-ancestor", old, new)
-    paths = git("diff", "--name-only", old, new).splitlines()
+    paths = git("diff", "--no-renames", "--name-only", "-z", old, new).split("\0")
     sensitive = changed_sensitive(paths)
     if sensitive:
         raise RuntimeError("Manual review required for upstream policy/workflow changes: " + ", ".join(sensitive))
@@ -83,14 +83,14 @@ def propose(old, new):
             git("add", "downstream/UPSTREAM_SHA", cwd=wt)
             git("commit", "-m", "chore: record upstream baseline " + new[:12], cwd=wt)
             git("diff", "--check", base, "HEAD", cwd=wt)
-            run("ruby", "downstream/tools/check_workflows.rb", cwd=wt)
-            run(sys.executable, "-m", "unittest", "discover", "-s", "downstream/tests", cwd=wt)
+            # Never execute newly fetched upstream source on an authenticated maintainer host.
+            # The read-only PR CI and maintainer review are the execution/acceptance boundary.
             if remote_head(ORIGIN) != base or remote_head(UPSTREAM) != new:
                 raise RuntimeError("A remote changed during preparation; retry with a fresh base")
             git("push", ORIGIN, "HEAD:refs/heads/" + branch, cwd=wt)
             print(run("gh", "pr", "create", "--repo", REPO, "--base", "main",
                       "--head", branch, "--draft", "--title", "chore: sync upstream " + new[:12],
-                      "--body", f"Upstream baseline: {old} -> {new}.\nLocal workflow policy and unit tests passed. Review security, full regression, compatibility and changelog before merge. No automated merge or release."))
+                      "--body", f"Upstream baseline: {old} -> {new}.\nLocal diff check passed; newly fetched code was not executed on the authenticated host. Require read-only PR CI, security review, full regression, compatibility and changelog before merge. No automated merge or release."))
         finally:
             # Only delete the disposable worktree created above, never a user's branch.
             git("worktree", "remove", "--force", str(wt))

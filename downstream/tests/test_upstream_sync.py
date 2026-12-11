@@ -24,9 +24,19 @@ class SyncTests(unittest.TestCase):
             propose.assert_not_called()
 
     def test_policy_changes_require_manual_review(self):
-        self.assertEqual(sync.changed_sensitive(["scan.py", ".github/workflows/release.yml", "downstream/report.py", "AGENTS.md"]),
-                         [".github/workflows/release.yml", "downstream/report.py", "AGENTS.md"])
+        self.assertEqual(sync.changed_sensitive(["scan.py", ".github/workflows/release.yml", "downstream/report.py", "AGENTS.md", ".gitattributes", ".gitmodules"]),
+                         [".github/workflows/release.yml", "downstream/report.py", "AGENTS.md", ".gitattributes", ".gitmodules"])
 
     def test_invalid_remote_sha(self):
         with self.assertRaises(RuntimeError):
             sync.valid_sha("main")
+
+    def test_propose_refuses_dirty_or_non_main(self):
+        with patch.object(sync, "git", return_value="feature"):
+            with self.assertRaisesRegex(RuntimeError, "clean local main"):
+                sync.propose("a" * 40, "b" * 40)
+
+    def test_propose_refuses_wrong_remote(self):
+        with patch.object(sync, "git", side_effect=["main", "", "https://example.invalid/repo"]):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected origin"):
+                sync.propose("a" * 40, "b" * 40)
