@@ -1,0 +1,24 @@
+name: Downstream CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workflow-policy:
+    if: github.repository == 'git-ksk/aws-auto-inventory'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify workflow isolation and permissions
+        run: ruby downstream/tools/check_workflows.rb
+      - name: Test workflow policy checker
+        run: python3 -m unittest discover -s downstream/tests -p 'test_workflow_policy.py' -v
