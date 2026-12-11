@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+import assert from 'node:assert/strict';
+import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, dirname} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {chromium, webkit} from 'playwright';
+
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const temp = mkdtempSync(join(tmpdir(), 'inventory-browser-'));
+const snapshot = join(temp, 'organization-2026-01-01T12-00');
+const values = [
+  ['000000000001/2026-01-01T12-01/ap-northeast-1/ec2-describe_instances.json', {Name:'東京 synthetic', nested:[false,null,{},[]], hostile:'</pre><script>window.injected=true</script><img src="https://example.invalid/x">'}],
+  ['000000000002/2026-01-01T12-01/us-east-1/s3-list_buckets.json', {Name:'Virginia synthetic'}],
+  ['000000000002/2026-01-01T12-01/us-east-1/future-service-get_settings.json', {Name:'Unknown service', count:17}],
+];
+try {
+  for (const [relative, value] of values) {
+    const path = join(snapshot, relative);
+    mkdirSync(dirname(path), {recursive:true});
+    writeFileSync(path, JSON.stringify(value));
+  }
+  const reports = {};
+  for (const lang of ['en','ja']) {
+    reports[lang] = join(temp, lang+'.html');
+    execFileSync('python3',[join(repo,'downstream/report.py'),snapshot,'-o',reports[lang],'--lang',lang]);
+  }
+  for (const [name, engine] of Object.entries({chromium,webkit})) {
+    const browser = await engine.launch({headless:true,timeout:30000});
+    try {
+      for (const lang of ['en','ja']) {
+        const context = await browser.newContext({offline:true});
+        try {
+          const requests = [], errors = [];
+          await context.route(/^https?:\/\//, async route => { requests.push(route.request().url()); await route.abort(); });
+          const page = await context.newPage();
+          page.setDefaultTimeout(5000);
+          page.on('request', req => { if (/^https?:/.test(req.url())) requests.push(req.url()); });
+          page.on('pageerror', err => errors.push(err.message));
+          await page.addInitScript(() => {
+            // Exercise file:// clipboard-denied selection fallback deterministically.
+            Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied');}}});
+          });
+          await page.goto(pathToFileURL(reports[lang]).href,{waitUntil:'load'});
+          assert.equal(await page.locator('html').getAttribute('lang'),lang);
+          assert.equal(await page.locator('article').count(),3);
+          assert.match(await page.locator('h1').innerText(),lang==='ja'?/構成情報/:/inventory report/);
+          const parsed = (await page.locator('pre').allTextContents()).map(JSON.parse);
+          assert.deepEqual(parsed,[values[0][1],values[2][1],values[1][1]]);
+          assert.equal(await page.locator('img').count(),0);
+          assert.equal(await page.evaluate(()=>typeof window.injected),'undefined');
+          const visible = () => page.locator('article:visible').count();
+          await page.locator('#q').fill('東京');
+          assert.equal(await visible(),1);
+          await page.locator('#q').fill('');
+          await page.locator('[data-filter=account]').selectOption('000000000002');
+          assert.equal(await visible(),2);
+          await page.locator('[data-filter=region]').selectOption('ap-northeast-1');
+          assert.equal(await visible(),0);
+          await page.locator('[data-filter=region]').selectOption('');
+          await page.locator('[data-filter=service]').selectOption('future-service');
+          assert.equal(await visible(),1);
+          await page.locator('[data-filter=operation]').selectOption('get_settings');
+          assert.equal(await visible(),1);
+          await page.locator('article:visible button').click();
+          await page.waitForFunction(()=>window.getSelection().toString().includes('Unknown service'));
+          await page.locator('#q').focus();
+          assert.equal(await page.locator('#q').evaluate(e=>document.activeElement===e),true);
+          await page.emulateMedia({media:'print'});
+          assert.equal(await page.locator('.controls').isVisible(),false);
+          assert.equal(await page.locator('article:visible pre').isVisible(),true);
+          assert.deepEqual(requests,[]);
+          assert.deepEqual(errors,[]);
+          console.log('PASS',name,lang,'file://, values, search, four filters, copy fallback, print, no HTTP requests');
+        } finally { await context.close(); }
+      }
+      const nojs = await browser.newContext({javaScriptEnabled:false,offline:true});
+      try {
+        const page=await nojs.newPage();
+        await page.goto(pathToFileURL(reports.en).href);
+        assert.equal(await page.locator('article:visible').count(),3);
+        assert.match(await page.locator('pre').first().innerText(),/東京/);
+        console.log('PASS',name,'no JavaScript');
+      } finally { await nojs.close(); }
+    } finally { await browser.close(); }
+  }
+} finally { rmSync(temp,{recursive:true,force:true}); }

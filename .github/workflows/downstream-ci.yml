@@ -13,7 +13,7 @@ jobs:
   workflow-policy:
     if: github.repository == 'git-ksk/aws-auto-inventory'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -29,3 +29,12 @@ jobs:
       - name: Run upstream-to-HTML Moto integration
         run: |
           "$RUNNER_TEMP/inventory-integration/bin/python" -m unittest discover -s downstream/integration -p 'test_*.py' -v
+      - name: Install pinned browser test dependencies
+        working-directory: downstream/browser
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium and WebKit
+        working-directory: downstream/browser
+        run: npx --no-install playwright install --with-deps chromium webkit
+      - name: Run offline browser E2E
+        working-directory: downstream/browser
+        run: npm test

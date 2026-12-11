@@ -16,14 +16,15 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 
 - [x] Verify initial `scan.py` output contracts at the pinned upstream baseline with synthetic fixtures and Moto: single-account and Organizations, two regions, nested responses, empty/failed calls and summary files; malformed inputs covered by unit tests. Live AWS and full API coverage are not implied.
 - [x] Implement initial standalone generator under `downstream/` with no AWS API calls and no additional runtime dependencies.
-- [ ] Produce a self-contained HTML file with service/account/region/API navigation, search, filters, readable nested settings, Japanese/English UI, copy fallback and print styling; preserve original keys, values, types and provenance for unknown services/fields without custom mappings.
-- [ ] Report parse failures and unknown/unsupported layouts explicitly; never silently drop files. Explain that missing scan results cannot establish absence of resources.
-- [ ] Escape HTML/JavaScript-sensitive input, avoid external assets and requests, document sensitive output handling. Use fictional sample data only.
+- [x] Produce a self-contained HTML file with service/account/region/API navigation, search, filters, readable nested settings, Japanese/English UI, copy fallback and print styling; preserve original keys, values, types and provenance for unknown services/fields without custom mappings.
+- [x] Report parse failures and unknown/unsupported layouts explicitly; never silently drop files. Explain that missing scan results cannot establish absence of resources.
+- [x] Escape HTML/JavaScript-sensitive input, avoid external assets and requests, document sensitive output handling. Use fictional sample data only.
 - [ ] Add deterministic value-fidelity, error, security and offline Chromium/WebKit E2E tests; verify upstream behavior remains unchanged.
   - [x] Initial local unit tests for value fidelity, layout, diagnostics, injection, limits and overwrite protection.
   - [x] In-process Moto integration for the unchanged upstream scanner, with fake credentials, network guards and all generated JSON values compared against rendered HTML.
-  - [ ] Browser E2E, broader fixtures and upstream regression.
-- [ ] Define scale limits and acceptance thresholds before formal acceptance; measure large synthetic fixtures and document limits.
+  - [x] Local offline Chromium/WebKit E2E (English/Japanese and no-JavaScript readability), with no observed HTTP(S) requests.
+  - [ ] Verify browser CI, broader fixtures and upstream regression.
+- [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
 - [ ] Obtain independent review and explicit release approval only after applicable acceptance criteria pass; use a separate report version/tag and downstream changelog.
 
