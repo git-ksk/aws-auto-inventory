@@ -47,6 +47,40 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
   - [ ] Observe the first scheduled run and the first real changed-upstream sync PR; review alerts at least weekly and promptly for material findings. Unattended write-enabled PR creation is not enabled.
 - [x] Track supported upstream SHA independently of downstream SemVer in UPSTREAM_SHA; initial compatibility tests exist.
   - [ ] Record future sync history and rerun full compatibility tests on upstream changes.
-- [ ] Evaluate improvements to report readability, optional masking, snapshot comparison and print views only after MVP acceptance and demonstrated need.
+- [ ] Continue reviewing usability and real-world needs without introducing mandatory per-service mappings.
 
 Out of scope initially: replacement scanners, new AWS API calls, persistent services, AI, Excel generation, architecture diagrams, automatic release publishing.
+
+## Next product milestones (direction agreed 2026-12-12 JST)
+
+The 0.1.0 standalone renderer is the foundation. Retain offline operation, original values/types, low maintenance and upstream independence. Do not replace the generic renderer with service-specific templates. Version numbers below are planning targets, not release commitments.
+
+### 0.2.0 — Structured parameter views
+
+- [ ] Specify a generic, schema-driven-by-shape presentation model before implementation. Default to vertical key/value parameter sheets with hierarchical navigation and collapsible nested values; keep raw JSON always available.
+- [ ] Support an optional compact list view for suitable object arrays. Offer tables only where their shape and width are useful; heterogeneous arrays, long values and nested structures must remain readable in the vertical/tree view. Do not guess business identifiers, omit fields or force every array into a table.
+- [ ] Preserve exact source keys, array order, value types, numeric lexemes, null/empty/missing distinctions and provenance across all views. Provide copy/search, keyboard access, Japanese/English labels, print/PDF styling and a usable no-JavaScript fallback.
+- [ ] Define bounds on additional HTML/DOM expansion, table width, depth and interaction cost. Measure representative fixtures against documented thresholds before acceptance; no silent truncation or regression of existing resource limits.
+- [ ] Add fidelity, heterogeneous/unknown-shape, hostile-data, no-JavaScript, accessibility, browser, printing, scale and distribution regression coverage. Review the design and implementation before release.
+
+### 0.3.0 — CloudShell and workflow validation
+
+- [ ] Validate offline rendering in an authorized CloudShell session using synthetic data.
+- [ ] Separately assess collector dependencies, safe minimal scan definitions, IAM, data exposure and cost before supporting an integrated collection workflow. No live AWS API or paid operations without authorization.
+
+### 0.4.0 — Explicitly selected comparison views
+
+- [ ] Compare user-selected inputs/resources with settings vertically and selected environments or resources horizontally; no inferred environment identity or automatic matching by guessed resource keys.
+- [ ] Define matching/provenance rules, typed equality, arrays/order, absent vs null/empty, missing/uncollected outputs and observed differences without claiming a resource was deleted merely because its scan output is absent. Preserve source JSON and clearly label incomplete/ambiguous comparisons.
+- [ ] Keep comparison optional; maintain independent snapshot semantics in normal generation.
+
+### 0.5.0 — Sharing and audit support (subject to demonstrated need)
+
+- [ ] Evaluate explicit masking rules and separate shareable reports; masking must cover all displayed/searchable/copied/printed/embedded data. Never claim automatic masking guarantees disclosure safety.
+- [ ] Evaluate output-scope controls with explicit selection and clear completeness caveats.
+
+### 1.0.0 — Stability milestone
+
+- [ ] Reassess based on demonstrated adoption, actual supported-environment evidence, compatibility, security, performance and maintenance readiness.
+
+Excel output, mandatory per-service renderers, inferred resource relationships, automatic architecture diagrams, AI and hosted services are not in these milestones. Avoid feature expansion without approval. Each milestone requires a scoped implementation design, regression tests, review and explicit release authorization.

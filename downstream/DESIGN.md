@@ -34,3 +34,11 @@ Render previously captured upstream inventory JSON as a portable, human-readable
 | Review | Self-review and independent acceptance of initial release and material security/compatibility changes. Record failures, untested paths and limitations. |
 
 No feature may claim release readiness merely because tests exist. See ROADMAP.md for status; fixtures and thresholds are implementation deliverables.
+
+## Structured presentation direction (post-MVP; agreed 2026-12-12 JST)
+
+The presentation layer remains shape-based rather than AWS-service-based. For 0.2.0, prioritize vertical parameter sheets and hierarchical, collapsible detail; do not make a wide table the default for every array. Use optional compact lists or tables only for suitable arrays, with a readable fallback for mixed shapes, deep objects and long values. The original JSON representation must remain available and copyable. Derived presentation must not change types, numeric precision, array ordering or provenance, hide unknown keys, or conflate absent with null/empty. Search, filtering, keyboard usability, no-JavaScript readability and printing must continue to work; establish output/DOM growth limits and measure performance before acceptance.
+
+Environment/resource comparison is a later milestone, not part of 0.2.0. The user explicitly selects the compared inputs and correspondence; display parameter paths vertically and selected inputs horizontally. Do not infer environment labels or resource identity, silently align unrelated array members, combine snapshots by default or equate missing scan output with deletion. Comparison design must explicitly address path identity, missingness and array order.
+
+These are approved product directions, not yet implemented features. Detailed acceptance criteria and scope are to be established per milestone; see ROADMAP.md.
