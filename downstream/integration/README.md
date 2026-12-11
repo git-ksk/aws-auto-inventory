@@ -15,3 +15,7 @@ The test suite clears inherited environment variables during each test, uses fak
 The hash-pinned dependency file is test-only. Regenerate with uv pip compile --python-version 3.12 --universal --generate-hashes downstream/integration/requirements.in -o downstream/integration/requirements.txt; review and audit the resolved pins before updating, then rerun integration. Initial OSV lookup found zero matches among 22 pins on 2026-12-12; this is a point-in-time check, not a security certification. The inherited upstream pinned manifest remains separate.
 
 Moto is an emulator, not an authoritative AWS API implementation. These cases establish compatibility for the exercised paths only; real AWS IAM, pricing, service-specific response differences, the upstream full suite, browser E2E, and CloudShell remain separate acceptance work.
+
+## Upstream legacy suite compatibility
+
+On 2026-12-12 an isolated Python 3.12 / Moto 5.2.7 environment attempted `pytest --collect-only -q -p no:cacheprovider tests` for the unchanged upstream test suite, with fake AWS credentials and network guards. It exited 4 before collection: upstream tests/conftest.py imports removed service-specific mock_s3 (and related) APIs. No network attempts were observed. The downstream integration cases use mock_aws and passed, but the upstream full test suite has not run. Track upstream repair; do not patch upstream tests solely for this fork or report the legacy suite as passing.

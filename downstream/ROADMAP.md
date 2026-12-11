@@ -9,7 +9,8 @@
   - [x] Prepare repository guards, immutable action references and downstream read-only CI; pass local syntax and policy tests.
   - [x] Merge CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks (PR #4; first run 48814739305).
   - [ ] Review actual action/dependency security and add upstream/downstream regression coverage before release.
-- [ ] Classify inherited alerts by affected execution/install path, ownership and evidence; track upstream fixes. Do not require wholesale remediation of unrelated upstream dependencies before beginning the HTML MVP.
+- [ ] Classify inherited alerts by affected execution/install path, ownership and evidence; track upstream fixes.
+  - [x] All 53 indexed alerts are in the legacy pinned manifest, outside the standalone standard-library renderer and the separately pinned test environment. Keep alerts open; integrated scanner and advisory-specific exposure triage remain pending. Do not require wholesale remediation of unrelated upstream dependencies before beginning the HTML MVP.
 - [ ] For any supported combined scanner/report workflow, resolve and audit its actual dependencies and review a minimal safe scan definition and IAM permissions before recommending it. This gate is separate from offline HTML development.
 
 ## Phase 1 — HTML report MVP
@@ -26,7 +27,8 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
   - [x] In-process Moto integration for the unchanged upstream scanner, with fake credentials, network guards and all generated JSON values compared against rendered HTML.
   - [x] Local offline Chromium/WebKit E2E (English/Japanese and no-JavaScript readability), with no observed HTTP(S) requests.
   - [x] Initial browser CI passed (run 48818380421); local CLI sample and multi-Python smoke tests added.
-  - [ ] Final expanded CI and upstream legacy-suite compatibility assessment.
+  - [x] Expanded CI passed (run 48820212198); upstream legacy test collection attempted with the current pinned Moto, blocked by removed mock_s3 API. Do not claim the upstream full suite passed.
+  - [ ] Independent assessment of the upstream legacy-suite limitation and final acceptance.
 - [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
 - [ ] Obtain independent review and explicit release approval only after applicable acceptance criteria pass; use a separate report version/tag and downstream changelog.
