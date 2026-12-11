@@ -553,7 +553,7 @@ def render(entries, root_name, lang):
 
 def render_compact(entries, root_name, lang, with_scope=False):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
-    warning = ("Raw-only (size cap); print may be filtered. Missing output proves neither absence nor success. Logs unparsed. Private."
+    warning = ("Raw-only (cap); print may be filtered. Missing output proves neither absence nor success. Logs unparsed. Private."
                if lang == "en" else "容量上限でJSONのみ。印刷は絞込後。出力なしは不存在・成功を意味しません。ログ未解析。非公開で管理してください。")
     script = COMPACT_SCOPE_SCRIPT if with_scope else COMPACT_SCRIPT
     style = COMPACT_STYLE + ".print-scope{overflow-wrap:anywhere}" if with_scope else COMPACT_STYLE

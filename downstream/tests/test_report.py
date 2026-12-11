@@ -347,8 +347,8 @@ class StructuredViewTests(unittest.TestCase):
     def test_legacy_byte_boundary_and_lazy_source_cap(self):
         self.write("us-east-1/ec2-get_data.json",'{"a":"'+("x"*1000)+'"}')
         entries=report.read_snapshot(self.root)
-        # Exact released 0.1.0 output bytes for this fixture (measured from tag).
-        for lang,old_size in [("en",4463),("ja",4628)]:
+        # Exact released 0.2.0 compact bytes for this fixture (also below 0.1.0).
+        for lang,old_size in [("en",4460),("ja",4593)]:
             with self.subTest(lang=lang):
                 compact=report.render_compact(entries,self.root.name,lang)
                 self.assertLessEqual(len(compact.encode()),old_size)
