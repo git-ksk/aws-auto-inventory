@@ -23,4 +23,19 @@ Exit codes: 0 = supported input files rendered with no detected input diagnostic
 
 Current defensive limits: 30,000 total directory entries (including non-JSON files and directories), directory depth 8, 10,000 JSON files, 16 MiB per file, 64 MiB total read, JSON nesting depth 80, 32 Mi characters formatted JSON per file and 128 MiB complete UTF-8 HTML output (including markup, metadata and diagnostics); the escaped result text also has a 128 Mi character intermediate cap. Limits are not measured performance guarantees. A per-file failure is explicitly reported; aggregate limits or ambiguous account snapshots fail generation. Non-JSON logs are not parsed; upstream can omit empty results and failed API calls, so absence is not evidence of successful collection. Single-account ID is unknown unless encoded in source data; the report does not infer it.
 
-The initial renderer uses formatted JSON to retain nested values and original API keys. Unknown fields and services need no mappings. Search and filters operate locally; copy uses the clipboard when permitted and otherwise selects the text. Use browser print/PDF. Local Chromium/WebKit E2E and a representative scale benchmark passed; see [browser/README.md](browser/README.md) and [browser/PERFORMANCE.md](browser/PERFORMANCE.md). The initial browser CI passed. The CLI and renderer were also checked locally with Python 3.9, 3.13 and 3.14. Actual CloudShell acceptance and independent review remain pending. This does not certify a combined live scanning workflow. Do not use the upstream all-services definition as a safe default; see SECURITY.md for the separately gated collection workflow.
+The initial renderer uses formatted JSON to retain nested values and original API keys. Unknown fields and services need no mappings. Search and filters operate locally; copy uses the clipboard when permitted and otherwise selects the text. Use browser print/PDF. Local Chromium/WebKit E2E and a representative scale benchmark passed; see [browser/README.md](browser/README.md) and [browser/PERFORMANCE.md](browser/PERFORMANCE.md). The initial browser CI passed. The CLI and renderer were also checked locally with Python 3.9, 3.13 and 3.14. Independent code review and limited re-review passed after remediation; actual CloudShell acceptance and overall release authorization remain pending. This does not certify a combined live scanning workflow. Do not use the upstream all-services definition as a safe default; see SECURITY.md for the separately gated collection workflow.
+
+## CloudShell smoke procedure (not yet executed on CloudShell)
+
+AWS documents an Amazon Linux 2023 environment with Python 3 preinstalled: https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html . Use an existing authorized CloudShell session only. Verify Python 3.9 or newer; do not create AWS resources, run the scanner, or install the legacy upstream requirements for this smoke test.
+
+Upload and extract the reviewed standalone renderer archive (or use the equivalent reviewed source files), change into its inventory-report directory, then run:
+
+    python3 --version
+    umask 077
+    output=$(mktemp -d)
+    python3 -I downstream/report.py downstream/examples/2026-01-01T12-00 -o "$output/inventory.html" --lang ja
+    test -s "$output/inventory.html"
+    printf '%s\n' "$output/inventory.html"
+
+Use CloudShell Actions > Download file with that absolute path, open the downloaded HTML locally, and verify both synthetic sample entries, search, filters and no external requests. See https://docs.aws.amazon.com/cloudshell/latest/userguide/getting-started.html . This procedure uses only fictional data and does not invoke any AWS service API from the renderer. Do not interpret the procedure as an actual CloudShell test result or an accepted live scanner workflow.
