@@ -30,6 +30,7 @@ This is an unofficial downstream fork of [AWS Auto Inventory](https://github.com
 - [ACCEPTANCE.md](ACCEPTANCE.md): implementation-side release evidence and open gates.
 - [DESIGN.md](DESIGN.md): generic rendering contract, fixed MVP scope and acceptance strategy.
 - [ROADMAP.md](ROADMAP.md): implementation sequence and status.
+- [FUTURE_INVENTORY_IAC.md](FUTURE_INVENTORY_IAC.md): deferred concept only; not an implementation commitment or authorization.
 - [SECURITY.md](SECURITY.md): public repository baseline, scan safety and mandatory release gates.
 - [CONTRIBUTING.md](CONTRIBUTING.md): contribution, upstream sync, versioning and release rules.
 - [CHANGELOG.md](CHANGELOG.md): downstream changes only.
