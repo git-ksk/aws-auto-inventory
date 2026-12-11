@@ -22,3 +22,5 @@ jobs:
         run: ruby downstream/tools/check_workflows.rb
       - name: Test workflow policy checker
         run: python3 -m unittest discover -s downstream/tests -p 'test_workflow_policy.py' -v
+      - name: Test upstream sync helper
+        run: python3 -m unittest discover -s downstream/tests -p 'test_upstream_sync.py' -v
