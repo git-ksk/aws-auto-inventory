@@ -28,7 +28,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("downstream-ci.yml", "contents: read", "contents: write"),
             ("downstream-ci.yml", "pull_request:", "pull_request_target:"),
             ("downstream-ci.yml", "persist-credentials: false", "persist-credentials: true"),
-            ("downstream-ci.yml", "    runs-on: ubuntu-latest", "    permissions: write-all\n    runs-on: ubuntu-latest"),
+            ("downstream-ci.yml", "    runs-on: ubuntu-24.04", "    permissions: write-all\n    runs-on: ubuntu-24.04"),
         ]
         for name, old, new in cases:
             with self.subTest(file=name, change=old), tempfile.TemporaryDirectory() as tmp:

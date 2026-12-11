@@ -14,13 +14,14 @@
 
 Follow the fixed MVP scope, generic rendering contract and test strategy in [DESIGN.md](DESIGN.md). Development with synthetic fixtures may proceed while upstream-only triage is ongoing. Before release, satisfy the applicable offline-generator and repository/distribution security gates in [SECURITY.md](SECURITY.md).
 
-- [ ] Verify `scan.py` output contracts against pinned upstream fixtures: single-account and Organizations scans, regional directories, nested responses, empty and invalid JSON, errors and summary files.
+- [x] Verify initial `scan.py` output contracts at the pinned upstream baseline with synthetic fixtures and Moto: single-account and Organizations, two regions, nested responses, empty/failed calls and summary files; malformed inputs covered by unit tests. Live AWS and full API coverage are not implied.
 - [x] Implement initial standalone generator under `downstream/` with no AWS API calls and no additional runtime dependencies.
 - [ ] Produce a self-contained HTML file with service/account/region/API navigation, search, filters, readable nested settings, Japanese/English UI, copy fallback and print styling; preserve original keys, values, types and provenance for unknown services/fields without custom mappings.
 - [ ] Report parse failures and unknown/unsupported layouts explicitly; never silently drop files. Explain that missing scan results cannot establish absence of resources.
 - [ ] Escape HTML/JavaScript-sensitive input, avoid external assets and requests, document sensitive output handling. Use fictional sample data only.
 - [ ] Add deterministic value-fidelity, error, security and offline Chromium/WebKit E2E tests; verify upstream behavior remains unchanged.
   - [x] Initial local unit tests for value fidelity, layout, diagnostics, injection, limits and overwrite protection.
+  - [x] In-process Moto integration for the unchanged upstream scanner, with fake credentials, network guards and all generated JSON values compared against rendered HTML.
   - [ ] Browser E2E, broader fixtures and upstream regression.
 - [ ] Define scale limits and acceptance thresholds before formal acceptance; measure large synthetic fixtures and document limits.
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.

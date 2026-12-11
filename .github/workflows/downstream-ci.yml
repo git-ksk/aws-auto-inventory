@@ -12,8 +12,8 @@ permissions:
 jobs:
   workflow-policy:
     if: github.repository == 'git-ksk/aws-auto-inventory'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -22,3 +22,10 @@ jobs:
         run: ruby downstream/tools/check_workflows.rb
       - name: Run downstream unit tests
         run: python3 -m unittest discover -s downstream/tests -v
+      - name: Install isolated integration dependencies
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/inventory-integration"
+          "$RUNNER_TEMP/inventory-integration/bin/python" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r downstream/integration/requirements.txt
+      - name: Run upstream-to-HTML Moto integration
+        run: |
+          "$RUNNER_TEMP/inventory-integration/bin/python" -m unittest discover -s downstream/integration -p 'test_*.py' -v

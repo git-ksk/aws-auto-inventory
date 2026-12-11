@@ -13,6 +13,7 @@ Only changes to this unofficial fork are listed here. Upstream releases and hist
 - Isolate inherited jobs to the upstream repository, pin action references and add a read-only downstream workflow with structural policy tests. Activated restricted downstream CI, disabled inherited workflows and required the verified policy check on main.
 
 ### Development preview
-- Add standalone offline HTML renderer, synthetic unit tests and usage/limitations. Browser E2E, scale, CloudShell and release acceptance remain pending.
+- Add standalone offline HTML renderer, synthetic unit tests and usage/limitations.
+- Add a test-only, hash-pinned Moto integration suite exercising the real upstream scanner without an AWS account, with network guards and JSON-to-HTML fidelity checks. Browser E2E, scale, CloudShell and release acceptance remain pending.
 
 No downstream release exists yet. Initial upstream baseline: c456f64255d55501ebad70bd8942590440d0826c.
