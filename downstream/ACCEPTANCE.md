@@ -33,3 +33,7 @@ The final code CI and independent limited re-review are complete. The five histo
 ## Initial release candidate scope
 
 Candidate version 0.1.0 is limited to the standalone offline renderer archive, not the upstream collector or a CloudShell-certified integrated workflow. The previous upstream suite collection failure is retained as a known limitation; the standalone archive does not install or execute the collector. The 53 inherited manifest alerts remain visible, outside this archive's runtime dependency path. CloudShell smoke execution remains open as a platform-specific verification; no CloudShell support or live scan safety claim is made in this candidate. The broader CloudShell workflow goal is unchanged. Final candidate CI and explicit merge/release authorization are still required.
+
+## CI hardening before initial release
+
+Mandatory CI checks now cover policy mutations (including the seven previously undetected changes), test discovery counts and skips, exact standalone archive generation/validation, minimum supported Python compatibility and locked test dependency advisory checks. Local combined suite passed 34/34, renderer tests on Python 3.9.6 passed 15/15, OSV reported 0 matches across 24 locked test packages, and the exact six-file archive was built reproducibly and smoke-tested with Python 3.9 and 3.14. GitHub runner verification of the new steps is still required. Existing performance measurements remain separate; no performance threshold was relaxed. See SECURITY.md for the CI trust boundary.

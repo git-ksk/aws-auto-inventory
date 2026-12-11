@@ -29,6 +29,20 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("downstream-ci.yml", "pull_request:", "pull_request_target:"),
             ("downstream-ci.yml", "persist-credentials: false", "persist-credentials: true"),
             ("downstream-ci.yml", "    runs-on: ubuntu-24.04", "    permissions: write-all\n    runs-on: ubuntu-24.04"),
+            ("downstream-ci.yml", "      - name: Run downstream unit tests\n", "      - name: Run downstream unit tests\n        if: false\n"),
+            ("downstream-ci.yml", "    timeout-minutes: 30", "    continue-on-error: true\n    timeout-minutes: 30"),
+            ("downstream-ci.yml", "      - name: Run offline browser E2E\n", "      - name: Run offline browser E2E\n        continue-on-error: true\n"),
+            ("downstream-ci.yml", "runs-on: ubuntu-24.04", "runs-on: self-hosted"),
+            ("downstream-ci.yml", "  pull_request:\n    branches: [main]", "  pull_request:\n    branches: [other]"),
+            ("downstream-ci.yml", "run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 34", "run: echo skipped"),
+            ("downstream-ci.yml", "  workflow-policy:", "  renamed-policy:"),
+            ("downstream-ci.yml", "      - name: Audit locked test dependencies (fail closed)\n", "      - name: Audit locked test dependencies (fail closed)\n        if: false\n"),
+            ("downstream-ci.yml", "      - name: Build and verify standalone distribution\n", "      - name: Build and verify standalone distribution\n        if: false\n"),
+            ("downstream-ci.yml", "      - name: Verify minimum Python and same distribution\n", "      - name: Verify minimum Python and same distribution\n        if: false\n"),
+            ("downstream-ci.yml", "permissions:\n  contents: read", "permissions:\n  contents: read\nenv:\n  PYTHONPATH: /tmp/untrusted"),
+            ("downstream-ci.yml", "    runs-on: ubuntu-24.04", "    runs-on: ubuntu-24.04\n    runs-on: self-hosted"),
+            ("upstream-watch.yml", "run: python3 downstream/tools/sync_upstream.py", "run: python3 downstream/tools/sync_upstream.py --propose"),
+            ("upstream-watch.yml", "    - cron: '17 1 * * 1'", "    - cron: '17 1 * * 2'"),
         ]
         for name, old, new in cases:
             with self.subTest(file=name, change=old), tempfile.TemporaryDirectory() as tmp:

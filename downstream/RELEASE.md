@@ -16,9 +16,9 @@ Only after explicit approval and passing CI, merge the reviewed feature PR, sync
 
 Build the reviewed allowlist from the merged commit (substitute its full SHA):
 
-    git archive --format=zip --prefix=inventory-report/ -o inventory-report-v0.1.0.zip <merged-sha> LICENSE NOTICE downstream/report.py downstream/USAGE.md downstream/examples
+    python3 downstream/tools/release_package.py build --commit <merged-sha> --output inventory-report-v0.1.0.zip
     shasum -a 256 inventory-report-v0.1.0.zip
 
-Check the exact six archive files, extract into a disposable directory and run the sample from the extracted tree with isolated Python. Record SHA-256, attach the ZIP and checksum to a release using the separate tag report-v0.1.0 at the approved merged SHA. No registry publishing or automated release. GitHub-generated source archives remain upstream-inclusive and are not the supported standalone distribution. Verify tag, release, assets and checksum after publication, then reconcile roadmap and clean up only merged branches.
+The build helper checks the exact six regular files from the specified Git commit, builds an exclusive ZIP, and smoke-tests the extracted renderer. The same helper is mandatory in CI; verify with a second supported Python interpreter using release_package.py verify on the trusted, reviewed archive only. Record SHA-256, attach the ZIP and checksum to a release using the separate tag report-v0.1.0 at the approved merged SHA. No registry publishing or automated release. GitHub-generated source archives remain upstream-inclusive and are not the supported standalone distribution. Verify tag, release, assets and checksum after publication, then reconcile roadmap and clean up only merged branches.
 
 This document is preparation, not approval or a published release.

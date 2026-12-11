@@ -37,6 +37,8 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 - [ ] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
   - [x] Independent code review and limited re-review completed.
   - [x] Prepare version 0.1.0 and separate release notes/allowlist; no release published.
+  - [x] Harden CI contract, negative tests, minimum suite counts, archive smoke, legacy Python compatibility and ongoing test dependency audit; local checks passed.
+  - [ ] Verify new CI checks on GitHub-hosted runner.
   - [ ] Final candidate CI, authorized merge, archive rebuild from merged main and release.
 
 ## Phase 2 — Maintenance
