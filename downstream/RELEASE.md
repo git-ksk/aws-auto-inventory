@@ -1,4 +1,4 @@
-# Initial standalone release candidate — report-v0.1.0
+# Initial standalone release — report-v0.1.0
 
 Release scope: the Python standard-library-only HTML renderer for previously captured AWS Auto Inventory JSON. Unofficial fork, no AWS endorsement. Upstream baseline c456f64255d55501ebad70bd8942590440d0826c.
 
@@ -21,4 +21,4 @@ Build the reviewed allowlist from the merged commit (substitute its full SHA):
 
 The build helper checks the exact six regular files from the specified Git commit, builds an exclusive ZIP, and smoke-tests the extracted renderer. The same helper is mandatory in CI; verify with a second supported Python interpreter using release_package.py verify on the trusted, reviewed archive only. Record SHA-256, attach the ZIP and checksum to a release using the separate tag report-v0.1.0 at the approved merged SHA. No registry publishing or automated release. GitHub-generated source archives remain upstream-inclusive and are not the supported standalone distribution. Verify tag, release, assets and checksum after publication, then reconcile roadmap and clean up only merged branches.
 
-This document is preparation, not approval or a published release.
+The initial release was published on 2026-12-12 JST at 094e78a9b05bc26ecec31aca77b0c67373c27b65; see ACCEPTANCE.md for the verification record. This procedure does not authorize subsequent releases.

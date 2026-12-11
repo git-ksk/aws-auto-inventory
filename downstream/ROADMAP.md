@@ -34,12 +34,12 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
   - [x] Standalone archive smoke test passed on local Python 3.9/3.13/3.14; synthetic CloudShell smoke steps documented.
   - [ ] Actual CloudShell smoke execution; live scanner workflow remains separately gated.
-- [ ] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
+- [x] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
   - [x] Independent code review and limited re-review completed.
-  - [x] Prepare version 0.1.0 and separate release notes/allowlist; no release published.
+  - [x] Prepare version 0.1.0 and separate release notes/allowlist.
   - [x] Harden CI contract, negative tests, minimum suite counts, archive smoke, legacy Python compatibility and ongoing test dependency audit; local checks passed.
-  - [ ] Verify new CI checks on GitHub-hosted runner.
-  - [ ] Final candidate CI, authorized merge, archive rebuild from merged main and release.
+  - [x] Verify new CI checks on GitHub-hosted runner (48828178195 and merged main run 48829630588).
+  - [x] Final candidate CI, authorized merge, archive rebuild from merged main and [report-v0.1.0 release](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.1.0).
 
 ## Phase 2 — Maintenance
 

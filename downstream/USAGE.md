@@ -1,6 +1,6 @@
 # Offline HTML report 0.1.0
 
-This standalone offline renderer converts already-captured JSON. It is not a certified scanner or CloudShell workflow. Start with synthetic data; keep real inventory private. The 0.1.0 candidate is not a published release until its GitHub release is approved. The renderer has no third-party runtime dependencies and does not call AWS.
+This standalone offline renderer converts already-captured JSON. It is not a certified scanner or CloudShell workflow. Start with synthetic data; keep real inventory private. Download the published standalone ZIP and checksum from https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.1.0 . The renderer has no third-party runtime dependencies and does not call AWS.
 
 For a first run without AWS credentials or any installed Python packages, use the fictional example from the repository root:
 

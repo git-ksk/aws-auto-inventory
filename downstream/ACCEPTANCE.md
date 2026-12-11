@@ -37,3 +37,7 @@ Candidate version 0.1.0 is limited to the standalone offline renderer archive, n
 ## CI hardening before initial release
 
 Mandatory CI checks now cover policy mutations (including the seven previously undetected changes), test discovery counts and skips, exact standalone archive generation/validation, minimum supported Python compatibility and locked test dependency advisory checks. Local combined suite passed 34/34, renderer tests on Python 3.9.6 passed 15/15, OSV reported 0 matches across 24 locked test packages, and the exact six-file archive was built reproducibly and smoke-tested with Python 3.9 and 3.14. GitHub runner verification of the new steps is still required. Existing performance measurements remain separate; no performance threshold was relaxed. See SECURITY.md for the CI trust boundary.
+
+## Release record
+
+User-authorized PR #5 merged at 094e78a9b05bc26ecec31aca77b0c67373c27b65; the merge tree equals the reviewed feature commit 80ad78c. Main CI 48829630588 passed all steps. Standalone six-file ZIP rebuilt from the merged commit and verified on Python 3.9.6, 3.13.15 and 3.14.8. Release report-v0.1.0 published 2026-12-12 JST. Public ZIP downloaded and SHA-256 verified against the published checksum; extracted sample smoke passed. ZIP SHA-256: 6d03b036a747b591a9e93d5805078e0255990526aef87175cc22fd3b9c5e8d24. The tag is fixed at the release commit; subsequent documentation changes do not change that artifact. CloudShell and integrated live collection remain unverified.
