@@ -160,6 +160,34 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(report.generate(self.root, self.output, "en"), 2)
         self.assertIn("Diagnostics: 1", self.output.read_text())
 
+    def test_non_json_tree_entries_bounded(self):
+        for i in range(4):
+            self.write(f"ignored-{i}.log", "synthetic")
+        with patch.object(report, "MAX_TREE_ENTRIES", 3):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "directory entry limit"):
+                report.generate(self.root, self.output, "en")
+        self.assertFalse(self.output.exists())
+
+    def test_non_json_directory_depth_bounded(self):
+        self.write("a/b/c/ignored.log", "synthetic")
+        with patch.object(report, "MAX_TREE_DEPTH", 2):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "directory depth limit"):
+                report.generate(self.root, self.output, "en")
+        self.assertFalse(self.output.exists())
+
+    def test_full_html_byte_limit_includes_metadata_and_markup(self):
+        self.write("us-east-1/ec2-" + "a" * 120 + ".json", "invalid")
+        entries = report.read_snapshot(self.root)
+        doc = report.render(entries, self.root.name, "ja")
+        size = len(doc.encode("utf-8"))
+        with patch.object(report, "MAX_RENDERED", size - 1):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "Complete HTML byte limit"):
+                report.generate(self.root, self.output, "ja")
+        self.assertFalse(self.output.exists())
+        with patch.object(report, "MAX_RENDERED", size):
+            self.assertEqual(report.generate(self.root, self.output, "ja"), 2)
+        self.assertEqual(self.output.stat().st_size, size)
+
     def test_csp_and_determinism(self):
         self.write("us-east-1/ec2-get_a.json", '{}')
         entries = report.read_snapshot(self.root)

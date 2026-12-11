@@ -20,4 +20,6 @@ Added a fictional offline quick-start example and CLI checks; initial browser CI
 
 - Upstream maintenance helper merged in separate PR #6; read-only watch enabled and first manual run passed. First scheduled and real changed-upstream runs remain unverified.
 
+- Bound total input tree entries/depth and complete UTF-8 HTML bytes; avoid unnecessary search-reset work.
+
 No downstream release exists yet. Initial upstream baseline: c456f64255d55501ebad70bd8942590440d0826c.

@@ -16,6 +16,8 @@ BASELINE = "c456f64255d55501ebad70bd8942590440d0826c"
 MAX_FILE = 16 * 1024 * 1024
 MAX_TOTAL = 64 * 1024 * 1024
 MAX_FILES = 10000
+MAX_TREE_ENTRIES = 30000
+MAX_TREE_DEPTH = 8
 MAX_DEPTH = 80
 MAX_PRETTY = 32 * 1024 * 1024
 MAX_RENDERED = 128 * 1024 * 1024
@@ -155,47 +157,54 @@ def read_snapshot(root):
     entries, total, count, rendered = [], 0, 0, 0
     account_stamps = {}
 
-    def fail_walk(error):
-        raise InvalidSnapshot("Cannot enumerate input directory") from error
-
-    for folder, dirs, files in os.walk(root, followlinks=False, onerror=fail_walk):
-        dirs.sort()
-        files.sort()
-        directory = Path(folder)
-        for d in dirs:
-            if (directory / d).is_symlink():
-                raise InvalidSnapshot("Symlink directory in snapshot")
-        for name in files:
-            p = directory / name
-            if p.is_symlink() or not p.is_file():
-                raise InvalidSnapshot("Symlink or non-regular input file")
-            if p.suffix != ".json":
-                continue  # Logs are not parsed; documented limitation.
-            count += 1
-            if count > MAX_FILES:
-                raise InvalidSnapshot("Snapshot file count limit exceeded")
-            e = classify(root.name, p.relative_to(root).parts)
-            if e.stamp and e.account:
-                account_stamps.setdefault(e.account, set()).add(e.stamp)
-            if not e.error:
-                try:
-                    with p.open("rb") as f:
-                        raw = f.read(MAX_FILE + 1)
-                    total += len(raw)
-                    if total > MAX_TOTAL:
-                        raise InvalidSnapshot("Snapshot total byte limit exceeded")
-                    if len(raw) > MAX_FILE:
-                        e.error = "Input file byte limit exceeded"
-                    else:
-                        e.value = pretty(parse(raw))
-                        rendered += len(esc(e.value))
-                        if rendered > MAX_RENDERED:
-                            raise InvalidSnapshot("Snapshot rendered size limit exceeded")
-                except InvalidSnapshot:
-                    raise
-                except (UnicodeError, ValueError, RecursionError, OSError):
-                    e.error = "Invalid, unreadable, duplicate-key or excessively nested JSON"
-            entries.append(e)
+    # Enumerate incrementally, so non-JSON files and directories cannot bypass
+    # the limits or cause an unbounded list allocation in os.walk().
+    visited = 0
+    pending = [(root, 0)]
+    while pending:
+        directory, depth = pending.pop()
+        with os.scandir(directory) as children:
+            for child in children:
+                visited += 1
+                if visited > MAX_TREE_ENTRIES:
+                    raise InvalidSnapshot("Snapshot directory entry limit exceeded")
+                if child.is_symlink():
+                    raise InvalidSnapshot("Symlink in snapshot")
+                if child.is_dir(follow_symlinks=False):
+                    if depth >= MAX_TREE_DEPTH:
+                        raise InvalidSnapshot("Snapshot directory depth limit exceeded")
+                    pending.append((Path(child.path), depth + 1))
+                    continue
+                if not child.is_file(follow_symlinks=False):
+                    raise InvalidSnapshot("Non-regular input file")
+                p = Path(child.path)
+                if p.suffix != ".json":
+                    continue  # Logs are not parsed; documented limitation.
+                count += 1
+                if count > MAX_FILES:
+                    raise InvalidSnapshot("Snapshot file count limit exceeded")
+                e = classify(root.name, p.relative_to(root).parts)
+                if e.stamp and e.account:
+                    account_stamps.setdefault(e.account, set()).add(e.stamp)
+                if not e.error:
+                    try:
+                        with p.open("rb") as f:
+                            raw = f.read(MAX_FILE + 1)
+                        total += len(raw)
+                        if total > MAX_TOTAL:
+                            raise InvalidSnapshot("Snapshot total byte limit exceeded")
+                        if len(raw) > MAX_FILE:
+                            e.error = "Input file byte limit exceeded"
+                        else:
+                            e.value = pretty(parse(raw))
+                            rendered += len(esc(e.value))
+                            if rendered > MAX_RENDERED:
+                                raise InvalidSnapshot("Snapshot rendered size limit exceeded")
+                    except InvalidSnapshot:
+                        raise
+                    except (UnicodeError, ValueError, RecursionError, OSError):
+                        e.error = "Invalid, unreadable, duplicate-key or excessively nested JSON"
+                entries.append(e)
     if any(len(stamps) > 1 for stamps in account_stamps.values()):
         raise InvalidSnapshot("Multiple scan timestamps for the same account; select one coherent snapshot")
     return sorted(entries, key=lambda e: e.path)
@@ -212,11 +221,11 @@ LABELS = {
            "JSON結果がありません。収集範囲は不明です。", "不正または未対応の入力"),
 }
 STYLE = """*{box-sizing:border-box}body{font:16px system-ui,sans-serif;max-width:1200px;margin:auto;padding:1.5rem;color:#20252d;background:#f5f6f8}h1{margin:.2em 0}header,article{background:white;border:1px solid #d9dce2;border-radius:.6rem;padding:1rem;margin:1rem 0}label{display:inline-flex;flex-direction:column;gap:.3rem;margin:.3rem}input,select,button{font:inherit;padding:.4rem;max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f2f5;padding:.8rem;tab-size:2;font:13px ui-monospace,monospace}summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}small,.muted{color:#505762;overflow-wrap:anywhere}.error{border-left:4px solid #b42318}.controls{display:flex;flex-wrap:wrap}a{color:inherit}[hidden]{display:none!important}@media print{.controls,button{display:none}body{background:white;padding:0}article{break-inside:auto}pre{font-size:10pt}}"""
-SCRIPT = """(()=>{const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];function apply(){const term=q.value.toLowerCase();for(const c of cards){c.hidden=!(c.textContent.toLowerCase().includes(term)&&filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value));}}q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));document.querySelectorAll('button[data-copy]').forEach(b=>b.addEventListener('click',async()=>{const p=b.parentElement.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}}));})();"""
+SCRIPT = """(()=>{const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];function apply(){const term=q.value.toLowerCase();for(const c of cards){const hide=!(filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value)&&(!term||c.textContent.toLowerCase().includes(term)));if(c.hidden!==hide)c.hidden=hide;}}q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));document.querySelectorAll('button[data-copy]').forEach(b=>b.addEventListener('click',async()=>{const p=b.parentElement.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}}));})();"""
 
 
 def esc(value):
-    return html.escape(str(value), quote=True)
+    return html.escape(str(value).encode("utf-8", "backslashreplace").decode("utf-8"), quote=True)
 
 
 def sha(text):
@@ -227,31 +236,43 @@ def render(entries, root_name, lang):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
            f"script-src 'sha256-{sha(SCRIPT)}'; style-src 'sha256-{sha(STYLE)}'")
-    out = [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
+    out = []
+    size = 0
+
+    def append(fragment):
+        nonlocal size
+        # Join inserts one newline between fragments.
+        size += len(fragment.encode("utf-8")) + bool(out)
+        if size > MAX_RENDERED:
+            raise InvalidSnapshot("Complete HTML byte limit exceeded")
+        out.append(fragment)
+
+    for fragment in [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
            f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
            f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{STYLE}</style></head><body>',
            f'<header><h1>{esc(title)}</h1><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
            f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
-           f'<div class="controls"><label>{esc(search)}<input id="q" type="search"></label>']
+           f'<div class="controls"><label>{esc(search)}<input id="q" type="search"></label>']:
+        append(fragment)
     for key, label in (("account", account), ("region", region), ("service", service), ("operation", "API")):
-        out.append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
+        append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
         for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
-            out.append(f'<option value="{esc(val)}">{esc(unknown if val == "~unknown" else val)}</option>')
-        out.append('</select></label>')
-    out.append('</div></header>')
+            append(f'<option value="{esc(val)}">{esc(unknown if val == "~unknown" else val)}</option>')
+        append('</select></label>')
+    append('</div></header>')
     if not entries:
-        out.append(f'<p>{esc(empty)}</p>')
+        append(f'<p>{esc(empty)}</p>')
     for e in entries:
         attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
         heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
-        out.append(f'<article {attrs} class="{"error" if e.error else ""}"><h2>{esc(heading)}</h2>')
-        out.append(f'<p class="muted">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
+        append(f'<article {attrs} class="{"error" if e.error else ""}"><h2>{esc(heading)}</h2>')
+        append(f'<p class="muted">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
         if e.error:
-            out.append(f'<p>{esc(invalid)}: {esc(e.error)}</p>')
+            append(f'<p>{esc(invalid)}: {esc(e.error)}</p>')
         else:
-            out.append(f'<button type="button" data-copy>{esc(copy)}</button><pre>{esc(e.value)}</pre>')
-        out.append('</article>')
-    out.append(f'<script>{SCRIPT}</script></body></html>')
+            append(f'<button type="button" data-copy>{esc(copy)}</button><pre>{esc(e.value)}</pre>')
+        append('</article>')
+    append(f'<script>{SCRIPT}</script></body></html>')
     return "\n".join(out)
 
 

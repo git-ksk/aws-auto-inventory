@@ -16,3 +16,13 @@ Mac arm64, 16 GiB RAM, Python 3.14 (local default), Playwright 1.65.2. Input 5,8
 | WebKit | 27.2 | 1139 | 86 | 863 |
 
 All predefined gates passed. One run, synthetic data only. Browser memory and larger/max-limit workloads were not measured.
+
+## Resource-boundary remediation regression (2026-12-12)
+
+First post-fix run under heavy concurrent host load: generation 4,619 ms; Chromium open 4,715 ms, search 255 ms, reset 6,214 ms (FAIL against the unchanged 3 s reset gate); WebKit not reached. The host load average was above 60 when inspected immediately afterward. No other workload was stopped. After avoiding unnecessary search work and redundant visibility writes, rerun on the same host passed all existing gates:
+
+- Input 5,859,080 bytes; output 13,624,383 bytes; generation 1,049 ms; Python peak RSS 131,710,976 bytes.
+- Chromium 159.0.8154.6: open/search/reset 1,931/128/1,558 ms.
+- WebKit 27.2: open/search/reset 1,591/90/858 ms.
+
+No thresholds were changed; host conditions differed between runs. These results do not isolate a causal speedup or establish maximum-load behavior.
