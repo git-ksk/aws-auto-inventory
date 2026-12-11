@@ -1,0 +1,36 @@
+# Downstream HTML report design contract
+
+Status: agreed design constraints; not an implementation or a claim of tested compatibility.
+
+## Purpose and boundaries
+
+Render previously captured upstream inventory JSON as a portable, human-readable configuration reference. The upstream collector is the source of truth. The report is an observation of a scan, not proof that the AWS environment is fully inventoried or a statement of intended architecture.
+
+- Initial interface: a separate Python CLI under this directory, taking an explicit snapshot directory and HTML output path. No AWS credentials, network, server, AI, AWS Config, or third-party runtime packages. Use Python standard library and browser-native capabilities; justify any exception in a separate design review.
+- One self-contained UTF-8 HTML document, opened via file://, without CDN, fonts, remote images, external scripts, telemetry or fetch calls. CloudShell is the primary integrated workflow; generation from local JSON is supported independently.
+- Japanese and English UI labels; preserve original API keys, values and identifiers in both languages. Do not require a per-service translation dictionary. Browser print/PDF is sufficient; no separate PDF generator.
+- MVP includes account/region/service/API navigation, search and filters, readable nested data, provenance, copy of configuration values (with a file://-compatible fallback) and print styling. Core data remains readable without JavaScript. No replacement collector, custom API calls, Excel, architecture diagram, hosted dashboard, AI, automatic publication or unrelated feature additions.
+
+## Generic input and rendering
+
+- Start with a known upstream commit and verify actual output layouts in source and synthetic fixtures. For scan.py, the single-account layout is timestamp/region/service-function.json. Organizations adds organization timestamp/account ID/account scan timestamp/region, with accounts.json and account_info.json metadata. Confirm exact shapes and error representations in the compatibility tests. Do not infer an account ID absent from the source; label it unknown unless supplied explicitly and record its provenance.
+- A layout adapter identifies the files and metadata. The generic renderer recursively handles objects, arrays, strings, numbers, booleans and null, including root scalar values, empty arrays/objects, Unicode, nested structures and new service/API names. Retain original keys, array order, value types and numeric precision; never truncate or silently omit values. Avoid unsafe conversion of large integers to JavaScript Number. If limits are exceeded, explicitly fail/report the affected input, rather than presenting it as complete.
+- Service-specific presentation is optional and additive: never make a fixed service list, translation map or custom renderer necessary for visibility. A newly observed service or field should appear without a code change if its input layout is supported.
+- Keep file-relative provenance and observed timestamps when present; distinguish report generation time from scan time. Separate input file counts from resource counts; do not fabricate resource counts from arbitrary JSON. Distinguish observed empty/null, malformed input, explicitly reported failures and missing expected outputs. Without a manifest, logs or scan definition, a missing result cannot establish that a resource is absent or that an API failed. Do not silently convert unknown into zero, false or success.
+- Do not silently combine independent snapshots or overwrite source files. Reject or explicitly report ambiguous/unsupported layouts, malformed JSON and duplicate object keys rather than silently discarding data. Stable ordering and reproducible output are preferred; document any time-dependent metadata.
+- Security constraints and limits in SECURITY.md apply to all inputs and output. Reports can contain confidential configuration and must remain private.
+
+## Acceptance and test strategy
+
+| Area | Required evidence before applicable release |
+| --- | --- |
+| Value fidelity | Synthetic fixtures covering all JSON types, deep nesting, large numbers, unknown services/fields and both account layouts; compare rendered values and paths to parsed input, not screenshots alone. |
+| Error semantics | Malformed files, missing/failed outputs, duplicate keys, empty results, ambiguous snapshots and unsupported layouts; verify visible diagnostics and documented exit status. |
+| Browser behavior | Offline file:// E2E on Chromium and WebKit; navigation, search, filters, copy fallback, Japanese/English, printing and basic keyboard accessibility. |
+| Security | Hostile keys/values, HTML/script injection, traversal, symlinks, overwrite protection and zero outbound requests; synthetic data only. |
+| Scale | Benchmark representative large synthetic snapshots with recorded input size, file count, generation time, output size, browser open/search responsiveness and memory where measurable; document tested limits. Set numerical acceptance thresholds before formal acceptance, not retrospectively. |
+| Compatibility | Test fixtures pinned to upstream SHA, run upstream regression tests on sync, and verify no behavioral change to collector. |
+| Environment | Test documented Python support on CI and local environments; validate offline generation on CloudShell before claiming support. Validate live collection separately under SECURITY.md. |
+| Review | Self-review and independent acceptance of initial release and material security/compatibility changes. Record failures, untested paths and limitations. |
+
+No feature may claim release readiness merely because tests exist. See ROADMAP.md for status; fixtures and thresholds are implementation deliverables.

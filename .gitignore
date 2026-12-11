@@ -397,3 +397,16 @@ $RECYCLE.BIN/
 output/
 logs/
 *.xlsx
+
+# Downstream: private inventory artifacts and local credentials
+/inventory-output/
+/downstream/output/
+/downstream/private/
+/inventory.html
+/.aws/
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
