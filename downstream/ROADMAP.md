@@ -87,3 +87,7 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [ ] Reassess based on demonstrated adoption, actual supported-environment evidence, compatibility, security, performance and maintenance readiness.
 
 Excel output, mandatory per-service renderers, inferred resource relationships, automatic architecture diagrams, AI and hosted services are not in these milestones. Avoid feature expansion without approval. Each milestone requires a scoped implementation design, regression tests, review and explicit release authorization.
+
+## Deferred ideas (outside the committed roadmap)
+
+- [Inventory-first IaC](FUTURE_INVENTORY_IAC.md): long-term concept for using captured inventory JSON to seed declarative plan/apply workflows. Unscheduled, not approved for implementation, and not part of any release milestone; current offline scope and no-live-AWS authorization rules remain in force. Prefer separate project evaluation if revisited.
