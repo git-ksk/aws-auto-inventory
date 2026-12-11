@@ -21,6 +21,11 @@ This is an unofficial downstream fork of [AWS Auto Inventory](https://github.com
 - Keep Dependabot alerts and security updates enabled for visibility; inspect upstream fixes and bot PRs together rather than merging duplicate dependency changes. Do not dismiss inherited alerts merely because they are upstream-owned.
 - If upstream adds equivalent HTML output, evaluate adopting it and retiring redundant downstream code rather than maintaining competing implementations.
 
-See [ROADMAP.md](ROADMAP.md) for the initial acceptance criteria.
+## Maintainer references
 
-See [SECURITY.md](SECURITY.md) for the public repository baseline, scan safety and mandatory release gates.
+- [DESIGN.md](DESIGN.md): generic rendering contract, fixed MVP scope and acceptance strategy.
+- [ROADMAP.md](ROADMAP.md): implementation sequence and status.
+- [SECURITY.md](SECURITY.md): public repository baseline, scan safety and mandatory release gates.
+- [CONTRIBUTING.md](CONTRIBUTING.md): contribution, upstream sync, versioning and release rules.
+- [CHANGELOG.md](CHANGELOG.md): downstream changes only.
+- [AGENTS.md](../AGENTS.md): repository-wide agent constraints.
