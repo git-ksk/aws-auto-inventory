@@ -1,0 +1,15 @@
+# Offline browser acceptance
+
+Separate test-only Node.js dependency, pinned with package-lock.json. The report itself requires neither Node nor Playwright.
+
+    cd downstream/browser
+    npm ci --ignore-scripts
+    npx --no-install playwright install chromium webkit
+    npm test
+    npm run benchmark
+
+Linux CI installs browser system dependencies with Playwright's --with-deps option. Browser downloads and dependency installation require internet access, but the generated report is opened with file:// in offline browser contexts and HTTP(S) attempts are detected and blocked. The tests use fictional input only; no AWS credentials, real inventory, or report artifacts are uploaded.
+
+Functional coverage: Chromium and WebKit, English/Japanese, exact rendered JSON values, unknown service, four combined filters, search, clipboard-denied selection fallback, keyboard focus, print styling, hostile JSON strings, no detected HTTP(S) requests, and readability with JavaScript disabled. Chromium additionally verifies native clipboard write/read and generates an A4 PDF in memory. Actual physical printing and native WebKit clipboard success are not verified. Set REPORT_BROWSER=chromium or REPORT_BROWSER=webkit for isolated troubleshooting. See PERFORMANCE.md for separate local scale targets and results.
+
+Playwright 1.65.2 was selected to reuse the installed matching local browser revisions; npm audit returned zero advisories at initial installation on 2026-12-12. This is a point-in-time result, not a guarantee.

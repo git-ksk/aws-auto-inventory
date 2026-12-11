@@ -1,0 +1,41 @@
+# Offline HTML report 0.1.0
+
+This standalone offline renderer converts already-captured JSON. It is not a certified scanner or CloudShell workflow. Start with synthetic data; keep real inventory private. The 0.1.0 candidate is not a published release until its GitHub release is approved. The renderer has no third-party runtime dependencies and does not call AWS.
+
+For a first run without AWS credentials or any installed Python packages, use the fictional example from the repository root:
+
+    python3 downstream/report.py downstream/examples/2026-01-01T12-00 -o /tmp/inventory-example.html --lang ja
+
+Open the new file in a browser. Choose a different destination if it already exists. The example is synthetic and not a live AWS scan.
+
+For your own already-captured JSON, use Python 3.9 or later:
+
+    python3 downstream/report.py /path/to/output/2026-01-01T12-00 -o /private/path/inventory.html --lang ja
+
+Select a single timestamp directory produced by the supported upstream scan.py, or an organization-timestamp directory. Output must be a new .html file outside the input tree. Open it directly in a browser; no server is needed. English is the default; Japanese UI is optional. The HTML contains configuration values and must remain private.
+
+Supported layouts:
+- timestamp/region/service-function.json
+- organization-timestamp/account-id/account-scan-timestamp/region/service-function.json
+- organization-timestamp/accounts.json and account-id/account_info.json
+
+Exit codes: 0 = supported input files rendered with no detected input diagnostics (not a completeness guarantee); 2 = a report was generated with input diagnostics or no JSON results; 1 = fatal generation error (an I/O failure may leave incomplete output; do not distribute it). Existing output is never overwritten. On POSIX, output creation requests owner-only permissions; review permissions of the destination directory as well. Do not modify the input tree concurrently during generation.
+
+Current defensive limits: 30,000 total directory entries (including non-JSON files and directories), directory depth 8, 10,000 JSON files, 16 MiB per file, 64 MiB total read, JSON nesting depth 80, 32 Mi characters formatted JSON per file and 128 MiB complete UTF-8 HTML output (including markup, metadata and diagnostics); the escaped result text also has a 128 Mi character intermediate cap. Limits are not measured performance guarantees. A per-file failure is explicitly reported; aggregate limits or ambiguous account snapshots fail generation. Non-JSON logs are not parsed; upstream can omit empty results and failed API calls, so absence is not evidence of successful collection. Single-account ID is unknown unless encoded in source data; the report does not infer it.
+
+The initial renderer uses formatted JSON to retain nested values and original API keys. Unknown fields and services need no mappings. Search and filters operate locally; copy uses the clipboard when permitted and otherwise selects the text. Use browser print/PDF. Local Chromium/WebKit E2E and a representative scale benchmark passed; see the repository documentation at downstream/browser/README.md and downstream/browser/PERFORMANCE.md (not bundled in the standalone ZIP). The initial browser CI passed. The CLI and renderer were also checked locally with Python 3.9, 3.13 and 3.14. Independent code review and limited re-review passed after remediation; actual CloudShell acceptance and overall release authorization remain pending. This does not certify a combined live scanning workflow. Do not use the upstream all-services definition as a safe default; see downstream/SECURITY.md in the repository for the separately gated collection workflow.
+
+## CloudShell smoke procedure (not yet executed on CloudShell)
+
+AWS documents an Amazon Linux 2023 environment with Python 3 preinstalled: https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html . Use an existing authorized CloudShell session only. Verify Python 3.9 or newer; do not create AWS resources, run the scanner, or install the legacy upstream requirements for this smoke test.
+
+Upload and extract the reviewed standalone renderer archive (or use the equivalent reviewed source files), change into its inventory-report directory, then run:
+
+    python3 --version
+    umask 077
+    output=$(mktemp -d)
+    python3 -I downstream/report.py downstream/examples/2026-01-01T12-00 -o "$output/inventory.html" --lang ja
+    test -s "$output/inventory.html"
+    printf '%s\n' "$output/inventory.html"
+
+Use CloudShell Actions > Download file with that absolute path, open the downloaded HTML locally, and verify both synthetic sample entries, search, filters and no external requests. See https://docs.aws.amazon.com/cloudshell/latest/userguide/getting-started.html . This procedure uses only fictional data and does not invoke any AWS service API from the renderer. Do not interpret the procedure as an actual CloudShell test result or an accepted live scanner workflow.

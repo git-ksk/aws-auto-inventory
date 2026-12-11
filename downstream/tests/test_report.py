@@ -1,0 +1,202 @@
+# SPDX-License-Identifier: Apache-2.0
+import importlib.util
+import sys
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+from html.parser import HTMLParser
+from pathlib import Path
+
+MODULE = Path(__file__).resolve().parents[1] / "report.py"
+spec = importlib.util.spec_from_file_location("downstream_report", MODULE)
+report = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = report
+spec.loader.exec_module(report)
+
+
+class Extract(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.pre = False
+        self.values = []
+        self.scripts = 0
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+        if tag == "pre":
+            self.pre = True
+            self.values.append("")
+        if tag == "script":
+            self.scripts += 1
+
+    def handle_endtag(self, tag):
+        if tag == "pre":
+            self.pre = False
+
+    def handle_data(self, data):
+        if self.pre:
+            self.values[-1] += data
+
+
+class ReportTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.parent = Path(self.tmp.name)
+        self.root = self.parent / "2026-01-01T12-00"
+        self.root.mkdir()
+        self.output = self.parent / "report.html"
+
+    def write(self, relative, content, root=None):
+        p = (root or self.root) / relative
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content, encoding="utf-8")
+        return p
+
+    def extract(self, path=None):
+        parser = Extract()
+        parser.feed((path or self.output).read_text(encoding="utf-8"))
+        return parser
+
+    def test_fidelity_and_hostile_strings(self):
+        raw = '{"未知":{"numbers":[900719925474099312345,1.234567890123456789e-99,-0],"bool":false,"empty":[],"obj":{},"null":null,"x":"</pre><script>alert(1)</script><img src=evil>","unicode":"日本語🌱"}}'
+        self.write("ap-northeast-1/future-service-get_settings.json", raw)
+        self.assertEqual(report.generate(self.root, self.output, "ja"), 0)
+        p = self.extract()
+        self.assertEqual(len(p.values), 1)
+        self.assertEqual(report.parse(raw.encode()), report.parse(p.values[0].encode()))
+        self.assertEqual(p.scripts, 1)
+        self.assertNotIn("img", p.tags)
+        self.assertIn("future-service", self.output.read_text())
+        self.assertIn("日本語", p.values[0])
+        self.assertIn("900719925474099312345", p.values[0])
+
+    def test_scalar_empty_and_null(self):
+        values = ["null", "false", "0", "[]", "{}", '"hello"']
+        for i, v in enumerate(values):
+            self.write(f"us-east-1/ec2-get_result_{i}.json", v)
+        self.assertEqual(report.generate(self.root, self.output, "en"), 0)
+        self.assertEqual(self.extract().values, values)
+
+    def test_organization_metadata(self):
+        org = self.parent / "organization-2026-01-01T12-00"
+        org.mkdir()
+        self.write("accounts.json", '[{"id":"000000000001"}]', org)
+        for a in ("000000000001", "000000000002"):
+            self.write(f"{a}/account_info.json", '{"name":"Example"}', org)
+            self.write(f"{a}/2026-01-01T12-01/us-east-1/s3-list_buckets.json", '[{"Name":"synthetic"}]', org)
+        self.assertEqual(report.generate(org, self.output, "en"), 0)
+        self.assertEqual(len(self.extract().values), 5)
+        self.assertIn('data-account="000000000002"', self.output.read_text())
+
+    def test_invalid_and_unknown_are_visible(self):
+        self.write("us-east-1/ec2-get_a.json", '{"a":1,"a":2}')
+        self.write("us-east-1/ec2-get_b.json", '{"x":NaN}')
+        self.write("us-east-1/ec2-get_c.json", '[1,')
+        self.write("unknown.json", '{}')
+        self.write("us-east-1/ec2-get_d.json", '{"valid":true}')
+        self.assertEqual(report.generate(self.root, self.output, "en"), 2)
+        self.assertEqual(len(self.extract().values), 1)
+        self.assertIn("Diagnostics: 4", self.output.read_text())
+
+    def test_empty_snapshot(self):
+        self.assertEqual(report.generate(self.root, self.output, "en"), 2)
+        self.assertIn("coverage is unknown", self.output.read_text())
+
+    def test_no_overwrite_and_private_permissions(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        self.assertEqual(report.generate(self.root, self.output, "en"), 0)
+        self.assertEqual(self.output.stat().st_mode & 0o077, 0)
+        old = self.output.read_bytes()
+        with self.assertRaises(FileExistsError):
+            report.generate(self.root, self.output, "en")
+        self.assertEqual(self.output.read_bytes(), old)
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(self.root, self.root / "output.html", "en")
+
+    def test_symlink_rejected(self):
+        target = self.parent / "outside.json"
+        target.write_text('{"outside":true}')
+        d = self.root / "us-east-1"
+        d.mkdir()
+        (d / "ec2-get_a.json").symlink_to(target)
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(self.root, self.output, "en")
+        self.assertFalse(self.output.exists())
+
+    def test_mixed_snapshots_rejected(self):
+        org = self.parent / "organization-2026-01-01T12-00"
+        org.mkdir()
+        for t in ("12-01", "12-02"):
+            self.write(f"000000000001/2026-01-01T{t}/us-east-1/ec2-get_a.json", '{}', org)
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(org, self.output, "en")
+
+    def test_root_and_depth_rejected(self):
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(self.parent, self.output, "en")
+        self.write("us-east-1/ec2-get_a.json", "[" * 90 + "0" + "]" * 90)
+        self.assertEqual(report.generate(self.root, self.output, "en"), 2)
+        self.assertIn("Diagnostics: 1", self.output.read_text())
+
+    def test_cli_sample_and_exit_codes(self):
+        sample = MODULE.parent / "examples" / "2026-01-01T12-00"
+        result = subprocess.run([sys.executable, str(MODULE), str(sample), "-o", str(self.output), "--lang", "ja"], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.extract().values), 2)
+        result = subprocess.run([sys.executable, str(MODULE), str(sample), "-o", str(self.output)], capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        invalid = self.parent / "invalid.html"
+        self.write("us-east-1/ec2-get_a.json", "not JSON")
+        result = subprocess.run([sys.executable, str(MODULE), str(self.root), "-o", str(invalid)], capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(invalid.is_file())
+
+    def test_format_expansion_limit(self):
+        self.write("us-east-1/ec2-get_a.json", '{"long":"' + "x" * 50 + '"}')
+        with patch.object(report, "MAX_PRETTY", 16):
+            self.assertEqual(report.generate(self.root, self.output, "en"), 2)
+        self.assertIn("Diagnostics: 1", self.output.read_text())
+
+    def test_non_json_tree_entries_bounded(self):
+        for i in range(4):
+            self.write(f"ignored-{i}.log", "synthetic")
+        with patch.object(report, "MAX_TREE_ENTRIES", 3):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "directory entry limit"):
+                report.generate(self.root, self.output, "en")
+        self.assertFalse(self.output.exists())
+
+    def test_non_json_directory_depth_bounded(self):
+        self.write("a/b/c/ignored.log", "synthetic")
+        with patch.object(report, "MAX_TREE_DEPTH", 2):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "directory depth limit"):
+                report.generate(self.root, self.output, "en")
+        self.assertFalse(self.output.exists())
+
+    def test_full_html_byte_limit_includes_metadata_and_markup(self):
+        self.write("us-east-1/ec2-" + "a" * 120 + ".json", "invalid")
+        entries = report.read_snapshot(self.root)
+        doc = report.render(entries, self.root.name, "ja")
+        size = len(doc.encode("utf-8"))
+        with patch.object(report, "MAX_RENDERED", size - 1):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "Complete HTML byte limit"):
+                report.generate(self.root, self.output, "ja")
+        self.assertFalse(self.output.exists())
+        with patch.object(report, "MAX_RENDERED", size):
+            self.assertEqual(report.generate(self.root, self.output, "ja"), 2)
+        self.assertEqual(self.output.stat().st_size, size)
+
+    def test_csp_and_determinism(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        entries = report.read_snapshot(self.root)
+        a = report.render(entries, self.root.name, "en")
+        self.assertEqual(a, report.render(entries, self.root.name, "en"))
+        self.assertIn(report.sha(report.SCRIPT), a)
+        self.assertIn(report.sha(report.STYLE), a)
+        self.assertIn("default-src &#x27;none&#x27;", a)
+
+
+if __name__ == "__main__":
+    unittest.main()

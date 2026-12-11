@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "43 1 * * 1"
 
 permissions:
   contents: read
@@ -12,15 +14,49 @@ permissions:
 jobs:
   workflow-policy:
     if: github.repository == 'git-ksk/aws-auto-inventory'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - name: Verify workflow isolation and permissions
         run: ruby downstream/tools/check_workflows.rb
-      - name: Test workflow policy checker
-        run: python3 -m unittest discover -s downstream/tests -p 'test_workflow_policy.py' -v
-      - name: Test upstream sync helper
-        run: python3 -m unittest discover -s downstream/tests -p 'test_upstream_sync.py' -v
+      - name: Run downstream unit tests
+        run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 34
+      - name: Audit locked test dependencies (fail closed)
+        run: python3 downstream/tools/audit_test_dependencies.py
+      - name: Build and verify standalone distribution
+        run: python3 downstream/tools/release_package.py build --commit HEAD --output "$RUNNER_TEMP/inventory-report.zip"
+      - name: Install pinned Python 3.9 compatibility interpreter
+        run: |
+          temp="$RUNNER_TEMP/inventory-uv"
+          mkdir -p "$temp"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 -o "$temp/uv.tar.gz" https://github.com/astral-sh/uv/releases/download/0.12.4/uv-x86_64-unknown-linux-gnu.tar.gz
+          printf '%s  %s\n' c8c60f47e6f88d18dbf6f33d7279fb1fbf7ae76631768152cf5578c3d65729b4 "$temp/uv.tar.gz" | sha256sum -c -
+          tar -xzf "$temp/uv.tar.gz" -C "$temp"
+          "$temp/uv-x86_64-unknown-linux-gnu/uv" python install --no-bin --install-dir "$temp/python" 3.9.25
+      - name: Verify minimum Python and same distribution
+        run: |
+          temp="$RUNNER_TEMP/inventory-uv"
+          export UV_PYTHON_INSTALL_DIR="$temp/python"
+          py=$("$temp/uv-x86_64-unknown-linux-gnu/uv" python find --managed-python 3.9.25)
+          "$py" -c 'import sys; assert sys.version_info[:3] == (3, 9, 25)'
+          "$py" downstream/tools/run_unittest.py downstream/tests --pattern test_report.py --minimum 15
+          "$py" downstream/tools/release_package.py verify "$RUNNER_TEMP/inventory-report.zip"
+      - name: Install isolated integration dependencies
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/inventory-integration"
+          "$RUNNER_TEMP/inventory-integration/bin/python" -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r downstream/integration/requirements.txt
+      - name: Run upstream-to-HTML Moto integration
+        run: |
+          "$RUNNER_TEMP/inventory-integration/bin/python" downstream/tools/run_unittest.py downstream/integration --pattern 'test_*.py' --minimum 2
+      - name: Install pinned browser test dependencies
+        working-directory: downstream/browser
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium and WebKit
+        working-directory: downstream/browser
+        run: npx --no-install playwright install --with-deps chromium webkit
+      - name: Run offline browser E2E
+        working-directory: downstream/browser
+        run: env -u REPORT_BROWSER npm test

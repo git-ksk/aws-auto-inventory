@@ -3,11 +3,16 @@
 # Ruby's standard YAML parser is used only by CI; the report runtime stays Python-only.
 require 'yaml'
 require 'date'
+require 'digest'
 
 root = ARGV.fetch(0, File.expand_path('../..', __dir__))
 dir = File.join(root, '.github', 'workflows')
 upstream = %w[build.yml codeql-analysis.yml hygiene.yml publish.yml release.yml]
 downstream = %w[downstream-ci.yml upstream-watch.yml]
+reviewed = {
+  'downstream-ci.yml' => 'f74325e33df548383c3c22863203cb12514ff21a8f8f80038a4e7304b13ab2c6',
+  'upstream-watch.yml' => '44c4201d7e7961bc1d3b53a10ac904e2c7fb3d038385b154ecdcc2d7a6306eb4',
+}
 expected = (upstream + downstream).sort
 files = Dir.glob(File.join(dir, '*.{yml,yaml}')).map { |f| File.basename(f) }.sort
 abort "Unexpected workflow set: #{files.inspect}" unless files == expected
@@ -21,7 +26,11 @@ def pinned_action?(ref)
 end
 
 files.each do |name|
-  doc = YAML.safe_load(File.read(File.join(dir, name)), aliases: false)
+  raw = File.binread(File.join(dir, name))
+  if reviewed.key?(name)
+    require_policy(Digest::SHA256.hexdigest(raw) == reviewed.fetch(name), "#{name}: differs from reviewed workflow contract")
+  end
+  doc = YAML.safe_load(raw, aliases: false)
   require_policy(doc.is_a?(Hash), "#{name}: invalid workflow")
   events = doc.fetch('on') { doc.fetch(true) } # YAML 1.1 parsers may read on as true.
   require_policy(events.is_a?(Hash), "#{name}: expected explicit event map")
@@ -31,7 +40,7 @@ files.each do |name|
   own = downstream.include?(name)
   if own
     require_policy(doc['permissions'] == { 'contents' => 'read' }, "#{name}: expected read-only permissions")
-    allowed = name == "upstream-watch.yml" ? %w[schedule workflow_dispatch] : %w[pull_request push workflow_dispatch]
+    allowed = name == "upstream-watch.yml" ? %w[schedule workflow_dispatch] : %w[pull_request push schedule workflow_dispatch]
     require_policy(events.keys.sort == allowed, "#{name}: unexpected events")
   end
   jobs.each do |id, job|

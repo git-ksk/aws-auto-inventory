@@ -2,32 +2,51 @@
 
 ## Phase 0 — Public repository security and risk triage
 
-- [ ] Verify repository controls and full-history secret scan.
+- [x] Verify repository controls and disposition historical secret-scan candidates.
+  - [x] Repository controls verified; Gitleaks full-ref history scan performed.
+  - [x] All five credential-leak candidates dispositioned by field semantics (two EC2 ClientToken values, three public Unsplash collection share keys); see SECURITY.md. No live validation or credential disclosure.
 - [ ] Audit inherited workflows, prevent fork publishing, pin actions and validate restricted CI before enabling it; require passing checks on main.
   - [x] Prepare repository guards, immutable action references and downstream read-only CI; pass local syntax and policy tests.
-  - [ ] Merge reviewed CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks.
+  - [x] Merge CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks (PR #4; first run 48814739305).
   - [ ] Review actual action/dependency security and add upstream/downstream regression coverage before release.
-- [ ] Classify inherited alerts by affected execution/install path, ownership and evidence; track upstream fixes. Do not require wholesale remediation of unrelated upstream dependencies before beginning the HTML MVP.
+- [ ] Classify inherited alerts by affected execution/install path, ownership and evidence; track upstream fixes.
+  - [x] All 53 indexed alerts are in the legacy pinned manifest, outside the standalone standard-library renderer and the separately pinned test environment. Keep alerts open; integrated scanner and advisory-specific exposure triage remain pending. Do not require wholesale remediation of unrelated upstream dependencies before beginning the HTML MVP.
 - [ ] For any supported combined scanner/report workflow, resolve and audit its actual dependencies and review a minimal safe scan definition and IAM permissions before recommending it. This gate is separate from offline HTML development.
 
 ## Phase 1 — HTML report MVP
 
 Follow the fixed MVP scope, generic rendering contract and test strategy in [DESIGN.md](DESIGN.md). Development with synthetic fixtures may proceed while upstream-only triage is ongoing. Before release, satisfy the applicable offline-generator and repository/distribution security gates in [SECURITY.md](SECURITY.md).
 
-- [ ] Verify `scan.py` output contracts against pinned upstream fixtures: single-account and Organizations scans, regional directories, nested responses, empty and invalid JSON, errors and summary files.
-- [ ] Implement a standalone generator under `downstream/` with no AWS API calls and no additional runtime dependencies.
-- [ ] Produce a self-contained HTML file with service/account/region/API navigation, search, filters, readable nested settings, Japanese/English UI, copy fallback and print styling; preserve original keys, values, types and provenance for unknown services/fields without custom mappings.
-- [ ] Report parse failures and unknown/unsupported layouts explicitly; never silently drop files. Explain that missing scan results cannot establish absence of resources.
-- [ ] Escape HTML/JavaScript-sensitive input, avoid external assets and requests, document sensitive output handling. Use fictional sample data only.
+- [x] Verify initial `scan.py` output contracts at the pinned upstream baseline with synthetic fixtures and Moto: single-account and Organizations, two regions, nested responses, empty/failed calls and summary files; malformed inputs covered by unit tests. Live AWS and full API coverage are not implied.
+- [x] Implement initial standalone generator under `downstream/` with no AWS API calls and no additional runtime dependencies.
+- [x] Produce a self-contained HTML file with service/account/region/API navigation, search, filters, readable nested settings, Japanese/English UI, copy fallback and print styling; preserve original keys, values, types and provenance for unknown services/fields without custom mappings.
+- [x] Report parse failures and unknown/unsupported layouts explicitly; never silently drop files. Explain that missing scan results cannot establish absence of resources.
+- [x] Escape HTML/JavaScript-sensitive input, avoid external assets and requests, document sensitive output handling. Use fictional sample data only.
 - [ ] Add deterministic value-fidelity, error, security and offline Chromium/WebKit E2E tests; verify upstream behavior remains unchanged.
-- [ ] Define scale limits and acceptance thresholds before formal acceptance; measure large synthetic fixtures and document limits.
+  - [x] Initial local unit tests for value fidelity, layout, diagnostics, injection, limits and overwrite protection.
+  - [x] In-process Moto integration for the unchanged upstream scanner, with fake credentials, network guards and all generated JSON values compared against rendered HTML.
+  - [x] Local offline Chromium/WebKit E2E (English/Japanese and no-JavaScript readability), with no observed HTTP(S) requests.
+  - [x] Initial browser CI passed (run 48818380421); local CLI sample and multi-Python smoke tests added.
+  - [x] Expanded CI passed (run 48820212198); upstream legacy test collection attempted with the current pinned Moto, blocked by removed mock_s3 API. Do not claim the upstream full suite passed.
+  - [x] Independent code review and limited re-review of two corrected resource-limit blockers; final code CI 48823825165 passed.
+  - [x] Legacy upstream suite failure is a known collector limitation, outside the standalone renderer distribution; current Moto integration and downstream CI passed. No claim of full upstream regression.
+- [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
-- [ ] Obtain independent review and explicit release approval only after applicable acceptance criteria pass; use a separate report version/tag and downstream changelog.
+  - [x] Standalone archive smoke test passed on local Python 3.9/3.13/3.14; synthetic CloudShell smoke steps documented.
+  - [ ] Actual CloudShell smoke execution; live scanner workflow remains separately gated.
+- [ ] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
+  - [x] Independent code review and limited re-review completed.
+  - [x] Prepare version 0.1.0 and separate release notes/allowlist; no release published.
+  - [x] Harden CI contract, negative tests, minimum suite counts, archive smoke, legacy Python compatibility and ongoing test dependency audit; local checks passed.
+  - [ ] Verify new CI checks on GitHub-hosted runner.
+  - [ ] Final candidate CI, authorized merge, archive rebuild from merged main and release.
 
 ## Phase 2 — Maintenance
 
-- [ ] Add reviewed upstream update detection and sync-PR automation (no automatic merge); review upstream changes and alerts at least weekly and promptly for material findings.
-- [ ] Track supported upstream SHA/tag independently of downstream SemVer and add compatibility tests for output format changes; record sync history in downstream/CHANGELOG.md.
+- [x] Add weekly read-only upstream update detection and explicit guarded sync-PR helper (PR #6 merged; first on-demand run 48822354031 passed).
+  - [ ] Observe the first scheduled run and the first real changed-upstream sync PR; review alerts at least weekly and promptly for material findings. Unattended write-enabled PR creation is not enabled.
+- [x] Track supported upstream SHA independently of downstream SemVer in UPSTREAM_SHA; initial compatibility tests exist.
+  - [ ] Record future sync history and rerun full compatibility tests on upstream changes.
 - [ ] Evaluate improvements to report readability, optional masking, snapshot comparison and print views only after MVP acceptance and demonstrated need.
 
 Out of scope initially: replacement scanners, new AWS API calls, persistent services, AI, Excel generation, architecture diagrams, automatic release publishing.

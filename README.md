@@ -1,5 +1,7 @@
 # AWS Auto Inventory
 
+> **Unofficial downstream fork:** This fork adds an independent, offline HTML report generator for previously captured inventory JSON. See [HTML report usage](downstream/USAGE.md) and [downstream scope and limitations](downstream/README.md). The upstream scanner below is unchanged; its live collection workflow is not certified by the downstream report release.
+
 A command-line tool that scans AWS services across regions and accounts and writes the results to JSON files.
 
 ## Overview
