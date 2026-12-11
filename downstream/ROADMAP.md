@@ -62,7 +62,8 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [x] Preserve exact source keys, array order, value types, numeric lexemes, null/empty/missing distinctions and provenance across all views. Provide copy/search, keyboard access, Japanese/English labels, print/PDF styling and a usable no-JavaScript fallback.
 - [x] Define bounds on additional HTML/DOM expansion, table width, depth and interaction cost. Measure representative fixtures against documented thresholds before acceptance; no silent truncation or regression of existing resource limits.
 - [x] Initial local fidelity, heterogeneous/unknown-shape, hostile-data, no-JavaScript, keyboard, browser, printing and scale regressions passed.
-- [ ] Verify exact candidate CI (including distribution and Moto), independent review and release acceptance.
+- [x] Initial feature CI 48834809100 (including distribution and Moto) and independent static review passed at 58ee081.
+- [ ] Verify final versioned release candidate CI and obtain explicit merge/release authorization.
 
 ### 0.3.0 — CloudShell and workflow validation
 
