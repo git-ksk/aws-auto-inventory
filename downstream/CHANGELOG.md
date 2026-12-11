@@ -2,6 +2,10 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
+## Unreleased (0.3.0)
+
+- Explicit, bounded offline comparison of selected JSON sources/subtrees with user-defined columns and typed parameter differences. No inferred resource matching or collection claims. CloudShell compatibility is optional and separate from report milestones.
+
 ## 0.2.0 — 2026-12-12 (JST)
 
 - Generic vertical parameter sheets, nested collapse, optional compact scalar-array tables and raw view switching. Preserve complete JSON, bounded derived presentation, raw fallback, and print/copy fidelity. Optional table overflow preserves the vertical view; larger eligible files support bounded on-demand browsing; compact raw fallback preserves the original byte-boundary compatibility.

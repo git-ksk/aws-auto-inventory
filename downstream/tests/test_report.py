@@ -199,6 +199,161 @@ class ReportTests(unittest.TestCase):
         self.assertIn("default-src &#x27;none&#x27;", a)
 
 
+class ComparisonTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.relative = "us-east-1/ec2-get_example.json"
+        self.roots = [self.base / name / "2026-01-01T12-00" for name in ("a", "b")]
+        for root in self.roots:
+            (root / "us-east-1").mkdir(parents=True)
+        self.out = self.base / "compare.html"
+
+    def write(self, a, b):
+        for root, raw in zip(self.roots, (a, b)):
+            if raw is not None:
+                (root / self.relative).write_text(raw, encoding="utf-8")
+
+    def selections(self, pointers=("", "")):
+        return [(label, str(root), self.relative, pointer)
+                for label, root, pointer in zip(("Production", "Staging"), self.roots, pointers)]
+
+    def rows(self, selections=None):
+        cols = report.select_columns(selections or self.selections())
+        return {path: (values, status) for path, values, status in report.comparison_rows([c.value for c in cols])}
+
+    def test_types_and_order(self):
+        self.write('{"n":1,"bool":true,"big":900719925474099312345,"a":[1,2],"o":{"x":1,"y":2}}',
+                   '{"o":{"y":2,"x":1},"a":[2,1],"big":900719925474099312345,"bool":1,"n":1.0}')
+        rows = self.rows()
+        self.assertEqual({k:v[1] for k,v in rows.items()},
+                         {"/n":"different","/bool":"different","/big":"same","/a":"different","/o/x":"same","/o/y":"same"})
+        self.assertEqual(rows["/big"][0][0].lexeme, "900719925474099312345")
+        self.assertEqual(report.generate_comparison(self.selections(), self.out, "ja"), 0)
+        self.assertIn("900719925474099312345", self.out.read_text())
+        self.assertFalse(self.out.stat().st_mode & 0o077)
+
+    def test_missing_null_empty_and_mixed_shape(self):
+        self.write('{"missing":null,"empty":{},"arr":[],"mixed":{"x":1},"nest":{"k":false}}',
+                   '{"empty":{"x":1},"arr":null,"mixed":1}')
+        rows = self.rows()
+        self.assertIs(rows["/missing"][0][1], report.MISSING)
+        self.assertIsNone(rows["/missing"][0][0])
+        self.assertEqual(rows["/empty"][0], [{}, {"x":report.Number("1")}])
+        self.assertEqual(rows["/arr"][0], [[],None])
+        self.assertEqual(rows["/mixed"][1], "different")
+        self.assertIs(rows["/nest/k"][0][1], report.MISSING)
+
+    def test_pointer_identity_and_explicit_array_member(self):
+        self.write('{"a/b":{"~key":[{"x":1},{"x":2}]}}','{"other":{"x":2}}')
+        rows = self.rows(self.selections(("/a~1b/~0key/1","/other")))
+        self.assertEqual(rows["/x"][1], "same")
+        self.assertEqual(report.pointer_tokens("/~01/"), ["~1",""])
+        self.assertIs(report.resolve_pointer([None], ["01"]), report.UNAVAILABLE)
+        self.assertIs(report.resolve_pointer([None], ["-"]), report.UNAVAILABLE)
+        self.assertIsNone(report.resolve_pointer([None], ["0"]))
+        for bad in ("x", "/~", "/~2"):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.pointer_tokens(bad)
+
+    def test_missing_file_unknown(self):
+        self.write('{"a":null,"b":1}',None)
+        self.assertTrue(all(s == "unknown" for _,s in self.rows().values()))
+        self.assertEqual(report.generate_comparison(self.selections(), self.out, "en"), 2)
+        self.assertIn('data-kind="unavailable"', self.out.read_text())
+        self.assertIn("Selected file not found", self.out.read_text())
+
+    def test_invalid_and_unresolved_sources(self):
+        self.write('{"x":1,"x":2}', '{"x":null}')
+        cols = report.select_columns(self.selections(("", "/absent")))
+        self.assertEqual([c.diagnostic for c in cols], ["invalid", "pointer"])
+        self.assertEqual(cols[1].source, report.pretty({"x":None}))
+        self.assertEqual(list(report.comparison_rows([c.value for c in cols]))[0][2],"unknown")
+        self.assertEqual(report.generate_comparison(self.selections(("", "/absent")), self.out, "en"), 2)
+
+    def test_hostile_values_and_labels(self):
+        raw = '{"</th><img src=x>":"</pre><script>alert(1)</script>","/a~b":"日本語","surrogate":"\\ud800"}'
+        self.write(raw, raw)
+        selections = self.selections()
+        selections[0] = ("<img src=evil>", *selections[0][1:])
+        self.assertEqual(report.generate_comparison(selections, self.out, "ja"), 0)
+        text = self.out.read_text()
+        parser = Extract()
+        parser.feed(text)
+        self.assertNotIn("img", parser.tags)
+        self.assertEqual(parser.scripts, 0)
+        self.assertIn("default-src", text)
+        self.assertIn("&lt;img", text)
+        self.assertEqual(report.parse(parser.values[-1].encode()),report.parse(raw.encode()))
+        self.assertIn('"/~1a~0b"', text.replace("&quot;", '"'))
+
+    def test_unsafe_paths_and_output(self):
+        self.write("{}", "{}")
+        for path in ("../x.json", "/x.json", "us-east-1/../x.json", "us-east-1//ec2-get_example.json", "accounts.json"):
+            selections = self.selections()
+            selections[0] = (*selections[0][:2], path, "")
+            with self.subTest(path=path), self.assertRaises(report.InvalidSnapshot):
+                report.generate_comparison(selections,self.out,"en")
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate_comparison(self.selections(),self.roots[1]/"bad.html","en")
+        self.assertFalse(self.out.exists())
+        target = self.roots[0]/self.relative
+        target.unlink()
+        target.symlink_to(self.roots[1]/self.relative)
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate_comparison(self.selections(),self.out,"en")
+
+    def test_limits_and_exclusive_output(self):
+        self.write('{"a":1,"b":2}', '{"a":1}')
+        for name, limit in (("MAX_COMPARE_SOURCE",3),("MAX_COMPARE_TOTAL",5),
+                            ("MAX_COMPARE_ROWS",1),("MAX_COMPARE_HTML",100)):
+            with self.subTest(limit=name), patch.object(report,name,limit), self.assertRaises(report.InvalidSnapshot):
+                report.generate_comparison(self.selections(),self.out,"en")
+            self.assertFalse(self.out.exists())
+        self.out.write_text("keep")
+        with self.assertRaises(FileExistsError):
+            report.generate_comparison(self.selections(),self.out,"en")
+        self.assertEqual(self.out.read_text(),"keep")
+
+    def test_column_count_and_labels(self):
+        self.write("null","null")
+        selections = self.selections()
+        for bad in (selections[:1],selections*4,[selections[0],selections[0]],
+                    [("",*selections[0][1:]),selections[1]]):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.select_columns(bad)
+
+    def test_cli_comparison_and_normal_mode_exclusion(self):
+        self.write('{"x":1}','{"x":2}')
+        args = [sys.executable,"-I",str(MODULE),"-o",str(self.out),"--lang","en"]
+        for selection in self.selections():
+            args += ["--compare",*selection]
+        result = subprocess.run(args,capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('data-status="different"',self.out.read_text())
+        result = subprocess.run(args+[str(self.roots[0])],capture_output=True,text=True)
+        self.assertNotEqual(result.returncode,0)
+
+    def test_same_file_explicit_resource_correspondence(self):
+        self.write('[{"x":1},{"x":2}]', '{}')
+        a,b=self.selections(("/0","/1"))
+        b=(b[0],a[1],a[2],b[3])
+        self.assertEqual(self.rows([a,b])["/x"][1],"different")
+
+    def test_organization_metadata_and_nonregular(self):
+        org=self.base/"organization-2026-01-01T12-00"
+        org.mkdir()
+        (org/"accounts.json").write_text('[{"Id":"000000000001"}]')
+        self.write("{}", "{}")
+        selections=[("org",str(org),"accounts.json","/0"), self.selections()[1]]
+        self.assertEqual(report.select_columns(selections)[0].value,{"Id":"000000000001"})
+        (org/"accounts.json").unlink()
+        (org/"accounts.json").mkdir()
+        with self.assertRaises(report.InvalidSnapshot):
+            report.select_columns(selections)
+
+
 if __name__ == "__main__":
     unittest.main()
 

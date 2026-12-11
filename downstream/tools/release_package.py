@@ -81,6 +81,19 @@ def verify(archive):
             raise ValueError("Packaged sample values missing")
         if os.name == "posix" and output.stat().st_mode & 0o077:
             raise ValueError("Sample output permissions are not private")
+        comparison = Path(temp) / "comparison.html"
+        selected = str(root / SAMPLE)
+        relative = "ap-northeast-1/ec2-describe_vpcs.json"
+        subprocess.run([sys.executable, "-I", str(root / "downstream/report.py"),
+                        "--compare", "Example A", selected, relative, "",
+                        "--compare", "Example B", selected, relative, "",
+                        "-o", str(comparison), "--lang", "ja"],
+                       cwd=root, env=env, check=True, timeout=30)
+        comp = comparison.read_text(encoding="utf-8")
+        if not all(v in comp for v in ('data-status="same"', "Example A", "Example B", "Synthetic VPC")):
+            raise ValueError("Packaged comparison sample values missing")
+        if os.name == "posix" and comparison.stat().st_mode & 0o077:
+            raise ValueError("Comparison output permissions are not private")
     print(f"Standalone ZIP PASS: {len(FILES)} files, Python {sys.version.split()[0]}, SHA256 {hashlib.sha256(archive.read_bytes()).hexdigest()}")
 
 

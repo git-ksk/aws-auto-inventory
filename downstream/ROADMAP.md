@@ -33,7 +33,7 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 - [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
   - [x] Standalone archive smoke test passed on local Python 3.9/3.13/3.14; synthetic CloudShell smoke steps documented.
-  - [ ] Actual CloudShell smoke execution; live scanner workflow remains separately gated.
+  - [ ] Optional CloudShell compatibility smoke when authorized; not a version milestone or a prerequisite for offline-only development. No claim of tested CloudShell support until executed. Live scanner workflow remains separately gated.
 - [x] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
   - [x] Independent code review and limited re-review completed.
   - [x] Prepare version 0.1.0 and separate release notes/allowlist.
@@ -51,7 +51,7 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 
 Out of scope initially: replacement scanners, new AWS API calls, persistent services, AI, Excel generation, architecture diagrams, automatic release publishing.
 
-## Next product milestones (direction agreed 2026-12-12 JST)
+## Next product milestones (revised 2026-12-12 JST)
 
 The 0.1.0 standalone renderer is the foundation. Retain offline operation, original values/types, low maintenance and upstream independence. Do not replace the generic renderer with service-specific templates. Version numbers below are planning targets, not release commitments.
 
@@ -66,18 +66,13 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [x] Additional acceptance remediation: optional table rollback, bounded lazy browsing and legacy raw capacity boundary; both browser engines and local scale gates passed.
 - [x] Remediated candidate CI 48839694787 attempt 2 and limited independent re-review passed at 2904bd9; approved merge and [report-v0.2.0 release](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.0) complete.
 
-### 0.3.0 — CloudShell and workflow validation
+### 0.3.0 — Explicitly selected comparison views
 
-- [ ] Validate offline rendering in an authorized CloudShell session using synthetic data.
-- [ ] Separately assess collector dependencies, safe minimal scan definitions, IAM, data exposure and cost before supporting an integrated collection workflow. No live AWS API or paid operations without authorization.
+- [ ] Compare explicitly selected JSON files or subtrees with parameter paths vertically and user-provided environment/resource labels horizontally. See [COMPARISON.md](COMPARISON.md).
+- [ ] Preserve original JSON, source provenance, typed/lexical equality, array order, missing keys versus null/empty, and unavailable inputs. Do not infer resource correspondence or deletion.
+- [ ] Keep comparison opt-in, bounded, offline and independent of ordinary snapshot rendering. Test error semantics, security, both browser engines, scale and archive compatibility before release.
 
-### 0.4.0 — Explicitly selected comparison views
-
-- [ ] Compare user-selected inputs/resources with settings vertically and selected environments or resources horizontally; no inferred environment identity or automatic matching by guessed resource keys.
-- [ ] Define matching/provenance rules, typed equality, arrays/order, absent vs null/empty, missing/uncollected outputs and observed differences without claiming a resource was deleted merely because its scan output is absent. Preserve source JSON and clearly label incomplete/ambiguous comparisons.
-- [ ] Keep comparison optional; maintain independent snapshot semantics in normal generation.
-
-### 0.5.0 — Sharing and audit support (subject to demonstrated need)
+### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
 - [ ] Evaluate explicit masking rules and separate shareable reports; masking must cover all displayed/searchable/copied/printed/embedded data. Never claim automatic masking guarantees disclosure safety.
 - [ ] Evaluate output-scope controls with explicit selection and clear completeness caveats.
