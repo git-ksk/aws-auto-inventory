@@ -2,7 +2,7 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## 0.1.0 (release candidate; unpublished)
+## 0.1.0 — 2026-12-12 (JST)
 
 ### Policy
 - Define a thin upstream-following fork, scoped vulnerability ownership and an offline HTML-only MVP.
@@ -14,7 +14,7 @@ Only changes to this unofficial fork are listed here. Upstream releases and hist
 
 ### Development preview
 - Add standalone offline HTML renderer, synthetic unit tests and usage/limitations.
-- Add a test-only, hash-pinned Moto integration suite exercising the real upstream scanner without an AWS account, with network guards and JSON-to-HTML fidelity checks. Local Chromium/WebKit E2E and the representative scale benchmark passed; browser CI, CloudShell and release acceptance remain pending.
+- Add a test-only, hash-pinned Moto integration suite exercising the real upstream scanner without an AWS account, with network guards and JSON-to-HTML fidelity checks. Local Chromium/WebKit E2E and the representative scale benchmark passed; browser CI and standalone release acceptance passed; CloudShell remains pending.
 
 Added a fictional offline quick-start example and CLI checks; initial browser CI passed. Historical credential-scan findings were dispositioned as false positives by field-context review.
 
@@ -22,4 +22,4 @@ Added a fictional offline quick-start example and CLI checks; initial browser CI
 
 - Bound total input tree entries/depth and complete UTF-8 HTML bytes; avoid unnecessary search-reset work.
 
-Standalone offline archive prepared for approval. CloudShell and integrated collector acceptance remain pending; no release published. Initial upstream baseline: c456f64255d55501ebad70bd8942590440d0826c.
+Standalone offline archive published as [report-v0.1.0](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.1.0) at 094e78a9b05bc26ecec31aca77b0c67373c27b65. Main CI 48829630588 passed. CloudShell and integrated collector acceptance remain pending. Initial upstream baseline: c456f64255d55501ebad70bd8942590440d0826c.
