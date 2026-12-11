@@ -2,6 +2,10 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
+## Unreleased (0.2.0)
+
+- Generic vertical parameter sheets, nested collapse, optional compact scalar-array tables and raw view switching. Preserve complete JSON, bounded derived presentation, raw fallback, and print/copy fidelity.
+
 ## 0.1.0 — 2026-12-12 (JST)
 
 ### Policy

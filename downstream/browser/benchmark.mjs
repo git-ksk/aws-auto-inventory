@@ -11,7 +11,8 @@ import {chromium, webkit} from 'playwright';
 const repo=fileURLToPath(new URL('../../',import.meta.url));
 const temp=mkdtempSync(join(tmpdir(),'inventory-benchmark-'));
 const root=join(temp,'2026-01-01T12-00'), output=join(temp,'inventory.html');
-const fileCount=1000, recordCount=20, regions=['us-east-1','ap-northeast-1'];
+const structured=process.argv[2]==='--structured';
+const fileCount=structured?200:1000, recordCount=20, regions=['us-east-1','ap-northeast-1'];
 const mib=1024*1024, limits={generation:15000,output:40*mib,open:20000,search:3000,rss:512*mib};
 let input=0;
 try {
@@ -19,7 +20,7 @@ try {
     const p=join(root,regions[i%2], 'synthetic-service-describe_records_'+i+'.json');
     mkdirSync(dirname(p),{recursive:true});
     const rows=Array.from({length:recordCount},(_,j)=>({id:'fictional-'+i+'-'+j,enabled:j%2===0,settings:{name:'東京 example',tags:[{Key:'Environment',Value:'synthetic'},{Key:'Marker',Value:i===777?'unique-search-marker':'normal'}],limits:[1,2,3],description:'Synthetic configuration '.repeat(4)}}));
-    const data=JSON.stringify(rows);
+    const data=JSON.stringify(structured?Object.fromEntries(Array.from({length:20},(_,j)=>["parameter"+j,i===177&&j===0?"unique-search-marker":"東京 example "+j])):rows);
     writeFileSync(p,data); input+=Buffer.byteLength(data);
   }
   const t=performance.now();
@@ -27,7 +28,7 @@ try {
     'import resource,runpy,sys; m=runpy.run_path(sys.argv[1]); rc=m["generate"](sys.argv[2],sys.argv[3],"ja"); assert rc==0; print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=="darwin" else 1024))',
     join(repo,'downstream/report.py'),root,output],{encoding:'utf8'}).trim());
   const generation=performance.now()-t, size=statSync(output).size;
-  console.log(JSON.stringify({platform:platform(),arch:arch(),ramBytes:totalmem(),files:fileCount,records:fileCount*recordCount,inputBytes:input,outputBytes:size,generationMs:Math.round(generation),pythonPeakRssBytes:rss}));
+  console.log(JSON.stringify({platform:platform(),arch:arch(),ramBytes:totalmem(),fixture:structured?"structured":"baseline",files:fileCount,records:fileCount*recordCount,inputBytes:input,outputBytes:size,generationMs:Math.round(generation),pythonPeakRssBytes:rss}));
   assert.ok(generation<=limits.generation,'generation limit'); assert.ok(size<=limits.output,'output limit'); assert.ok(rss<=limits.rss,'RSS limit');
   for(const [name,engine] of Object.entries({chromium,webkit})){
     const browser=await engine.launch({headless:true,timeout:30000});
@@ -38,6 +39,7 @@ try {
       await page.goto(pathToFileURL(output).href,{waitUntil:'load',timeout:limits.open});
       const open=performance.now()-start;
       assert.equal(await page.locator('article').count(),fileCount);
+      if(structured) assert.equal(await page.locator('.structured:visible').count(),fileCount);
       let now=performance.now();
       await page.locator('#q').fill('unique-search-marker');
       await page.waitForFunction(()=>document.querySelectorAll('article:not([hidden])').length===1,{},{timeout:limits.search});

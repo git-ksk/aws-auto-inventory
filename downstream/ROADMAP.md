@@ -57,11 +57,12 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 
 ### 0.2.0 — Structured parameter views
 
-- [ ] Specify a generic, schema-driven-by-shape presentation model before implementation. Default to vertical key/value parameter sheets with hierarchical navigation and collapsible nested values; keep raw JSON always available.
-- [ ] Support an optional compact list view for suitable object arrays. Offer tables only where their shape and width are useful; heterogeneous arrays, long values and nested structures must remain readable in the vertical/tree view. Do not guess business identifiers, omit fields or force every array into a table.
-- [ ] Preserve exact source keys, array order, value types, numeric lexemes, null/empty/missing distinctions and provenance across all views. Provide copy/search, keyboard access, Japanese/English labels, print/PDF styling and a usable no-JavaScript fallback.
-- [ ] Define bounds on additional HTML/DOM expansion, table width, depth and interaction cost. Measure representative fixtures against documented thresholds before acceptance; no silent truncation or regression of existing resource limits.
-- [ ] Add fidelity, heterogeneous/unknown-shape, hostile-data, no-JavaScript, accessibility, browser, printing, scale and distribution regression coverage. Review the design and implementation before release.
+- [x] Specify a generic, schema-driven-by-shape presentation model before implementation (STRUCTURED_VIEWS.md). Default to vertical key/value parameter sheets with hierarchical navigation and collapsible nested values; keep raw JSON always available.
+- [x] Implement optional compact table view for suitable object arrays. Offer tables only where their shape and width are useful; heterogeneous arrays, long values and nested structures must remain readable in the vertical/tree view. Do not guess business identifiers, omit fields or force every array into a table.
+- [x] Preserve exact source keys, array order, value types, numeric lexemes, null/empty/missing distinctions and provenance across all views. Provide copy/search, keyboard access, Japanese/English labels, print/PDF styling and a usable no-JavaScript fallback.
+- [x] Define bounds on additional HTML/DOM expansion, table width, depth and interaction cost. Measure representative fixtures against documented thresholds before acceptance; no silent truncation or regression of existing resource limits.
+- [x] Initial local fidelity, heterogeneous/unknown-shape, hostile-data, no-JavaScript, keyboard, browser, printing and scale regressions passed.
+- [ ] Verify exact candidate CI (including distribution and Moto), independent review and release acceptance.
 
 ### 0.3.0 — CloudShell and workflow validation
 

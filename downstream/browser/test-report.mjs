@@ -12,7 +12,7 @@ const temp = mkdtempSync(join(tmpdir(), 'inventory-browser-'));
 const snapshot = join(temp, 'organization-2026-01-01T12-00');
 const values = [
   ['000000000001/2026-01-01T12-01/ap-northeast-1/ec2-describe_instances.json', {Name:'東京 synthetic', nested:[false,null,{},[]], hostile:'</pre><script>window.injected=true</script><img src="https://example.invalid/x">'}],
-  ['000000000002/2026-01-01T12-01/us-east-1/s3-list_buckets.json', {Name:'Virginia synthetic'}],
+  ['000000000002/2026-01-01T12-01/us-east-1/s3-list_buckets.json', [{Name:'Virginia synthetic', Enabled:true},{Enabled:false,Name:'second'}]],
   ['000000000002/2026-01-01T12-01/us-east-1/future-service-get_settings.json', {Name:'Unknown service', count:17}],
 ];
 try {
@@ -53,7 +53,32 @@ try {
           assert.deepEqual(parsed,[values[0][1],values[2][1],values[1][1]]);
           assert.equal(await page.locator('img').count(),0);
           assert.equal(await page.evaluate(()=>typeof window.injected),'undefined');
+          assert.equal(await page.locator('article .structured:visible').count(),3);
+          const first = page.locator('article').first();
+          assert.equal(await first.locator('pre').isVisible(),false);
+          const details = first.locator('details').first();
+          assert.equal(await details.getAttribute('open'),null);
+          await details.locator('summary').focus();
+          await page.keyboard.press('Enter');
+          assert.notEqual(await details.getAttribute('open'),null);
+          await details.locator('summary').click();
+          assert.equal(await details.getAttribute('open'),null);
+          const tableCard = page.locator('article[data-service=s3]');
+          await tableCard.locator('button[data-view=table]').click();
+          assert.equal(await tableCard.locator('table tbody tr:visible').count(),2);
+          assert.equal(await tableCard.locator('table tbody tr').nth(1).locator('td').nth(1).innerText(),'false');
+          await tableCard.locator('button[data-view=raw]').click();
+          assert.equal(await tableCard.locator('pre').isVisible(),true);
+          await tableCard.locator('button[data-view=parameters]').click();
+          assert.equal(await tableCard.locator('pre').isVisible(),false);
+          await page.emulateMedia({media:'print'});
+          assert.equal(await tableCard.locator('pre').isVisible(),true);
+          assert.equal(await tableCard.locator('.structured').isVisible(),false);
+          await page.emulateMedia({media:'screen'});
+          assert.equal(await tableCard.locator('pre').isVisible(),false);
           const visible = () => page.locator('article:visible').count();
+          await page.locator('#q').fill('false');
+          assert.equal(await visible(),2);
           await page.locator('#q').fill('東京');
           assert.equal(await visible(),1);
           await page.locator('#q').fill('');
@@ -66,7 +91,7 @@ try {
           assert.equal(await visible(),1);
           await page.locator('[data-filter=operation]').selectOption('get_settings');
           assert.equal(await visible(),1);
-          await page.locator('article:visible button').click();
+          await page.locator('article:visible button[data-copy]').click();
           await page.waitForFunction(()=>window.getSelection().toString().includes('Unknown service'));
           await page.locator('#q').focus();
           assert.equal(await page.locator('#q').evaluate(e=>document.activeElement===e),true);
@@ -84,8 +109,8 @@ try {
           const page = await actual.newPage();
           await page.goto(pathToFileURL(reports.en).href);
           const expected = await page.locator('pre').first().textContent();
-          await page.locator('article button').first().click();
-          await page.waitForFunction(()=>document.querySelector('article button').textContent==='✓');
+          await page.locator('article button[data-copy]').first().click();
+          await page.waitForFunction(()=>document.querySelector('article button[data-copy]').textContent==='✓');
           assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected);
           const pdf = await page.pdf({format:'A4'});
           assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
@@ -99,6 +124,8 @@ try {
         await page.goto(pathToFileURL(reports.en).href);
         assert.equal(await page.locator('article:visible').count(),3);
         assert.match(await page.locator('pre').first().innerText(),/東京/);
+        assert.equal(await page.locator('.controls').isVisible(),false);
+        assert.equal(await page.locator('button[data-copy]:visible').count(),0);
         console.log('PASS',name,'no JavaScript');
       } finally { await nojs.close(); }
     } finally { await browser.close(); }
