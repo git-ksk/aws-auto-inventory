@@ -2,7 +2,9 @@
 
 ## Phase 0 — Public repository security and risk triage
 
-- [ ] Verify repository controls and full-history secret scan.
+- [ ] Verify repository controls and resolve historical secret-scan candidates.
+  - [x] Repository controls verified; Gitleaks full-ref history scan performed.
+  - [ ] Private triage of five inherited historical candidates; status/revocation not verified.
 - [ ] Audit inherited workflows, prevent fork publishing, pin actions and validate restricted CI before enabling it; require passing checks on main.
   - [x] Prepare repository guards, immutable action references and downstream read-only CI; pass local syntax and policy tests.
   - [x] Merge CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks (PR #4; first run 48814739305).
@@ -23,7 +25,8 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
   - [x] Initial local unit tests for value fidelity, layout, diagnostics, injection, limits and overwrite protection.
   - [x] In-process Moto integration for the unchanged upstream scanner, with fake credentials, network guards and all generated JSON values compared against rendered HTML.
   - [x] Local offline Chromium/WebKit E2E (English/Japanese and no-JavaScript readability), with no observed HTTP(S) requests.
-  - [ ] Verify browser CI, broader fixtures and upstream regression.
+  - [x] Initial browser CI passed (run 48818380421); local CLI sample and multi-Python smoke tests added.
+  - [ ] Final expanded CI and upstream legacy-suite compatibility assessment.
 - [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
 - [ ] Obtain independent review and explicit release approval only after applicable acceptance criteria pass; use a separate report version/tag and downstream changelog.

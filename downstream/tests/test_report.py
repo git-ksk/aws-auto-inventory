@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import importlib.util
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -139,6 +140,19 @@ class ReportTests(unittest.TestCase):
         self.write("us-east-1/ec2-get_a.json", "[" * 90 + "0" + "]" * 90)
         self.assertEqual(report.generate(self.root, self.output, "en"), 2)
         self.assertIn("Diagnostics: 1", self.output.read_text())
+
+    def test_cli_sample_and_exit_codes(self):
+        sample = MODULE.parent / "examples" / "2026-01-01T12-00"
+        result = subprocess.run([sys.executable, str(MODULE), str(sample), "-o", str(self.output), "--lang", "ja"], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.extract().values), 2)
+        result = subprocess.run([sys.executable, str(MODULE), str(sample), "-o", str(self.output)], capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        invalid = self.parent / "invalid.html"
+        self.write("us-east-1/ec2-get_a.json", "not JSON")
+        result = subprocess.run([sys.executable, str(MODULE), str(self.root), "-o", str(invalid)], capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(invalid.is_file())
 
     def test_format_expansion_limit(self):
         self.write("us-east-1/ec2-get_a.json", '{"long":"' + "x" * 50 + '"}')

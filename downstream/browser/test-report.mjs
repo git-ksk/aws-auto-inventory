@@ -26,7 +26,10 @@ try {
     reports[lang] = join(temp, lang+'.html');
     execFileSync('python3',[join(repo,'downstream/report.py'),snapshot,'-o',reports[lang],'--lang',lang]);
   }
-  for (const [name, engine] of Object.entries({chromium,webkit})) {
+  const engines = {chromium,webkit};
+  const selected = process.env.REPORT_BROWSER;
+  if (selected && !Object.hasOwn(engines,selected)) throw Error('Unsupported REPORT_BROWSER');
+  for (const [name, engine] of Object.entries(engines).filter(([name])=>!selected||name===selected)) {
     const browser = await engine.launch({headless:true,timeout:30000});
     try {
       for (const lang of ['en','ja']) {
@@ -74,6 +77,21 @@ try {
           assert.deepEqual(errors,[]);
           console.log('PASS',name,lang,'file://, values, search, four filters, copy fallback, print, no HTTP requests');
         } finally { await context.close(); }
+      }
+      if (name === 'chromium') {
+        const actual = await browser.newContext({offline:true, permissions:['clipboard-read','clipboard-write']});
+        try {
+          const page = await actual.newPage();
+          await page.goto(pathToFileURL(reports.en).href);
+          const expected = await page.locator('pre').first().textContent();
+          await page.locator('article button').first().click();
+          await page.waitForFunction(()=>document.querySelector('article button').textContent==='✓');
+          assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected);
+          const pdf = await page.pdf({format:'A4'});
+          assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+          assert.ok(pdf.length>1000);
+          console.log('PASS chromium native clipboard and PDF generation');
+        } finally { await actual.close(); }
       }
       const nojs = await browser.newContext({javaScriptEnabled:false,offline:true});
       try {

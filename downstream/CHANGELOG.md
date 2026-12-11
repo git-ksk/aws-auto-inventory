@@ -16,4 +16,6 @@ Only changes to this unofficial fork are listed here. Upstream releases and hist
 - Add standalone offline HTML renderer, synthetic unit tests and usage/limitations.
 - Add a test-only, hash-pinned Moto integration suite exercising the real upstream scanner without an AWS account, with network guards and JSON-to-HTML fidelity checks. Local Chromium/WebKit E2E and the representative scale benchmark passed; browser CI, CloudShell and release acceptance remain pending.
 
+Added a fictional offline quick-start example and CLI checks; initial browser CI passed. Historical secret-scan triage and final acceptance remain open.
+
 No downstream release exists yet. Initial upstream baseline: c456f64255d55501ebad70bd8942590440d0826c.
