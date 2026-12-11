@@ -189,6 +189,49 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(report.generate(self.root, self.output, "ja"), 2)
         self.assertEqual(self.output.stat().st_size, size)
 
+    def test_structure_guard_ignores_quoted_punctuation_and_escapes(self):
+        raw = br'{"x":"[,{}]:\"\\","n":[1,2]}'
+        with patch.object(report,"MAX_JSON_STRUCTURAL",8):
+            self.assertEqual(report.parse(raw)["n"],[report.Number("1"),report.Number("2")])
+        with patch.object(report,"MAX_JSON_STRUCTURAL",7):
+            with self.assertRaises(report.StructureLimit):
+                report.parse(raw)
+        with patch.object(report,"MAX_JSON_STRUCTURAL",1):
+            self.assertEqual(report.parse(b'"'+b'[,{}]:'*1000+b'"'),"[,{}]:"*1000)
+        # Invalid JSON is still rejected by the real parser.
+        with self.assertRaises(ValueError):
+            report.parse(b'{"x":1,}')
+
+    def test_structure_guard_before_parse_and_partial_diagnostic(self):
+        self.write("us-east-1/ec2-get_dense.json","["+",".join(["0"]*30)+"]")
+        self.write("us-east-1/ec2-get_ok.json",'{"ok":true}')
+        original = report.json.loads
+        seen = []
+        def checked(raw, *args, **kwargs):
+            seen.append(raw)
+            return original(raw,*args,**kwargs)
+        with patch.object(report,"MAX_JSON_STRUCTURAL",10),patch.object(report.json,"loads",side_effect=checked):
+            self.assertEqual(report.generate(self.root,self.output,"en"),2)
+        self.assertFalse(any(raw.startswith("[0,") for raw in seen))
+        self.assertIn("JSON structural complexity limit exceeded",self.output.read_text())
+        self.assertEqual(self.extract().values,['{\n  "ok": true\n}'])
+
+    def test_print_scope_and_compact_budget(self):
+        self.write("us-east-1/ec2-get_a.json",'{"ok":true}')
+        entries=report.read_snapshot(self.root)
+        doc=report.render(entries,self.root.name,"en")
+        self.assertIn('class="print-scope">Printed scope: 1/1',doc)
+        scoped=report.render_compact(entries,self.root.name,"en",with_scope=True)
+        legacy=report.render_compact(entries,self.root.name,"en")
+        self.assertIn('class="print-scope"',scoped)
+        self.assertIn('function scope()',scoped)
+        self.assertNotIn('class="print-scope"',legacy)
+        self.assertIn('print may be filtered',legacy)
+        with patch.object(report,"MAX_RENDERED",len(scoped.encode())):
+            self.assertEqual(report.render(entries,self.root.name,"en"),scoped)
+        with patch.object(report,"MAX_RENDERED",len(legacy.encode())):
+            self.assertEqual(report.render(entries,self.root.name,"en"),legacy)
+
     def test_csp_and_determinism(self):
         self.write("us-east-1/ec2-get_a.json", '{}')
         entries = report.read_snapshot(self.root)
@@ -304,8 +347,8 @@ class StructuredViewTests(unittest.TestCase):
     def test_legacy_byte_boundary_and_lazy_source_cap(self):
         self.write("us-east-1/ec2-get_data.json",'{"a":"'+("x"*1000)+'"}')
         entries=report.read_snapshot(self.root)
-        # Exact released 0.1.0 output bytes for this fixture (measured from tag).
-        for lang,old_size in [("en",4463),("ja",4628)]:
+        # Exact released 0.2.0 compact bytes for this fixture (also below 0.1.0).
+        for lang,old_size in [("en",4460),("ja",4593)]:
             with self.subTest(lang=lang):
                 compact=report.render_compact(entries,self.root.name,lang)
                 self.assertLessEqual(len(compact.encode()),old_size)
