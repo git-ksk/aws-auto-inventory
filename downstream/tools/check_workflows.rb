@@ -7,7 +7,8 @@ require 'date'
 root = ARGV.fetch(0, File.expand_path('../..', __dir__))
 dir = File.join(root, '.github', 'workflows')
 upstream = %w[build.yml codeql-analysis.yml hygiene.yml publish.yml release.yml]
-expected = (upstream + ['downstream-ci.yml']).sort
+downstream = %w[downstream-ci.yml upstream-watch.yml]
+expected = (upstream + downstream).sort
 files = Dir.glob(File.join(dir, '*.{yml,yaml}')).map { |f| File.basename(f) }.sort
 abort "Unexpected workflow set: #{files.inspect}" unless files == expected
 
@@ -27,10 +28,11 @@ files.each do |name|
   require_policy((events.keys & %w[pull_request_target workflow_run]).empty?, "#{name}: privileged trigger forbidden")
   jobs = doc.fetch('jobs')
   require_policy(jobs.is_a?(Hash) && !jobs.empty?, "#{name}: no jobs")
-  own = name == 'downstream-ci.yml'
+  own = downstream.include?(name)
   if own
     require_policy(doc['permissions'] == { 'contents' => 'read' }, "#{name}: expected read-only permissions")
-    require_policy(events.keys.sort == %w[pull_request push workflow_dispatch], "#{name}: unexpected events")
+    allowed = name == "upstream-watch.yml" ? %w[schedule workflow_dispatch] : %w[pull_request push workflow_dispatch]
+    require_policy(events.keys.sort == allowed, "#{name}: unexpected events")
   end
   jobs.each do |id, job|
     required_guard = own ? "github.repository == 'git-ksk/aws-auto-inventory'" : "github.repository == 'aws-samples/aws-auto-inventory'"
@@ -52,4 +54,4 @@ files.each do |name|
     end
   end
 end
-puts 'Workflow isolation policy: PASS (6 workflows; inherited jobs guarded; actions SHA-pinned; downstream read-only)'
+puts 'Workflow isolation policy: PASS (7 workflows; inherited jobs guarded; actions SHA-pinned; downstream read-only)'
