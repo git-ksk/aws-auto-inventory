@@ -26,6 +26,7 @@ This is an unofficial downstream fork of [AWS Auto Inventory](https://github.com
 - [browser/README.md](browser/README.md): offline browser acceptance and performance tests.
 - [integration/README.md](integration/README.md): account-free scanner-to-report integration tests.
 - [USAGE.md](USAGE.md): offline generator development preview and limitations.
+- [UPSTREAM_SYNC.md](UPSTREAM_SYNC.md): read-only update watch and explicit sync PR helper.
 - [ACCEPTANCE.md](ACCEPTANCE.md): implementation-side release evidence and open gates.
 - [DESIGN.md](DESIGN.md): generic rendering contract, fixed MVP scope and acceptance strategy.
 - [ROADMAP.md](ROADMAP.md): implementation sequence and status.

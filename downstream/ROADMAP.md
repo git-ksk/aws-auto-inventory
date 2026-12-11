@@ -35,8 +35,10 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 
 ## Phase 2 — Maintenance
 
-- [ ] Add reviewed upstream update detection and sync-PR automation (no automatic merge); review upstream changes and alerts at least weekly and promptly for material findings.
-- [ ] Track supported upstream SHA/tag independently of downstream SemVer and add compatibility tests for output format changes; record sync history in downstream/CHANGELOG.md.
+- [x] Add weekly read-only upstream update detection and explicit guarded sync-PR helper (PR #6 merged; first on-demand run 48822354031 passed).
+  - [ ] Observe the first scheduled run and the first real changed-upstream sync PR; review alerts at least weekly and promptly for material findings. Unattended write-enabled PR creation is not enabled.
+- [x] Track supported upstream SHA independently of downstream SemVer in UPSTREAM_SHA; initial compatibility tests exist.
+  - [ ] Record future sync history and rerun full compatibility tests on upstream changes.
 - [ ] Evaluate improvements to report readability, optional masking, snapshot comparison and print views only after MVP acceptance and demonstrated need.
 
 Out of scope initially: replacement scanners, new AWS API calls, persistent services, AI, Excel generation, architecture diagrams, automatic release publishing.
