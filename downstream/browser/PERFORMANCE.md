@@ -26,3 +26,25 @@ First post-fix run under heavy concurrent host load: generation 4,619 ms; Chromi
 - WebKit 27.2: open/search/reset 1,591/90/858 ms.
 
 No thresholds were changed; host conditions differed between runs. These results do not isolate a causal speedup or establish maximum-load behavior.
+
+## 0.2.0 structured-view initial measurements
+
+Same pre-existing gates, plus the predeclared 200-file / 4,000-parameter structured fixture in STRUCTURED_VIEWS.md. Mac arm64 16 GiB. Both gates passed without changing limits. Baseline complex arrays exceed the per-entry structured node budget, so this measurement covers raw fallback at scale, not a fully structured 20,000-record report.
+
+| Fixture | Input bytes | Output bytes | Generation ms | Python peak RSS bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 5859080 | 13805437 | 2320 | 132694016 |
+| Structured (200/200 views) | 132204 | 834964 | 125 | 30441472 |
+
+| Fixture | Browser | Open ms | Search ms | Reset ms |
+| --- | --- | ---: | ---: | ---: |
+| Baseline | Chromium | 2231 | 103 | 1671 |
+| Baseline | WebKit | 1412 | 89 | 864 |
+| Structured | Chromium | 96 | 42 | 72 |
+| Structured | WebKit | 218 | 48 | 162 |
+
+Versions: Chromium 159.0.8154.6, WebKit 27.2. Both fixtures matched exactly one search result. Browser RSS not measured. Reproduce with npm run benchmark and node benchmark.mjs --structured.
+
+## Remediation rerun
+
+Existing gates unchanged; additional lazy expansion gate <=3 s specified in STRUCTURED_VIEWS.md before execution. Baseline input 5,859,080 bytes, output 13,971,437 bytes, generation 2,121 ms, Python peak RSS 133,300,224 bytes. Chromium open/search/reset 1,729/91/1,636 ms, lazy first record 668 ms; WebKit 1,377/98/878 ms, lazy first record 137 ms. First/last record and only one active lazy tree verified. Structured fixture input 132,204 bytes, output 839,964 bytes, generation 126 ms, Python peak RSS 30,801,920 bytes; Chromium open/search/reset 97/43/72 ms; WebKit 221/47/160 ms; all 200 structured views. All gates passed, same Mac/browser versions, synthetic data only.

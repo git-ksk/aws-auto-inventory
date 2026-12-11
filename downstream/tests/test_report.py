@@ -180,6 +180,7 @@ class ReportTests(unittest.TestCase):
         entries = report.read_snapshot(self.root)
         doc = report.render(entries, self.root.name, "ja")
         size = len(doc.encode("utf-8"))
+        size = len(report.render_compact(entries, self.root.name, "ja").encode())
         with patch.object(report, "MAX_RENDERED", size - 1):
             with self.assertRaisesRegex(report.InvalidSnapshot, "Complete HTML byte limit"):
                 report.generate(self.root, self.output, "ja")
@@ -200,3 +201,122 @@ class ReportTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StructuredViewTests(unittest.TestCase):
+    setUp = ReportTests.setUp
+    write = ReportTests.write
+    extract = ReportTests.extract
+    def test_structured_exact_literals_and_hostile_keys(self):
+        raw = '{"<img src=evil>":{"unicode":"東京","n":900719925474099312345,"decimal":1.23e-99,"negative":-0,"nil":null,"empty":[],"emptyObject":{},"flag":false,"string":"false"}}'
+        self.write("us-east-1/future-service-get_data.json", raw)
+        self.assertEqual(report.generate(self.root, self.output, "ja"), 0)
+        doc = self.output.read_text()
+        self.assertIn('class="structured"', doc)
+        self.assertIn('<details><summary>オブジェクト · 9</summary>', doc)
+        self.assertIn('900719925474099312345', doc)
+        self.assertIn('1.23e-99', doc)
+        self.assertIn('>-0</code>', doc)
+        self.assertNotIn('<img', doc)
+        self.assertEqual(report.parse(self.extract().values[0].encode()), report.parse(raw.encode()))
+
+    def test_table_only_suitable_shapes(self):
+        for raw, expected in [
+            ('[{"b":1,"a":true},{"a":null,"b":2}]', True),
+            ('[{"a":1},{"b":2}]', False),
+            ('[{"a":[1]},{"a":[2]}]', False),
+            ('[{"a":1},null]', False),
+            ('[{},{}]', False),
+            ('[{"a":"'+("x"*81)+'"},{"a":"short"}]', False),
+        ]:
+            with self.subTest(raw=raw):
+                markup, nodes, size, table = report.structured(report.parse(raw.encode()), "en")
+                self.assertEqual(table, expected)
+                self.assertEqual('<table>' in markup, expected)
+                self.assertEqual(size, len(markup.encode()))
+                if expected:
+                    self.assertLess(markup.index('<th scope="col"><code>&quot;b&quot;'), markup.index('<th scope="col"><code>&quot;a&quot;'))
+
+    def test_view_limits_preserve_full_raw(self):
+        raw = '[{"a":1,"b":false},{"a":2,"b":null}]'
+        self.write("us-east-1/a-get_result.json", raw)
+        self.write("us-east-1/b-get_result.json", raw)
+        entries = report.read_snapshot(self.root)
+        for setting, limit in [("MAX_VIEW_SOURCE", 1), ("MAX_VIEW_NODES", 1), ("MAX_VIEW_BYTES", 1), ("MAX_VIEW_TOTAL_NODES", 1), ("MAX_VIEW_TOTAL_BYTES", 1)]:
+            with self.subTest(setting=setting), patch.object(report, setting, limit):
+                doc = report.render(entries, self.root.name, "en")
+                self.assertEqual(doc.count('class="muted view-fallback"'), 2)
+                parser = Extract()
+                parser.feed(doc)
+                self.assertEqual(len(parser.values), 2)
+                self.assertEqual(report.parse(parser.values[0].encode()), report.parse(raw.encode()))
+
+    def test_aggregate_budget_order_and_exact_boundary(self):
+        raw = '{"a":1}'
+        self.write("us-east-1/z-get_result.json", raw)
+        self.write("us-east-1/a-get_result.json", raw)
+        entries = report.read_snapshot(self.root)
+        markup, nodes, size, _ = report.structured(report.parse(raw.encode()), "en")
+        self.assertEqual(report.structured(report.parse(raw.encode()), "en", nodes, size)[0], markup)
+        with self.assertRaises(report.ViewLimit):
+            report.structured(report.parse(raw.encode()), "en", nodes-1, size)
+        with self.assertRaises(report.ViewLimit):
+            report.structured(report.parse(raw.encode()), "en", nodes, size-1)
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", nodes):
+            doc = report.render(entries, self.root.name, "en")
+            self.assertEqual(doc.count('class="structured"'), 1)
+            self.assertIn('class="structured"', doc.split('</article>')[0])
+            self.assertEqual(doc, report.render(entries, self.root.name, "en"))
+
+    def test_complete_html_limit_retries_raw_only(self):
+        self.write("us-east-1/a-get_result.json", '{"a":1,"b":{"c":true}}')
+        entries = report.read_snapshot(self.root)
+        plain = report._render(entries, self.root.name, "en", False)
+        enhanced = report.render(entries, self.root.name, "en")
+        self.assertGreater(len(enhanced.encode()), len(plain.encode()))
+        with patch.object(report, "MAX_RENDERED", len(plain.encode())):
+            self.assertEqual(report.render(entries, self.root.name, "en"), plain)
+        compact = report.render_compact(entries, self.root.name, "en")
+        with patch.object(report, "MAX_RENDERED", len(compact.encode())):
+            self.assertEqual(report.render(entries, self.root.name, "en"), compact)
+        with patch.object(report, "MAX_RENDERED", len(compact.encode())-1):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.render(entries, self.root.name, "en")
+
+    def test_optional_table_budget_keeps_tree(self):
+        import json
+        for count, columns in [(24,5),(26,5),(30,6)]:
+            value = report.parse(json.dumps([{f"k{j}":i for j in range(columns)} for i in range(count)]).encode())
+            markup,nodes,size,table = report.structured(value,"en")
+            self.assertFalse(table)
+            self.assertIn('class="structured"',markup)
+            self.assertNotIn('<table>',markup)
+            self.assertEqual(nodes,1+count*(1+columns))
+            self.assertEqual(markup.count('class="literal"'),count*columns)
+            self.assertEqual(size,len(markup.encode()))
+        value=report.parse(b'[{"a":1},{"a":2}]')
+        full,nodes,size,table=report.structured(value,"en")
+        self.assertTrue(table)
+        tree,_,_,table=report.structured(value,"en",byte_limit=len(full[:full.index('<section class="compact"')].encode()))
+        self.assertFalse(table)
+        self.assertNotIn('<table>',tree)
+
+    def test_legacy_byte_boundary_and_lazy_source_cap(self):
+        self.write("us-east-1/ec2-get_data.json",'{"a":"'+("x"*1000)+'"}')
+        entries=report.read_snapshot(self.root)
+        # Exact released 0.1.0 output bytes for this fixture (measured from tag).
+        for lang,old_size in [("en",4463),("ja",4628)]:
+            with self.subTest(lang=lang):
+                compact=report.render_compact(entries,self.root.name,lang)
+                self.assertLessEqual(len(compact.encode()),old_size)
+                with patch.object(report,"MAX_RENDERED",old_size):
+                    doc=report.render(entries,self.root.name,lang)
+                    self.assertEqual(doc,compact)
+                parser=Extract();parser.feed(doc)
+                self.assertEqual(parser.values,[entries[0].value])
+        with patch.object(report,"MAX_VIEW_SOURCE",1),patch.object(report,"MAX_LAZY_SOURCE",10):
+            doc=report.render(entries,self.root.name,"en")
+            self.assertNotIn('data-lazy hidden',doc)
+            self.assertIn('class="muted view-fallback"',doc)
+        with patch.object(report,"MAX_VIEW_SOURCE",1):
+            self.assertIn('data-lazy hidden',report.render(entries,self.root.name,"en"))
