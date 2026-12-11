@@ -2,9 +2,9 @@
 
 ## Phase 0 — Public repository security and risk triage
 
-- [ ] Verify repository controls and resolve historical secret-scan candidates.
+- [x] Verify repository controls and disposition historical secret-scan candidates.
   - [x] Repository controls verified; Gitleaks full-ref history scan performed.
-  - [ ] Private triage of five inherited historical candidates; status/revocation not verified.
+  - [x] All five credential-leak candidates dispositioned by field semantics (two EC2 ClientToken values, three public Unsplash collection share keys); see SECURITY.md. No live validation or credential disclosure.
 - [ ] Audit inherited workflows, prevent fork publishing, pin actions and validate restricted CI before enabling it; require passing checks on main.
   - [x] Prepare repository guards, immutable action references and downstream read-only CI; pass local syntax and policy tests.
   - [x] Merge CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks (PR #4; first run 48814739305).
@@ -29,12 +29,15 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
   - [x] Initial browser CI passed (run 48818380421); local CLI sample and multi-Python smoke tests added.
   - [x] Expanded CI passed (run 48820212198); upstream legacy test collection attempted with the current pinned Moto, blocked by removed mock_s3 API. Do not claim the upstream full suite passed.
   - [x] Independent code review and limited re-review of two corrected resource-limit blockers; final code CI 48823825165 passed.
-  - [ ] Final disposition of the upstream legacy-suite limitation and applicable external release gates.
+  - [x] Legacy upstream suite failure is a known collector limitation, outside the standalone renderer distribution; current Moto integration and downstream CI passed. No claim of full upstream regression.
 - [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
   - [x] Standalone archive smoke test passed on local Python 3.9/3.13/3.14; synthetic CloudShell smoke steps documented.
   - [ ] Actual CloudShell smoke execution; live scanner workflow remains separately gated.
-- [ ] Obtain independent review and explicit release approval only after applicable acceptance criteria pass; use a separate report version/tag and downstream changelog.
+- [ ] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
+  - [x] Independent code review and limited re-review completed.
+  - [x] Prepare version 0.1.0 and separate release notes/allowlist; no release published.
+  - [ ] Final candidate CI, authorized merge, archive rebuild from merged main and release.
 
 ## Phase 2 — Maintenance
 

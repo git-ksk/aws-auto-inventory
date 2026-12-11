@@ -1,6 +1,6 @@
-# Offline HTML report (development preview)
+# Offline HTML report 0.1.0
 
-This is a development preview, not a released or certified scanner workflow. Use synthetic data only until applicable security and acceptance gates pass. The renderer has no third-party runtime dependencies and does not call AWS.
+This standalone offline renderer converts already-captured JSON. It is not a certified scanner or CloudShell workflow. Start with synthetic data; keep real inventory private. The 0.1.0 candidate is not a published release until its GitHub release is approved. The renderer has no third-party runtime dependencies and does not call AWS.
 
 For a first run without AWS credentials or any installed Python packages, use the fictional example from the repository root:
 
@@ -23,7 +23,7 @@ Exit codes: 0 = supported input files rendered with no detected input diagnostic
 
 Current defensive limits: 30,000 total directory entries (including non-JSON files and directories), directory depth 8, 10,000 JSON files, 16 MiB per file, 64 MiB total read, JSON nesting depth 80, 32 Mi characters formatted JSON per file and 128 MiB complete UTF-8 HTML output (including markup, metadata and diagnostics); the escaped result text also has a 128 Mi character intermediate cap. Limits are not measured performance guarantees. A per-file failure is explicitly reported; aggregate limits or ambiguous account snapshots fail generation. Non-JSON logs are not parsed; upstream can omit empty results and failed API calls, so absence is not evidence of successful collection. Single-account ID is unknown unless encoded in source data; the report does not infer it.
 
-The initial renderer uses formatted JSON to retain nested values and original API keys. Unknown fields and services need no mappings. Search and filters operate locally; copy uses the clipboard when permitted and otherwise selects the text. Use browser print/PDF. Local Chromium/WebKit E2E and a representative scale benchmark passed; see [browser/README.md](browser/README.md) and [browser/PERFORMANCE.md](browser/PERFORMANCE.md). The initial browser CI passed. The CLI and renderer were also checked locally with Python 3.9, 3.13 and 3.14. Independent code review and limited re-review passed after remediation; actual CloudShell acceptance and overall release authorization remain pending. This does not certify a combined live scanning workflow. Do not use the upstream all-services definition as a safe default; see SECURITY.md for the separately gated collection workflow.
+The initial renderer uses formatted JSON to retain nested values and original API keys. Unknown fields and services need no mappings. Search and filters operate locally; copy uses the clipboard when permitted and otherwise selects the text. Use browser print/PDF. Local Chromium/WebKit E2E and a representative scale benchmark passed; see the repository documentation at downstream/browser/README.md and downstream/browser/PERFORMANCE.md (not bundled in the standalone ZIP). The initial browser CI passed. The CLI and renderer were also checked locally with Python 3.9, 3.13 and 3.14. Independent code review and limited re-review passed after remediation; actual CloudShell acceptance and overall release authorization remain pending. This does not certify a combined live scanning workflow. Do not use the upstream all-services definition as a safe default; see downstream/SECURITY.md in the repository for the separately gated collection workflow.
 
 ## CloudShell smoke procedure (not yet executed on CloudShell)
 

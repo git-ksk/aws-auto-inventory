@@ -1,0 +1,24 @@
+# Initial standalone release candidate — report-v0.1.0
+
+Release scope: the Python standard-library-only HTML renderer for previously captured AWS Auto Inventory JSON. Unofficial fork, no AWS endorsement. Upstream baseline c456f64255d55501ebad70bd8942590440d0826c.
+
+Highlights:
+- Single-account and Organizations snapshots; search and account, region, service and API filters.
+- English/Japanese, self-contained HTML, local copy and print/PDF styling.
+- Preserved JSON values and provenance, diagnostics, input/output limits and restrictive CSP.
+- No AWS calls, credentials, AI, server or third-party runtime dependency.
+
+Known limitations: no completeness guarantee; missing scanner output is not evidence of absent resources; no scan log parsing. Actual CloudShell and live collection are unverified. The upstream legacy test suite does not collect with modern Moto; the separate Moto integration passed. Inherited dependency alerts remain visible and are outside the standalone archive runtime path. See SECURITY.md and ACCEPTANCE.md in the repository. Keep real inventory and reports private.
+
+## Authorized release procedure
+
+Only after explicit approval and passing CI, merge the reviewed feature PR, synchronize local main and verify the exact merged commit. Do not use GitHub's automatic source archive as the supported standalone package; it contains upstream code and dependency manifests.
+
+Build the reviewed allowlist from the merged commit (substitute its full SHA):
+
+    git archive --format=zip --prefix=inventory-report/ -o inventory-report-v0.1.0.zip <merged-sha> LICENSE NOTICE downstream/report.py downstream/USAGE.md downstream/examples
+    shasum -a 256 inventory-report-v0.1.0.zip
+
+Check the exact six archive files, extract into a disposable directory and run the sample from the extracted tree with isolated Python. Record SHA-256, attach the ZIP and checksum to a release using the separate tag report-v0.1.0 at the approved merged SHA. No registry publishing or automated release. GitHub-generated source archives remain upstream-inclusive and are not the supported standalone distribution. Verify tag, release, assets and checksum after publication, then reconcile roadmap and clean up only merged branches.
+
+This document is preparation, not approval or a published release.
