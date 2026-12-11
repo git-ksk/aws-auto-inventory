@@ -64,7 +64,7 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [x] Initial local fidelity, heterogeneous/unknown-shape, hostile-data, no-JavaScript, keyboard, browser, printing and scale regressions passed.
 - [x] Initial feature CI 48834809100 (including distribution and Moto) and independent static review passed at 58ee081.
 - [x] Additional acceptance remediation: optional table rollback, bounded lazy browsing and legacy raw capacity boundary; both browser engines and local scale gates passed.
-- [ ] Verify remediated candidate CI, limited independent re-review and obtain explicit merge/release authorization.
+- [x] Remediated candidate CI 48839694787 attempt 2 and limited independent re-review passed at 2904bd9; approved merge and [report-v0.2.0 release](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.0) complete.
 
 ### 0.3.0 — CloudShell and workflow validation
 
