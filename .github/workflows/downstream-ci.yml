@@ -20,5 +20,5 @@ jobs:
           persist-credentials: false
       - name: Verify workflow isolation and permissions
         run: ruby downstream/tools/check_workflows.rb
-      - name: Test workflow policy checker
-        run: python3 -m unittest discover -s downstream/tests -p 'test_workflow_policy.py' -v
+      - name: Run downstream unit tests
+        run: python3 -m unittest discover -s downstream/tests -v

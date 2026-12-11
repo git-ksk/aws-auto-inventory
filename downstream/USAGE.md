@@ -1,0 +1,20 @@
+# Offline HTML report (development preview)
+
+This is a development preview, not a released or certified scanner workflow. Use synthetic data only until applicable security and acceptance gates pass. The renderer has no third-party runtime dependencies and does not call AWS.
+
+From the repository root, with Python 3:
+
+    python3 downstream/report.py /path/to/output/2026-01-01T12-00 -o /private/path/inventory.html --lang ja
+
+Select a single timestamp directory produced by the supported upstream scan.py, or an organization-timestamp directory. Output must be a new .html file outside the input tree. Open it directly in a browser; no server is needed. English is the default; Japanese UI is optional. The HTML contains configuration values and must remain private.
+
+Supported layouts:
+- timestamp/region/service-function.json
+- organization-timestamp/account-id/account-scan-timestamp/region/service-function.json
+- organization-timestamp/accounts.json and account-id/account_info.json
+
+Exit codes: 0 = supported input files rendered with no detected input diagnostics (not a completeness guarantee); 2 = a report was generated with input diagnostics or no JSON results; 1 = fatal generation error (an I/O failure may leave incomplete output; do not distribute it). Existing output is never overwritten. On POSIX, output creation requests owner-only permissions; review permissions of the destination directory as well. Do not modify the input tree concurrently during generation.
+
+Current defensive limits: 10,000 JSON files, 16 MiB per file, 64 MiB total read, JSON nesting depth 80, 32 Mi characters formatted JSON per file and 128 Mi characters escaped result text in aggregate. Limits are not measured performance guarantees. A per-file failure is explicitly reported; aggregate limits or ambiguous account snapshots fail generation. Non-JSON logs are not parsed; upstream can omit empty results and failed API calls, so absence is not evidence of successful collection. Single-account ID is unknown unless encoded in source data; the report does not infer it.
+
+The initial renderer uses formatted JSON to retain nested values and original API keys. Unknown fields and services need no mappings. Search and filters operate locally; copy uses the clipboard when permitted and otherwise selects the text. Use browser print/PDF. Browser E2E, scale benchmarks, CloudShell acceptance and independent review are still pending. Do not use the upstream all-services definition as a safe default; see SECURITY.md for the separately gated collection workflow.

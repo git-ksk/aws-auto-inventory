@@ -5,7 +5,7 @@
 - [ ] Verify repository controls and full-history secret scan.
 - [ ] Audit inherited workflows, prevent fork publishing, pin actions and validate restricted CI before enabling it; require passing checks on main.
   - [x] Prepare repository guards, immutable action references and downstream read-only CI; pass local syntax and policy tests.
-  - [ ] Merge reviewed CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks.
+  - [x] Merge CI safeguards; verify repository Actions settings and inherited workflow disablement, enable and exercise downstream CI, and configure required checks (PR #4; first run 48814739305).
   - [ ] Review actual action/dependency security and add upstream/downstream regression coverage before release.
 - [ ] Classify inherited alerts by affected execution/install path, ownership and evidence; track upstream fixes. Do not require wholesale remediation of unrelated upstream dependencies before beginning the HTML MVP.
 - [ ] For any supported combined scanner/report workflow, resolve and audit its actual dependencies and review a minimal safe scan definition and IAM permissions before recommending it. This gate is separate from offline HTML development.
@@ -15,11 +15,13 @@
 Follow the fixed MVP scope, generic rendering contract and test strategy in [DESIGN.md](DESIGN.md). Development with synthetic fixtures may proceed while upstream-only triage is ongoing. Before release, satisfy the applicable offline-generator and repository/distribution security gates in [SECURITY.md](SECURITY.md).
 
 - [ ] Verify `scan.py` output contracts against pinned upstream fixtures: single-account and Organizations scans, regional directories, nested responses, empty and invalid JSON, errors and summary files.
-- [ ] Implement a standalone generator under `downstream/` with no AWS API calls and no additional runtime dependencies.
+- [x] Implement initial standalone generator under `downstream/` with no AWS API calls and no additional runtime dependencies.
 - [ ] Produce a self-contained HTML file with service/account/region/API navigation, search, filters, readable nested settings, Japanese/English UI, copy fallback and print styling; preserve original keys, values, types and provenance for unknown services/fields without custom mappings.
 - [ ] Report parse failures and unknown/unsupported layouts explicitly; never silently drop files. Explain that missing scan results cannot establish absence of resources.
 - [ ] Escape HTML/JavaScript-sensitive input, avoid external assets and requests, document sensitive output handling. Use fictional sample data only.
 - [ ] Add deterministic value-fidelity, error, security and offline Chromium/WebKit E2E tests; verify upstream behavior remains unchanged.
+  - [x] Initial local unit tests for value fidelity, layout, diagnostics, injection, limits and overwrite protection.
+  - [ ] Browser E2E, broader fixtures and upstream regression.
 - [ ] Define scale limits and acceptance thresholds before formal acceptance; measure large synthetic fixtures and document limits.
 - [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
 - [ ] Obtain independent review and explicit release approval only after applicable acceptance criteria pass; use a separate report version/tag and downstream changelog.

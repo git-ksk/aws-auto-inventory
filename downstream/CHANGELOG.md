@@ -10,6 +10,9 @@ Only changes to this unofficial fork are listed here. Upstream releases and hist
 - Establish separate downstream versioning, contribution rules and agent constraints.
 
 ### CI security
-- Isolate inherited jobs to the upstream repository, pin action references and add a read-only downstream workflow with structural policy tests. Runtime CI activation and verification remain separate acceptance steps.
+- Isolate inherited jobs to the upstream repository, pin action references and add a read-only downstream workflow with structural policy tests. Activated restricted downstream CI, disabled inherited workflows and required the verified policy check on main.
 
-No HTML report implementation or downstream release exists yet. Initial upstream baseline: c456f64255d55501ebad70bd8942590440d0826c.
+### Development preview
+- Add standalone offline HTML renderer, synthetic unit tests and usage/limitations. Browser E2E, scale, CloudShell and release acceptance remain pending.
+
+No downstream release exists yet. Initial upstream baseline: c456f64255d55501ebad70bd8942590440d0826c.

@@ -23,6 +23,7 @@ This is an unofficial downstream fork of [AWS Auto Inventory](https://github.com
 
 ## Maintainer references
 
+- [USAGE.md](USAGE.md): offline generator development preview and limitations.
 - [DESIGN.md](DESIGN.md): generic rendering contract, fixed MVP scope and acceptance strategy.
 - [ROADMAP.md](ROADMAP.md): implementation sequence and status.
 - [SECURITY.md](SECURITY.md): public repository baseline, scan safety and mandatory release gates.
