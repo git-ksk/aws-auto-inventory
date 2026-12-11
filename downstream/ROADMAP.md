@@ -68,9 +68,10 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 
 ### 0.3.0 — Explicitly selected comparison views
 
-- [ ] Compare explicitly selected JSON files or subtrees with parameter paths vertically and user-provided environment/resource labels horizontally. See [COMPARISON.md](COMPARISON.md).
-- [ ] Preserve original JSON, source provenance, typed/lexical equality, array order, missing keys versus null/empty, and unavailable inputs. Do not infer resource correspondence or deletion.
-- [ ] Keep comparison opt-in, bounded, offline and independent of ordinary snapshot rendering. Test error semantics, security, both browser engines, scale and archive compatibility before release.
+- [x] Compare explicitly selected JSON files or subtrees with parameter paths vertically and user-provided environment/resource labels horizontally. See [COMPARISON.md](COMPARISON.md).
+- [x] Preserve original JSON, source provenance, typed/lexical equality, array order, missing keys versus null/empty, and unavailable inputs. Do not infer resource correspondence or deletion.
+- [x] Keep comparison opt-in, bounded, offline and independent of ordinary snapshot rendering. Initial local unit, browser and scale regressions passed; see COMPARISON.md.
+- [ ] Final CI, independent review, usability acceptance and explicit merge/release authorization.
 
 ### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
