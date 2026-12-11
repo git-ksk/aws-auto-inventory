@@ -35,7 +35,7 @@ This unofficial fork is public. Treat its Git history, PRs, logs and artifacts a
 ## HTML generator release gates
 
 - Escape untrusted keys, strings and metadata in every HTML context; avoid raw HTML injection, unsafe DOM sinks and executable data. Use an offline-compatible restrictive content security policy, no external assets and no network requests.
-- Constrain input traversal to the explicit snapshot directory; reject unsafe symlinks, handle malformed/oversized/deeply nested inputs gracefully, and prevent accidental input overwrite. Document output permissions and sensitive content handling. Preserve values and distinguish missing and failed data without silent truncation.
+- Bound structural punctuation outside quoted JSON strings before parser allocation (0.2.1: 1,000,000 per file; explicit diagnostic for over-budget input, not a universal RSS guarantee). Constrain input traversal to the explicit snapshot directory; reject unsafe symlinks, handle malformed/oversized/deeply nested inputs gracefully, and prevent accidental input overwrite. Document output permissions and sensitive content handling. Preserve values and distinguish missing and failed data without silent truncation.
 - Test hostile JSON payloads, embedded scripts, Unicode, nested data, file traversal and error cases; verify local-file browser operation and no outbound requests. Report findings and obtain independent acceptance before publication.
 
 ## Initial audit (upstream c456f64255d55501ebad70bd8942590440d0826c)

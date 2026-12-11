@@ -11,9 +11,11 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 BASELINE = "c456f64255d55501ebad70bd8942590440d0826c"
 MAX_FILE = 16 * 1024 * 1024
+MAX_JSON_STRUCTURAL = 1_000_000
+JSON_PUNCTUATION = re.compile(rb'["\\,:{}\[\]]')
 MAX_TOTAL = 64 * 1024 * 1024
 MAX_FILES = 10000
 MAX_TREE_ENTRIES = 30000
@@ -68,7 +70,39 @@ def invalid_constant(_):
     raise ValueError("Non-standard JSON constant")
 
 
+class StructureLimit(ValueError):
+    pass
+
+
+def check_json_structure(raw):
+    """Bound token density before json.loads allocates Python objects.
+
+    Only structural punctuation outside quoted strings counts. This is a
+    conservative complexity budget, not a JSON validator; json.loads still
+    validates syntax, escapes, duplicate keys and numeric literals.
+    """
+    quoted = False
+    escaped_at = -1
+    count = 0
+    for match in JSON_PUNCTUATION.finditer(raw):
+        ch = match.group()
+        if quoted:
+            if match.start() == escaped_at:
+                continue
+            if ch == b"\\":
+                escaped_at = match.start() + 1
+            elif ch == b'"':
+                quoted = False
+        elif ch == b'"':
+            quoted = True
+        else:
+            count += 1
+            if count > MAX_JSON_STRUCTURAL:
+                raise StructureLimit("JSON structural complexity limit exceeded")
+
+
 def parse(raw):
+    check_json_structure(raw)
     return json.loads(raw.decode("utf-8"), parse_int=Number, parse_float=Number,
                       parse_constant=invalid_constant, object_pairs_hook=pairs)
 
@@ -208,6 +242,8 @@ def read_snapshot(root):
                                 raise InvalidSnapshot("Snapshot rendered size limit exceeded")
                     except InvalidSnapshot:
                         raise
+                    except StructureLimit as err:
+                        e.error = str(err)
                     except (UnicodeError, ValueError, RecursionError, OSError):
                         e.error = "Invalid, unreadable, duplicate-key or excessively nested JSON"
                 entries.append(e)
@@ -235,11 +271,26 @@ VIEW_LABELS = {
            "印刷には絞り込み結果の完全なJSONを使用します。", "オブジェクト", "配列", "ルート値", "表示形式"),
 }
 
+SCOPE_SCRIPT = r"""function scope(){const shown=cards.filter(c=>!c.hidden),diagnostics=shown.filter(c=>c.classList.contains('error')).length;
+ const filtersText=filters.filter(f=>f.value).map(f=>f.parentElement.firstChild.textContent.trim()+': '+f.options[f.selectedIndex].textContent);
+ const query=q.value;
+ const label=ja?'掲載範囲: ':'Printed scope: ',count=ja?'件':' files',errors=ja?'診断: ':'Diagnostics: ';
+ const parts=[label+shown.length+'/'+cards.length+count,errors+diagnostics];
+ if(query)parts.push((ja?'検索: ':'Search: ')+JSON.stringify(query));
+ parts.push(...filtersText);
+ document.querySelector('.print-scope').textContent=parts.join(' · ');
+}
+"""
+
 COMPACT_STYLE = STYLE
 COMPACT_SCRIPT = """(()=>{const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];function apply(){const term=q.value.toLowerCase();for(const c of cards){const hide=!(filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value)&&(!term||c.textContent.toLowerCase().includes(term)));if(c.hidden!==hide)c.hidden=hide;}}q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));document.querySelectorAll('button[data-copy]').forEach(b=>b.addEventListener('click',async()=>{const p=b.parentElement.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}}));})();"""
 
+COMPACT_SCOPE_SCRIPT = """(()=>{const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')],ja=document.documentElement.lang==='ja';
+""" + SCOPE_SCRIPT + """function apply(){const term=q.value.toLowerCase();for(const c of cards){const hide=!(filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value)&&(!term||c.textContent.toLowerCase().includes(term)));if(c.hidden!==hide)c.hidden=hide;}scope();}
+scope();document.querySelector('.controls').hidden=false;q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));document.querySelectorAll('button[data-copy]').forEach(b=>{b.hidden=false;b.addEventListener('click',async()=>{const p=b.parentElement.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}});});})();"""
 
-STYLE += """article{min-width:0}.view-controls{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0}.view-controls button[aria-pressed=true]{font-weight:bold;border:2px solid #40536c}.params{display:grid;grid-template-columns:minmax(0, min(36%,16rem)) minmax(0,1fr);margin:.25rem 0;border-top:1px solid #d9dce2}.params dt,.params dd{min-width:0;margin:0;padding:.35rem .5rem;border-bottom:1px solid #d9dce2;overflow-wrap:anywhere}.params dt{font-family:ui-monospace,monospace;background:#f0f2f5}.params dd code,.structured code,.compact code{white-space:pre-wrap;overflow-wrap:anywhere;font:13px ui-monospace,monospace}.params details{min-width:0}.params details .params{grid-template-columns:minmax(0,1fr);margin-left:.25rem}.table-scroll{overflow:auto;max-width:100%}.compact table{border-collapse:collapse;width:100%}.compact th,.compact td{border:1px solid #d9dce2;text-align:left;padding:.4rem;vertical-align:top;overflow-wrap:anywhere}.lazy-nav{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}.print-note{font-size:.85rem}.raw{overflow-wrap:anywhere}@media(max-width:520px){body{padding:.5rem}.params{grid-template-columns:minmax(0,1fr)}.params dt{border-bottom:0}}@media print{.structured,.compact,.view-controls{display:none!important}.raw[hidden]{display:block!important}}"""
+
+STYLE += """article{min-width:0}.view-controls{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0}.view-controls button[aria-pressed=true]{font-weight:bold;border:2px solid #40536c}.params{display:grid;grid-template-columns:minmax(0, min(36%,16rem)) minmax(0,1fr);margin:.25rem 0;border-top:1px solid #d9dce2}.params dt,.params dd{min-width:0;margin:0;padding:.35rem .5rem;border-bottom:1px solid #d9dce2;overflow-wrap:anywhere}.params dt{font-family:ui-monospace,monospace;background:#f0f2f5}.params dd code,.structured code,.compact code{white-space:pre-wrap;overflow-wrap:anywhere;font:13px ui-monospace,monospace}.params details{min-width:0}.params details .params{grid-template-columns:minmax(0,1fr);margin-left:.25rem}.table-scroll{overflow:auto;max-width:100%}.compact table{border-collapse:collapse;width:100%}.compact th,.compact td{border:1px solid #d9dce2;text-align:left;padding:.4rem;vertical-align:top;overflow-wrap:anywhere}.lazy-nav{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}.print-note,.print-scope{font-size:.85rem;overflow-wrap:anywhere}.raw{overflow-wrap:anywhere}@media(max-width:520px){body{padding:.5rem}.params{grid-template-columns:minmax(0,1fr)}.params dt{border-bottom:0}}@media print{.structured,.compact,.view-controls{display:none!important}.raw[hidden]{display:block!important}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -248,7 +299,7 @@ const ja=document.documentElement.lang==='ja', L=ja?{
 }:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
 let active=null;
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
-function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}}
+""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}scope();}
 function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
 function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,'raw');b.textContent=L.browse;c.querySelector('.view-fallback').hidden=false;}
 // Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
@@ -320,7 +371,7 @@ for(const c of cards){
  const lazy=c.querySelector('button[data-lazy]');if(lazy){lazy.hidden=false;lazy.addEventListener('click',()=>startLazy(c,lazy));}
  const b=c.querySelector('button[data-copy]');if(b){b.hidden=false;b.addEventListener('click',async()=>{const p=c.querySelector('pre');try{await navigator.clipboard.writeText(p.textContent);b.textContent='✓';}catch(_){if(active&&active.c===c)closeLazy();if(controls)choose(c,'raw');const r=document.createRange();r.selectNodeContents(p);const s=window.getSelection();s.removeAllRanges();s.addRange(r);}});}
 }
-document.querySelector('.controls').hidden=false;q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
+document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
 })();"""
 
 
@@ -438,7 +489,7 @@ def _render(entries, root_name, lang, allow_structured):
            f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{STYLE}</style></head><body>',
            f'<header><h1>{esc(title)}</h1><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
            f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
-           f'<p class="print-note">{esc(print_note)}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
+           f'<p class="print-note">{esc(print_note)}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(entries)) + "/" + str(len(entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
         append(fragment)
     for key, label in (("account", account), ("region", region), ("service", service), ("operation", "API")):
         append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
@@ -485,22 +536,29 @@ def _render(entries, root_name, lang, allow_structured):
 
 
 def render(entries, root_name, lang):
-    try:
-        return _render(entries, root_name, lang, True)
-    except InvalidSnapshot:
-        # The optional derived view must not make a formerly accepted raw report fail.
+    # Release failed attempts (including their traceback/large fragments)
+    # before trying the next representation. Preserve the old compact
+    # capacity as the final fallback rather than dropping source data.
+    for allow_structured in (True, False):
         try:
-            return _render(entries, root_name, lang, False)
+            return _render(entries, root_name, lang, allow_structured)
         except InvalidSnapshot:
-            return render_compact(entries, root_name, lang)
+            pass
+    try:
+        return render_compact(entries, root_name, lang, with_scope=True)
+    except InvalidSnapshot:
+        pass
+    return render_compact(entries, root_name, lang)
 
 
-def render_compact(entries, root_name, lang):
+def render_compact(entries, root_name, lang, with_scope=False):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
-    warning = ("Raw-only (size limit). Missing output proves neither absence nor success. Logs unparsed. Keep captured data private."
-               if lang == "en" else "容量上限のためJSONのみ。取得済み結果のみ表示。出力なしは不存在・成功を意味しません。ログ未解析。非公開で管理してください。")
+    warning = ("Raw-only (size cap); print may be filtered. Missing output proves neither absence nor success. Logs unparsed. Private."
+               if lang == "en" else "容量上限でJSONのみ。印刷は絞込後。出力なしは不存在・成功を意味しません。ログ未解析。非公開で管理してください。")
+    script = COMPACT_SCOPE_SCRIPT if with_scope else COMPACT_SCRIPT
+    style = COMPACT_STYLE + ".print-scope{overflow-wrap:anywhere}" if with_scope else COMPACT_STYLE
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
-           f"script-src 'sha256-{sha(COMPACT_SCRIPT)}'; style-src 'sha256-{sha(COMPACT_STYLE)}'")
+           f"script-src 'sha256-{sha(script)}'; style-src 'sha256-{sha(style)}'")
     out = []
     size = 0
 
@@ -514,11 +572,13 @@ def render_compact(entries, root_name, lang):
 
     for fragment in [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
            f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
-           f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{COMPACT_STYLE}</style></head><body>',
+           f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{style}</style></head><body>',
            f'<header><h1>{esc(title)}</h1><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
            f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
-           f'<div class="controls"><label>{esc(search)}<input id="q" type="search"></label>']:
-        append(fragment)
+           (f'<p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(entries)) + "/" + str(len(entries)))}</p>' if with_scope else ""),
+           f'<div class="controls"{" hidden" if with_scope else ""}><label>{esc(search)}<input id="q" type="search"></label>']:
+        if fragment:
+            append(fragment)
     for key, label in (("account", account), ("region", region), ("service", service), ("operation", "API")):
         append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
         for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
@@ -535,9 +595,9 @@ def render_compact(entries, root_name, lang):
         if e.error:
             append(f'<p>{esc(invalid)}: {esc(e.error)}</p>')
         else:
-            append(f'<button type="button" data-copy>{esc(copy)}</button><pre>{esc(e.value)}</pre>')
+            append(f'<button type="button" data-copy{" hidden" if with_scope else ""}>{esc(copy)}</button><pre>{esc(e.value)}</pre>')
         append('</article>')
-    append(f'<script>{COMPACT_SCRIPT}</script></body></html>')
+    append(f'<script>{script}</script></body></html>')
     return "\n".join(out)
 
 
