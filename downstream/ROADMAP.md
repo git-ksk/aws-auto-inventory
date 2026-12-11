@@ -1,5 +1,12 @@
 # Downstream roadmap
 
+## Phase 0 — Public repository security
+
+- [ ] Verify repository controls and full-history secret scan.
+- [ ] Audit inherited workflows, prevent fork publishing, pin actions and validate restricted CI before enabling it; require passing checks on main.
+- [ ] Resolve and audit actual dependency sets; triage legacy pinned-manifest advisories.
+- [ ] Review a minimal safe scan definition and IAM permissions before recommending a CloudShell scan workflow.
+
 ## Phase 1 — HTML report MVP
 
 - [ ] Verify `scan.py` output contracts against pinned upstream fixtures: single-account and Organizations scans, regional directories, nested responses, empty and invalid JSON, errors and summary files.

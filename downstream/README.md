@@ -21,3 +21,5 @@ This is an unofficial downstream fork of [AWS Auto Inventory](https://github.com
 - If upstream adds equivalent HTML output, evaluate adopting it and retiring redundant downstream code rather than maintaining competing implementations.
 
 See [ROADMAP.md](ROADMAP.md) for the initial acceptance criteria.
+
+See [SECURITY.md](SECURITY.md) for the public repository baseline, scan safety and mandatory release gates.
