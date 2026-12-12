@@ -2,7 +2,7 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## 0.2.3 — Candidate (not published)
+## 0.2.3 — 2026-12-12 (JST)
 
 - Add a deterministic synthetic bilingual public HTML demonstration for single-account and Organizations layouts. The standalone renderer behavior is unchanged.
 

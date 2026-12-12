@@ -2,6 +2,8 @@
 
 > **Unofficial downstream fork:** This fork adds an independent, offline HTML report generator for previously captured inventory JSON. See [HTML report usage](downstream/USAGE.md) and [downstream scope and limitations](downstream/README.md). The upstream scanner below is unchanged; its live collection workflow is not certified by the downstream report release.
 
+**Live demo (fictional data only):** [Demo home / デモ一覧](https://git-ksk.github.io/aws-auto-inventory/) · Single account [English](https://git-ksk.github.io/aws-auto-inventory/single-en.html) / [日本語](https://git-ksk.github.io/aws-auto-inventory/single-ja.html) · Organizations [English](https://git-ksk.github.io/aws-auto-inventory/organization-en.html) / [日本語](https://git-ksk.github.io/aws-auto-inventory/organization-ja.html). No real AWS environment was scanned. [Standalone releases](https://github.com/git-ksk/aws-auto-inventory/releases).
+
 A command-line tool that scans AWS services across regions and accounts and writes the results to JSON files.
 
 ## Overview

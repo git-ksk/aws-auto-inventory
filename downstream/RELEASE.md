@@ -29,3 +29,5 @@ Report-v0.2.0 was published on 2026-12-12 JST at 07b5fa4e9970176ca141f255840b8ec
 Report-v0.2.1 was published on 2026-12-12 JST at d1696942851a5ae108dd05fd082bacc8439e57a6; see ACCEPTANCE.md.
 
 Report-v0.2.2 was published on 2026-12-12 JST at ee16685f14f82494467eab4fbe82207b43f7ea76; see ACCEPTANCE.md.
+
+Report-v0.2.3 was published on 2026-12-12 JST at 16f0c15203483850ef9d32aaf1891d5e6ed0ce8c. The separately reviewed static public demo is served from gh-pages; see demo/README.md and ACCEPTANCE.md.
