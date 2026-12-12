@@ -122,6 +122,11 @@ try {
           })));
           assert.equal(await volumes.locator('.record-detail:visible').count(),1);
           assert.equal(await volumes.locator('pre').isVisible(),false);
+          // Deliberately mutate non-search presentation text before a new
+          // document initializes: verified semantic markers, not CSS roles,
+          // define the searchable regions. Also verify source exclusion.
+          assert.equal(await volumes.locator('.record-detail [data-record-term]').count(),130);
+          assert.equal(await volumes.locator('.print-source[data-record-term]').count(),0);
           await volumes.locator('[data-next]').click();
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),25);
           await volumes.locator('[data-next]').click();

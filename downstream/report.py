@@ -249,7 +249,7 @@ def read_snapshot(root):
                         else:
                             value = parse(raw)
                             try:
-                                e.record_shape = bool(resource_records(value, e))
+                                e.record_shape = bool(plan_records(value, e))
                                 e.value, e.view_nodes = pretty(value, with_node_count=True, count_limit=MAX_RECORD_NODES if e.record_shape else MAX_VIEW_NODES)
                             finally:
                                 del value
@@ -405,10 +405,9 @@ function setupRecords(c){
  function show(i){selected=i;details.forEach((d,j)=>d.hidden=j!==i);rows.forEach((r,j)=>{const a=r.querySelector('a');if(j===i)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});}
  function page(){const visible=new Set(matches.slice(offset,offset+25));rows.forEach((r,i)=>r.hidden=!visible.has(i));prev.disabled=offset===0;next.disabled=offset+25>=matches.length;
  status.textContent=matches.length?(offset+1)+'–'+Math.min(offset+25,matches.length)+' / '+matches.length:(ja?'該当なし':'No matches');}
- // The repeating print header contains file-level provenance, not record
- // parameters. Searching it would match every record in an Organizations
- // file on account-ID digits. Keep the list search scoped to record content.
- const terms=details.map(d=>[d.querySelector('.record-title').textContent,d.querySelector('.sheet tbody').textContent].map(t=>t.toLowerCase()));
+ // Search contract: only explicit model-backed record term regions.
+ // Do not derive search scope from CSS classes, print headers or controls.
+ const terms=details.map(d=>[...d.querySelectorAll('[data-record-term]')].map(t=>t.textContent.toLowerCase()));
  function find(){const term=input.value.toLowerCase();matches=rows.map((_,i)=>i).filter(i=>!term||terms[i].some(t=>t.includes(term)));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
  function restoreHash(){const i=details.findIndex(d=>'#'+d.id===location.hash);if(i<0)return;if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();}
  // Screen selection is local state, not browser navigation. The href
@@ -435,19 +434,50 @@ class ViewLimit(ValueError):
     pass
 
 
-# Optional, exact operation/path-based labels; never used to omit, align or
-# infer resource identity. Unknown structures use generic record headings.
-RESOURCE_LABELS = {
-    ("ec2", "describe_vpcs"): ("VPC", "VPC", "VpcId", (None,)),
-    ("ec2", "describe_subnets"): ("Subnet", "サブネット", "SubnetId", (None,)),
-    ("ec2", "describe_security_groups"): ("Security group", "セキュリティグループ", "GroupId", (None,)),
-    ("ec2", "describe_volumes"): ("EBS volume", "EBSボリューム", "VolumeId", (None,)),
-    ("ec2", "describe_instances"): ("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None)),
-    ("rds", "describe_db_instances"): ("DB instance", "DBインスタンス", "DBInstanceIdentifier", (None,)),
-    ("s3", "list_buckets"): ("Bucket", "バケット", "Name", (None,)),
-    ("iam", "list_roles"): ("IAM role", "IAMロール", "RoleName", (None,)),
-    ("lambda", "list_functions"): ("Lambda function", "Lambda関数", "FunctionName", (None,)),
+# Presentation definitions are optional; they never determine identity,
+# collection completeness, or which source values are retained.
+@dataclass(frozen=True)
+class ResourcePresentation:
+    en: str
+    ja: str
+    identifier: str
+    record_path: tuple
+    overview: tuple
+
+    def __post_init__(self):
+        path = self.record_path
+        if path != (None,) and not (len(path) == 3 and path[0] is None
+                                   and isinstance(path[1], str) and path[1]
+                                   and path[2] is None):
+            raise ValueError("Unsupported presentation record path")
+
+    def label(self, lang):
+        return self.ja if lang == "ja" else self.en
+
+    @property
+    def wrapper_key(self):
+        # Supported source adapters: root object array, or root array of
+        # wrapper objects with a single named child object array.
+        return self.record_path[1] if len(self.record_path) == 3 else None
+
+
+RESOURCE_PRESENTATIONS = {
+    ("ec2", "describe_vpcs"): ResourcePresentation("VPC", "VPC", "VpcId", (None,), ("CidrBlock", "State")),
+    ("ec2", "describe_subnets"): ResourcePresentation("Subnet", "サブネット", "SubnetId", (None,), ("CidrBlock", "AvailabilityZone")),
+    ("ec2", "describe_security_groups"): ResourcePresentation("Security group", "セキュリティグループ", "GroupId", (None,), ("GroupName", "VpcId")),
+    ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size")),
+    ("ec2", "describe_instances"): ResourcePresentation("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None), ("InstanceType", "PrivateIpAddress")),
+    ("rds", "describe_db_instances"): ResourcePresentation("DB instance", "DBインスタンス", "DBInstanceIdentifier", (None,), ("Engine", "DBInstanceClass")),
+    ("s3", "list_buckets"): ResourcePresentation("Bucket", "バケット", "Name", (None,), ("CreationDate",)),
+    ("iam", "list_roles"): ResourcePresentation("IAM role", "IAMロール", "RoleName", (None,), ("Path",)),
+    ("lambda", "list_functions"): ResourcePresentation("Lambda function", "Lambda関数", "FunctionName", (None,), ("Runtime", "MemorySize")),
 }
+
+
+def presentation(entry):
+    return RESOURCE_PRESENTATIONS.get((entry.service, entry.operation)) if entry is not None else None
+
+
 SERVICE_LABELS = {"ec2": "Amazon EC2 / VPC", "rds": "Amazon RDS",
                   "s3": "Amazon S3", "iam": "AWS IAM", "lambda": "AWS Lambda"}
 FIELD_JA = {"VpcId": "VPC ID", "CidrBlock": "CIDRブロック", "State": "状態",
@@ -464,19 +494,6 @@ FIELD_JA = {"VpcId": "VPC ID", "CidrBlock": "CIDRブロック", "State": "状態
             "VolumeId": "ボリュームID", "VolumeType": "ボリュームタイプ", "Encrypted": "暗号化", "Size": "サイズ", "CreationDate": "作成日時", "Path": "パス"}
 
 
-OVERVIEW_FIELDS = {
-    ("ec2", "describe_vpcs"): ("CidrBlock", "State"),
-    ("ec2", "describe_subnets"): ("CidrBlock", "AvailabilityZone"),
-    ("ec2", "describe_security_groups"): ("GroupName", "VpcId"),
-    ("ec2", "describe_volumes"): ("VolumeType", "Size"),
-    ("ec2", "describe_instances"): ("InstanceType", "PrivateIpAddress"),
-    ("rds", "describe_db_instances"): ("Engine", "DBInstanceClass"),
-    ("s3", "list_buckets"): ("CreationDate",),
-    ("iam", "list_roles"): ("Path",),
-    ("lambda", "list_functions"): ("Runtime", "MemorySize"),
-}
-
-
 def complete_matrix(value, maximum=MAX_RECORDS):
     if not isinstance(value, list) or not 2 <= len(value) <= maximum:
         return False
@@ -489,30 +506,58 @@ def complete_matrix(value, maximum=MAX_RECORDS):
                 for v in row.values()) for row in value))
 
 
-def resource_records(value, entry):
-    """Only explicitly recognized shapes; preserve wrappers separately."""
+@dataclass(frozen=True)
+class ObservedRecord:
+    # Exact source path is authoritative; ordinal is presentation only.
+    path: tuple
+    value: dict
+
+
+@dataclass(frozen=True)
+class RecordPlan:
+    records: tuple
+    overview: tuple
+    wrapper_key: object = None
+
+
+def plan_records(value, entry):
+    """Bounded, transient source references; no HTML or inferred identities."""
     if entry is None:
         return None
-    if (entry.service, entry.operation) not in RESOURCE_LABELS:
-        # No guessed IDs for unknown APIs. Only complete homogeneous scalar
-        # arrays get the larger record-list budget.
+    rule = presentation(entry)
+    if rule is None:
         if complete_matrix(value, MAX_RECORDS) and len(value) >= 10:
-            return [(v, (i,)) for i, v in enumerate(value)]
+            return RecordPlan(tuple(ObservedRecord((i,), v) for i, v in enumerate(value)),
+                              tuple(value[0])[:2])
         return None
     if not isinstance(value, list) or not value or not all(isinstance(v, dict) for v in value):
         return None
-    if (entry.service, entry.operation) == ("ec2", "describe_instances"):
-        if not all(isinstance(v.get("Instances"), list) and all(isinstance(x, dict) for x in v["Instances"]) for v in value):
+    key = rule.wrapper_key
+    if key is not None:
+        if not all(isinstance(v.get(key), list) and all(isinstance(x, dict) for x in v[key]) for v in value):
             return None
-        count = sum(len(v["Instances"]) for v in value)
+        count = sum(len(v[key]) for v in value)
         if not 1 <= count <= MAX_RECORDS:
             return None
-        records = [(x, (i, "Instances", j)) for i, v in enumerate(value) for j, x in enumerate(v["Instances"])]
+        records = tuple(ObservedRecord((i, key, j), x)
+                        for i, v in enumerate(value) for j, x in enumerate(v[key]))
     else:
         if len(value) > MAX_RECORDS:
             return None
-        records = [(v, (i,)) for i, v in enumerate(value)]
-    return records if len(records) <= MAX_RECORDS else None
+        records = tuple(ObservedRecord((i,), v) for i, v in enumerate(value))
+    return RecordPlan(records, rule.overview, key)
+
+
+def container(value):
+    return isinstance(value, (dict, list)) and bool(value)
+
+
+def parameter_nodes(value, path=()):
+    """Preorder traversal, preserving original keys, order, types and paths."""
+    yield path, value
+    if container(value):
+        for key, child in (value.items() if isinstance(value, dict) else enumerate(value)):
+            yield from parameter_nodes(child, path + (key,))
 
 
 def field_path(path):
@@ -521,22 +566,43 @@ def field_path(path):
 
 
 def resource_rule(entry, path):
-    if entry is None:
-        return None
-    rule = RESOURCE_LABELS.get((entry.service, entry.operation))
-    if rule and len(path) == len(rule[3]) and all(
+    rule = presentation(entry)
+    if rule and len(path) == len(rule.record_path) and all(
             isinstance(k, int) if expected is None else k == expected
-            for k, expected in zip(path, rule[3])):
+            for k, expected in zip(path, rule.record_path)):
         return rule
     return None
 
 
-def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0):
+def parameter_label(entry, path, lang, root, localized=True):
+    key = path[-1] if path else None
+    label = root if key is None else (key if isinstance(key, str) else f"[{key}]")
+    if isinstance(key, str) and (not key or key != key.strip() or any(ord(ch) < 32 for ch in key)):
+        label = json_string(key)
+    if localized and lang == "ja" and isinstance(key, str) and resource_rule(entry, path[:-1]):
+        label = FIELD_JA.get(key, label)
+    return label
+
+
+def observed_heading(entry, value, path, lang, ordinal=None):
+    rule = resource_rule(entry, path)
+    ordinal = ordinal if ordinal is not None else (path[-1] + 1 if path and isinstance(path[-1], int) else None)
+    label = rule.label(lang) if rule and isinstance(value, dict) else ("レコード" if lang == "ja" else "Record")
+    label += f" {ordinal}" if ordinal is not None else ""
+    ident = value.get(rule.identifier) if rule and isinstance(value, dict) else None
+    if isinstance(ident, str) and ident and len(ident) <= 120:
+        label += " · " + json_string(ident)
+    return label
+
+
+_UNPLANNED = object()
+
+
+def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0, record_plan=_UNPLANNED):
     """Complete document-first sheets with exact paths and bounded optional table."""
     _, _, _, _, _, obj, arr, root, _ = VIEW_LABELS[lang]
     fragments, nodes, size = [], 0, 0
     ja = lang == "ja"
-    record = "レコード" if ja else "Record"
     settings = "設定項目" if ja else "Parameter"
     setting_value = "設定値" if ja else "Value"
 
@@ -553,9 +619,6 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         if nodes > node_limit:
             raise ViewLimit()
 
-    def container(v):
-        return isinstance(v, (dict, list)) and bool(v)
-
     def literal(v):
         return esc(pretty(v))
 
@@ -563,24 +626,17 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         return f'<small class="field-path"><code>{esc(field_path(path))}</code></small>'
 
     def record_heading(v, path, ordinal=None):
-        rule = resource_rule(entry, path)
-        ordinal = ordinal if ordinal is not None else (path[-1] + 1 if path and isinstance(path[-1], int) else None)
-        label = (rule[1 if ja else 0] if rule and isinstance(v, dict) else record)
-        label += f" {ordinal}" if ordinal is not None else ""
-        ident = v.get(rule[2]) if rule and isinstance(v, dict) else None
-        # An observed string is a heading aid, never a matching key.
-        if isinstance(ident, str) and ident and len(ident) <= 120:
-            label += " · " + json_string(ident)
-        return esc(label)
+        return esc(observed_heading(entry, v, path, lang, ordinal))
 
     base_path = ()
 
-    def table_start(heading=None, path=()):
+    def table_start(heading=None, path=(), searchable=False):
         emit('<table class="sheet"><thead>')
         if heading:
             source = (entry.path + " · " if entry is not None else "") + field_path(path)
             emit(f'<tr class="print-record-heading"><th colspan="2">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
-        emit(f'<tr><th scope="col">{settings}</th><th scope="col">{setting_value}</th></tr></thead><tbody>')
+        search = ' data-record-term' if searchable else ""
+        emit(f'<tr><th scope="col">{settings}</th><th scope="col">{setting_value}</th></tr></thead><tbody{search}>')
 
     def table_end():
         emit('</tbody></table>')
@@ -592,44 +648,40 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
 
 
     def members(v, path):
-        for key, child in (v.items() if isinstance(v, dict) else enumerate(v)):
-            visit(child, path + (key,))
+        for child_path, child in parameter_nodes(v, path):
+            if child_path != path:
+                visit(child, child_path)
 
     def visit(v, path):
         charge()
         key = path[-1] if path else None
-        label = root if key is None else (key if isinstance(key, str) else f"[{key}]")
-        if isinstance(key, str) and (not key or key != key.strip() or any(ord(ch) < 32 for ch in key)):
-            label = json_string(key)
+        label = parameter_label(entry, path, lang, root, localized=not container(v))
         if container(v):
             kind = obj if isinstance(v, dict) else arr
-            # A relative bracket path preserves grouping even for delimiter-like keys.
             relative = path[len(base_path):]
             context = field_path(relative)[1:] if len(relative) > 1 else str(label)
             emit(f'<tr class="group"><th colspan="2"><span class="display-label">{esc(context)}</span> · {kind} ({len(v)}){path_markup(path)}</th></tr>')
-            members(v, path)
         else:
-            # Only recognized record fields receive optional friendly JA labels.
-            if ja and isinstance(key, str) and resource_rule(entry, path[:-1]):
-                label = FIELD_JA.get(key, label)
             original = (f'<small class="field-key">{esc(key)}</small>' if isinstance(key, str) and label != key else "")
             rendered = literal(v)
             long_attr = ' class="long-value"' if len(rendered) > 800 else ""
             emit(f'<tr{long_attr}><th scope="row"><span class="display-label">{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal">{rendered}</code></td></tr>')
 
     emit('<section class="structured" data-view-panel="parameters">')
-    records = resource_records(value, entry)
+    plan = plan_records(value, entry) if record_plan is _UNPLANNED else record_plan
+    records = plan.records if plan else ()
     if records:
-        fields = OVERVIEW_FIELDS.get((entry.service, entry.operation), tuple(records[0][0])[:2])
-        nested = (entry.service, entry.operation) == ("ec2", "describe_instances")
+        fields = plan.overview
+        wrapper_key = plan.wrapper_key
         emit(f'<div class="record-list"><h3>{("取得レコード一覧" if ja else "Observed records")} · {len(records)}</h3>')
         emit(f'<p class="record-count">{("一覧内検索は各レコードの設定項目・値が対象。取得元は全体検索で確認。印刷は選択中の入力ファイル全体。" if ja else "List search covers record fields and values; use report search for provenance. Print includes all records of selected input files.")}</p>')
         emit(f'<div class="record-nav" hidden><label>{("一覧内検索" if ja else "Search records")}<input type="search"></label><button type="button" data-prev>{("前へ" if ja else "Previous")}</button><span role="status"></span><button type="button" data-next>{("次へ" if ja else "Next")}</button></div>')
         emit(f'<table><thead><tr><th scope="col">{("識別子・レコード" if ja else "Identifier / record")}</th>')
         for key in fields:
-            emit(f'<th scope="col">{esc(FIELD_JA.get(key, key) if ja and (entry.service, entry.operation) in RESOURCE_LABELS else key)}</th>')
+            emit(f'<th scope="col">{esc(FIELD_JA.get(key, key) if ja and presentation(entry) is not None else key)}</th>')
         emit('</tr></thead><tbody>')
-        for i, (v, path) in enumerate(records):
+        for i, observed in enumerate(records):
+            v, path = observed.value, observed.path
             charge()
             emit(f'<tr><th scope="row"><a href="#record-{article_id}-{i}">{record_heading(v, path, i+1)}</a></th>')
             for key in fields:
@@ -643,27 +695,29 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             emit('</tr>')
         emit('</tbody></table></div>')
         charge()  # root list
-        if nested:
+        if wrapper_key is not None:
             for i, wrapper in enumerate(value):
                 charge()  # wrapper object
                 charge()  # Instances list, including empty
                 # Preserve every other wrapper field; no duplicate instances.
                 base_path = (i,)
-                wrapper_class = "source-wrapper technical-wrapper" if len(wrapper) == 1 and wrapper["Instances"] else "source-wrapper"
+                wrapper_class = "source-wrapper technical-wrapper" if len(wrapper) == 1 and wrapper[wrapper_key] else "source-wrapper"
                 wrapper_heading = f'{("取得元レコード" if ja else "Source record")} {i+1}'
                 emit(f'<section class="{wrapper_class}"><h3 class="record-title">{wrapper_heading}{path_markup((i,))}</h3>')
                 table_start(wrapper_heading, (i,))
-                emit(f'<tr class="group"><th colspan="2">Instances · {arr} ({len(wrapper["Instances"])}){path_markup((i,"Instances"))}</th></tr>')
+                emit(f'<tr class="group"><th colspan="2">{esc(wrapper_key)} · {arr} ({len(wrapper[wrapper_key])}){path_markup((i,wrapper_key))}</th></tr>')
                 for key, child in wrapper.items():
-                    if key != "Instances":
-                        visit(child, (i, key))
+                    if key != wrapper_key:
+                        for child_path, node in parameter_nodes(child, (i, key)):
+                            visit(node, child_path)
                 table_end()
                 emit('</section>')
-        for i, (v, path) in enumerate(records):
+        for i, observed in enumerate(records):
+            v, path = observed.value, observed.path
             heading = record_heading(v, path, i+1)
-            emit(f'<section class="record-detail" id="record-{article_id}-{i}"{short_attr(v)}><h3 class="record-title">{heading}{path_markup(path)}</h3>')
+            emit(f'<section class="record-detail" id="record-{article_id}-{i}"{short_attr(v)}><h3 class="record-title" data-record-term>{heading}{path_markup(path)}</h3>')
             base_path = path
-            table_start(heading, path)
+            table_start(heading, path, searchable=True)
             if container(v):
                 charge()
                 members(v, path)
@@ -720,7 +774,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     emit('<th scope="col">#</th>')
                 for key in keys:
                     charge()
-                    label = (FIELD_JA.get(key) if dense and ja and entry and (entry.service, entry.operation) in RESOURCE_LABELS else None)
+                    label = (FIELD_JA.get(key) if dense and ja and entry and presentation(entry) is not None else None)
                     friendly = f'<span class="display-label">{esc(label)}</span><br>' if label and label != key else ""
                     emit(f'<th scope="col">{friendly}<code>{esc(json_string(key))}</code></th>')
                 emit('</tr></thead><tbody>')
@@ -810,8 +864,8 @@ def _render(entries, root_name, lang, allow_structured):
                 append(f'<details><summary>{len(group)} {("入力ファイル" if lang == "ja" else "input files")}</summary><ul>')
                 for e in group:
                     n = file_ids[id(e)]
-                    rule = RESOURCE_LABELS.get((e.service, e.operation))
-                    label = (rule[1 if lang == "ja" else 0] + " · " if rule else "") + (e.operation or e.path)
+                    rule = presentation(e)
+                    label = (rule.label(lang) + " · " if rule else "") + (e.operation or e.path)
                     append(f'<li data-file-link="{n}"><a href="#file-{n}">{esc(label)}</a></li>')
                 append('</ul></details>')
             append('</li>')
@@ -824,9 +878,9 @@ def _render(entries, root_name, lang, allow_structured):
             append(f'<h2 class="chapter" id="chapter-{i}" data-chapter-heading="{i}">{i}. {esc(chapter_title)}</h2>')
         attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
         heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
-        rule = RESOURCE_LABELS.get((e.service, e.operation))
+        rule = presentation(e)
         if rule:
-            heading = rule[1 if lang == "ja" else 0] + " · " + heading
+            heading = rule.label(lang) + " · " + heading
         append(f'<article id="file-{article_id}" {attrs} data-chapter="{i}" class="{"error" if e.error else ""}"><h2 aria-level="3">{esc(heading)}</h2>')
         append(f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
         if e.error:
@@ -842,15 +896,16 @@ def _render(entries, root_name, lang, allow_structured):
                     and view_nodes < MAX_VIEW_TOTAL_NODES and view_bytes < MAX_VIEW_TOTAL_BYTES):
                 try:
                     value = parse(e.value.encode("utf-8"))
-                    if not resource_records(value, e):
+                    plan = plan_records(value, e)
+                    if not plan:
                         per_nodes, per_bytes = MAX_VIEW_NODES, MAX_VIEW_BYTES
                     view = structured(value, lang,
                                       min(per_nodes, MAX_VIEW_TOTAL_NODES - view_nodes),
-                                      min(per_bytes, MAX_VIEW_TOTAL_BYTES - view_bytes), entry=e, article_id=article_id)
+                                      min(per_bytes, MAX_VIEW_TOTAL_BYTES - view_bytes), entry=e, article_id=article_id, record_plan=plan)
                 except ViewLimit:
                     pass
                 finally:
-                    value = None
+                    value = plan = None
             if view:
                 markup, count, length, table = view
                 view_nodes += count

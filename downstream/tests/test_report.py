@@ -520,6 +520,56 @@ class StructuredViewTests(unittest.TestCase):
         self.assertIn('$[2][&quot;Instances&quot;][0]', markup)
         self.assertIn('&quot;stopped&quot;</code>', markup)
 
+    def test_shared_presentation_model_and_extension(self):
+        # A new wrapper API uses the same model and renderer with a definition
+        # only. No hard-coded EC2 special case and no guessed identity.
+        rule = report.ResourcePresentation("Example", "例", "Id", (None, "Items", None), ("Flag",))
+        key = ("new-service", "get_items")
+        entry = report.Entry("us-east-1/new-service-get_items.json", service=key[0], operation=key[1])
+        value = report.parse(b'[{"Items":[{"Id":"same","Flag":false,"Value":1.00},{"Id":"same","Flag":null}],"Metadata":{"Nested":[1,{"Name":"keep"}]}},{"Items":[],"Note":"empty"}]')
+        with patch.dict(report.RESOURCE_PRESENTATIONS, {key: rule}):
+            plan = report.plan_records(value, entry)
+            self.assertEqual(plan.overview, ("Flag",))
+            self.assertEqual(plan.wrapper_key, "Items")
+            self.assertEqual([r.path for r in plan.records], [(0, "Items", 0), (0, "Items", 1)])
+            self.assertIs(plan.records[0].value, value[0]["Items"][0])
+            nodes = list(report.parameter_nodes(value))
+            self.assertIn(((0, "Items", 0, "Value"), report.Number("1.00")), nodes)
+            self.assertIn(((0, "Metadata", "Nested", 1, "Name"), "keep"), nodes)
+            for lang, label in (("en", "Example"), ("ja", "例")):
+                markup, _, _, _ = report.structured(value, lang, entry=entry, record_plan=plan)
+                self.assertIn(label + ' 1 · &quot;same&quot;', markup)
+                self.assertIn(label + ' 2 · &quot;same&quot;', markup)
+                self.assertIn('$[0][&quot;Metadata&quot;][&quot;Nested&quot;][1][&quot;Name&quot;]', markup)
+                self.assertIn('&quot;keep&quot;</code>', markup)
+                self.assertIn('>1.00</code>', markup)
+                self.assertIn('>false</code>', markup)
+                self.assertIn('>null</code>', markup)
+                self.assertIn('>Items · ', markup)
+                self.assertEqual(markup.count('data-record-term'), 4)
+                self.assertNotIn('class="print-source" data-record-term', markup)
+            self.assertIsNone(report.plan_records(report.parse(b'[{"Items":[null]}]'), entry))
+        self.assertIsNone(report.plan_records(value, entry))
+        with self.assertRaises(ValueError):
+            report.ResourcePresentation("Bad", "不正", "Id", (None, "x", "y", None), ())
+
+    def test_semantic_search_markers_preserve_record_capacity(self):
+        # The prior candidate fits 250 short five-column volume records.
+        # Keep search metadata within the same existing derived byte limit.
+        entry = report.Entry("example", service="ec2", operation="describe_volumes")
+        value = [{"VolumeId": "vol-%03d" % i, "Size": report.Number("20"),
+                  "VolumeType": "gp3", "Encrypted": True, "State": "available"}
+                 for i in range(250)]
+        markup, nodes, size, matrix = report.structured(value, "ja",
+            report.MAX_RECORD_NODES, report.MAX_RECORD_BYTES, entry=entry)
+        self.assertTrue(matrix)
+        self.assertEqual(markup.count('class="record-detail"'), 250)
+        self.assertEqual(markup.count('data-record-term'), 500)
+        self.assertLessEqual(size, report.MAX_RECORD_BYTES)
+        self.assertLessEqual(nodes, report.MAX_RECORD_NODES)
+        self.assertEqual(size, len(markup.encode()))
+        self.assertIsNone(report.plan_records(value + [value[0]], entry))
+
     def test_table_only_suitable_shapes(self):
         for raw, expected in [
             ('[{"b":1,"a":true},{"a":null,"b":2}]', True),

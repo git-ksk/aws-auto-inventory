@@ -112,3 +112,26 @@ CI 48921391485 and 48922227960 and local job 40 failed record selection followed
 Candidate a29a73c: Pueue job 45 generated actual Chromium A4 PDFs from the same 65-volume input: complete matrix 4 pages, individual sheets 22 pages. All 65 identifier prefixes and suffixes were present in extracted matrix text (line wrapping splits the IDs); first page visually checked. Ordinal column width subsequently adjusted; the final width is not yet visually verified. Job 43 failed the immediate list-search assertion; isolated job 47 confirmed normal search works in the standalone demo, but full lead-in reproduction was blocked by Resource Guard high load. The full regression now waits for the exact expected search status and query without masking a lost query; same-turn dispatch regression remains. Full exact-head browser and performance rerun pending. No acceptance claimed.
 
 CI 48923722790 diagnosed the previous list-search failures: Chromium Organizations English, query 000, 51–65/65 still matched, no browser errors. The record detail text included a repeating print-only source header containing the fictional account ID, so all 65 records matched. Earlier URL-race diagnosis was incomplete. Record search now indexes only record headings and parameter rows; provenance remains searchable globally. Regression covers account-ID-only query, independent second-account list and actual record match in both languages/engines. Final CI pending.
+
+
+### 0.2.4 internal maintainability refactor (candidate)
+
+Pre-refactor exact candidate a96beb6 passed hosted CI 48924223333, including
+all browser/value/PDF checks and both performance fixtures. Chromium A4
+matrix/detail pages 3/22. Hosted 20,000-record baseline generation 1,015 ms,
+14,119,010 output bytes, peak Python RSS 97,173,504; both browser performance
+gates passed. Refactor consolidates optional API definitions into
+ResourcePresentation, uses bounded transient RecordPlan/ObservedRecord and a
+shared preorder parameter traversal. Search scope uses explicit semantic
+markers, excluding print-only provenance and without duplicating source data.
+An attempted separate serialized search index was rejected because it reduced
+record capacity. The prior synthetic short five-column 250-volume fixture
+still fits (520,446 bytes vs 511,946 before, 524,288 cap; 3,257 charged nodes).
+A definition-only synthetic wrapper extension verifies original paths, nested
+wrapper siblings, empty wrappers, duplicate observed identifiers and exact
+numeric literals. Four bilingual demo reports are byte-identical to a96beb6
+after removing the intentional semantic markers, script and its CSP hash;
+this comparison is not a universal equivalence proof. Focused renderer 41/41
+on Python 3.14 and 3.9; demo 4/4; workflow isolation and JS syntax passed.
+No local heavyweight tests. Exact amended-head full CI and independent
+acceptance remain pending.
