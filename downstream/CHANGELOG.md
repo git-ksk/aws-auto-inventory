@@ -2,7 +2,7 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## Unreleased (0.2.1)
+## 0.2.1 — 2026-12-12 (JST)
 
 - Bound dense JSON structure before Python object allocation; over-budget files receive explicit diagnostics, never silent truncation.
 - Include printed file count, visible diagnostics and active search/filter scope, except the explicitly warned final byte-limit compact fallback. Preserve prior raw capacity.
