@@ -283,3 +283,17 @@ No real inventory or credentials published. Post-merge CI 48952608607
 was still running at the initial publication reconciliation check.
 Visual sampling, live AWS/CloudShell and physical-printer limitations and
 inherited upstream findings remain as recorded above.
+
+### 0.2.6 taxonomy foundation (candidate)
+
+Maintainer approved Astra Medium design-document plan; frozen scope and
+navigation/identity/budget/table/task contracts in DESIGN_DOCUMENT.md,
+issue #42 and milestone 6. Six immutable optional DesignKind descriptors,
+shared Name/ID-first heading with disambiguating ordinal, validated
+unambiguous bounded tag strings, and resource kind as accepted enhanced
+article heading. API remains searchable in provenance; generic and raw
+fallback retain their legacy headings. Focused tests 52/52 on Python 3.14
+and 3.9, demo 4/4, policy and JS syntax PASS. Existing main CI 48954273048
+attempt 2 PASS after transient runner apt failure; no bypass. Integrated
+0.2.6 CI, hierarchy/direct navigation, all six refined design tables and
+actual visual acceptance remain pending. No public release.

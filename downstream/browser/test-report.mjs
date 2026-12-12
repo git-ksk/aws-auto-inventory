@@ -113,7 +113,10 @@ try {
           assert.equal(await page.locator('article').count(),kind==='single'?12:27);
           const vpc=page.locator('article[data-operation=describe_vpcs]').first();
           assert.ok(await vpc.locator('.record-detail .sheet').first().isVisible());
-          assert.match(await vpc.locator('.record-detail .record-title').first().innerText(),/VPC 1 · "vpc-fictional/);
+          assert.match(await vpc.locator('.record-detail .record-title').first().innerText(),/"fictional-[^"]+" · "vpc-fictional-[^"]+" · VPC 1/);
+          assert.equal(await vpc.locator('h2').first().innerText(),'VPC');
+          assert.equal(await vpc.locator('h2').first().getAttribute('data-resource-kind'),'vpc');
+          assert.ok((await vpc.locator('.provenance').innerText()).includes('ec2 / describe_vpcs'));
           assert.ok((await vpc.locator('.record-detail').first().innerText()).includes('10.0.0.0/16'));
           assert.ok(await page.locator('.chapter-index').isVisible());
           assert.ok(await page.locator('.chapter:visible').count()>1);

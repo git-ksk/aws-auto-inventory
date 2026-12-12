@@ -138,7 +138,21 @@ Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [m
 - [x] Functional, capacity, security and compatibility gates on exact fd1eccce (CI 48945313937); independent limited re-review ACCEPT, all five original findings closed. Same-input task comparison (48/48 per version) and sampled PC/mobile/actual A4 review complete; mixed-service baseline comparison recorded in ACCEPTANCE.md. Some redundant labels and whitespace remain as non-blocking polish.
 - [x] Final documentation-candidate CI (48946106926), explicit release approval, merge #40, verified [standalone ZIP](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.5) and [public synthetic demo](https://git-ksk.github.io/aws-auto-inventory/); no new workflow or runtime dependency.
 
-After 0.2.5, integrate the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
+After 0.2.5, complete the focused 0.2.6 design-document milestone before integrating the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
+
+### 0.2.6 — Resource-oriented AWS configuration design document
+
+Tracked by [#42](https://github.com/git-ksk/aws-auto-inventory/issues/42)
+and [milestone 6](https://github.com/git-ksk/aws-auto-inventory/milestone/6).
+Astra Medium plan and frozen design: [DESIGN_DOCUMENT.md](DESIGN_DOCUMENT.md).
+Deepen six existing profiles; retain 0.2.5 and generic fallback contracts.
+
+- [x] Freeze hierarchy, bounded navigation, resource identity/Name policy, table contracts, scope and objective acceptance.
+- [x] Implement declarative document taxonomy and shared resource-first headings; exact shape/heading regressions pass locally, hosted integrated CI pending.
+- [ ] Integrate account/region/domain/resource-kind navigation and direct record links with transactional budget and generic fallback.
+- [ ] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance.
+- [ ] Compare same-input 0.2.5 task results, screenshots, A4 PDF and performance; existing full CI and independent review.
+- [ ] Explicit merge/release approval, archive/demo publication and cleanup. Integrate accepted base into PR #12 afterwards.
 
 ### 0.3.0 — Explicitly selected comparison views
 

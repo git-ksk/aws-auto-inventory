@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.2.5"
+VERSION = "0.2.6"
 BASELINE = "c456f64255d55501ebad70bd8942590440d0826c"
 MAX_FILE = 16 * 1024 * 1024
 MAX_JSON_STRUCTURAL = 1_000_000
@@ -539,6 +539,35 @@ class ServiceProfile:
             raise ValueError("Duplicate section ID or ownership key")
 
 
+DESIGN_DOMAINS = {
+    "network": (1, "Network", "ネットワーク設計"),
+    "security": (2, "Security", "セキュリティ設計"),
+    "compute": (3, "Compute", "コンピューティング設計"),
+    "storage": (4, "Storage", "ストレージ設計"),
+}
+
+
+@dataclass(frozen=True)
+class DesignKind:
+    domain: str
+    id: str
+    order: int
+
+    def __post_init__(self):
+        if (self.domain not in DESIGN_DOMAINS or
+                not isinstance(self.id, str) or
+                not re.fullmatch(r"[a-z][a-z0-9-]*", self.id) or
+                type(self.order) is not int or self.order < 1):
+            raise ValueError("Invalid design document resource kind")
+
+    def domain_label(self, lang):
+        return DESIGN_DOMAINS[self.domain][2 if lang == "ja" else 1]
+
+    @property
+    def sort_key(self):
+        return (DESIGN_DOMAINS[self.domain][0], self.order, self.id)
+
+
 # Presentation definitions are optional; they never determine identity,
 # collection completeness, or which source values are retained.
 @dataclass(frozen=True)
@@ -550,10 +579,14 @@ class ResourcePresentation:
     overview: tuple
     profile: object = None
     legacy: bool = True
+    design: object = None
 
     def __post_init__(self):
         if self.profile is not None and not isinstance(self.profile, ServiceProfile):
             raise ValueError("Invalid service profile")
+        if self.design is not None and (
+                not isinstance(self.design, DesignKind) or self.profile is None):
+            raise ValueError("Design kind requires a service profile")
         path = self.record_path
         if path != (None,) and not (len(path) == 3 and path[0] is None
                                    and isinstance(path[1], str) and path[1]
@@ -610,14 +643,14 @@ RESOURCE_PRESENTATIONS = {
                      table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")))),
             section("dns", "Observed DNS settings", "取得済みDNS設定", "EnableDnsSupport EnableDnsHostnames"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("network", "vpc", 1)),
     ("ec2", "describe_subnets"): ResourcePresentation("Subnet", "サブネット", "SubnetId", (None,), ("CidrBlock", "AvailabilityZone"),
         ServiceProfile("Subnets", (
             section("identity", "Identity and placement", "基本情報・配置", "SubnetId VpcId OwnerId State AvailabilityZone AvailabilityZoneId DefaultForAz"),
             section("addressing", "IP allocation", "IP割当", "CidrBlock AvailableIpAddressCount MapPublicIpOnLaunch AssignIpv6AddressOnCreation Ipv6Native Ipv6CidrBlockAssociationSet",
                     (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("network", "subnet", 2)),
     ("ec2", "describe_security_groups"): ResourcePresentation("Security group", "セキュリティグループ", "GroupId", (None,), ("GroupName", "VpcId"),
         ServiceProfile("SecurityGroups", (
             section("identity", "Identity", "基本情報", "GroupId GroupName VpcId OwnerId Description"),
@@ -626,7 +659,7 @@ RESOURCE_PRESENTATIONS = {
             section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
                     (table("IpPermissionsEgress", RULE_PROTOCOL, RULE_PORTS, column_group("Destination", "通信先", *PEER_KEYS)),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("security", "security-group", 1)),
     ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size"),
         ServiceProfile("Volumes", (
             section("identity", "Identity and placement", "基本情報・配置", "VolumeId State AvailabilityZone CreateTime SnapshotId"),
@@ -635,7 +668,7 @@ RESOURCE_PRESENTATIONS = {
             section("attachments", "Attachments", "アタッチメント", "Attachments",
                     (table("Attachments", "InstanceId", "Device", "State", "DeleteOnTermination", "AttachTime"),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("storage", "volume", 1)),
     ("ec2", "describe_instances"): ResourcePresentation("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None), ("InstanceType", "PrivateIpAddress"),
         ServiceProfile("Reservations", (
             section("identity", "Identity and compute", "基本情報・コンピュート", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
@@ -647,7 +680,7 @@ RESOURCE_PRESENTATIONS = {
                     (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
             section("operations", "Operations", "運用設定", "Monitoring HibernationOptions InstanceLifecycle"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("compute", "instance", 1)),
     ("rds", "describe_db_instances"): ResourcePresentation("DB instance", "DBインスタンス", "DBInstanceIdentifier", (None,), ("Engine", "DBInstanceClass")),
     ("s3", "list_buckets"): ResourcePresentation("Bucket", "バケット", "Name", (None,), ("CreationDate",)),
     ("iam", "list_roles"): ResourcePresentation("IAM role", "IAMロール", "RoleName", (None,), ("Path",)),
@@ -662,7 +695,7 @@ RESOURCE_PRESENTATIONS = {
             section("associations", "Associations", "関連付け", "Associations PropagatingVgws",
                     (table("Associations", "RouteTableAssociationId", "SubnetId", "GatewayId", "Main", ("AssociationState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), legacy=False),
+        )), legacy=False, design=DesignKind("network", "route-table", 3)),
 }
 
 
@@ -1057,6 +1090,27 @@ def observed_heading(entry, value, path, lang, ordinal=None):
     return label
 
 
+def design_heading(rule, value, lang, ordinal):
+    # Captured strings are labels only. Ordinal and file/path remain the
+    # actual disambiguation; neither a Name tag nor an ID merges records.
+    def usable(text):
+        return (isinstance(text, str) and bool(text) and len(text) <= 120
+                and text == text.strip() and not any(
+                    ord(c) < 32 or 127 <= ord(c) <= 159 for c in text))
+    tags = value.get("Tags")
+    names = ([t.get("Value") for t in tags if t.get("Key") == "Name"]
+             if isinstance(tags, list) and all(isinstance(t, dict) for t in tags)
+             else [])
+    label = []
+    if len(names) == 1 and usable(names[0]):
+        label.append(json_string(names[0]))
+    ident = value.get(rule.identifier)
+    if usable(ident):
+        label.append(json_string(ident))
+    label.append(f"{rule.label(lang)} {ordinal}")
+    return " · ".join(label)
+
+
 _UNPLANNED = object()
 
 
@@ -1092,6 +1146,8 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
     def record_heading(v, path, ordinal=None):
         if not profile_rule:
             return esc(observed_heading(entry, v, path, lang, ordinal))
+        if profile_rule.design is not None:
+            return esc(design_heading(profile_rule, v, lang, ordinal))
         label = profile_rule.label(lang) + f" {ordinal}"
         ident = v.get(profile_rule.identifier)
         if isinstance(ident, str) and ident and len(ident) <= 120:
@@ -1543,9 +1599,11 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True):
         rule = presentation(e)
         if rule:
             heading = rule.label(lang) + " · " + heading
-        append(f'<article id="file-{article_id}" {attrs} data-chapter="{i}" class="{"error" if e.error else ""}"><h2 aria-level="3">{esc(heading)}</h2>')
-        append(f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
+        append(f'<article id="file-{article_id}" {attrs} data-chapter="{i}" class="{"error" if e.error else ""}">')
+        provenance = f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>'
         if e.error:
+            append(f'<h2 aria-level="3">{esc(heading)}</h2>')
+            append(provenance)
             append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
         else:
             view = None
@@ -1587,6 +1645,17 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True):
                             pass
                         finally:
                             value = capture = None
+            if enhanced and profile.design is not None:
+                kind = profile.design
+                append(f'<h2 aria-level="3" data-design-domain="{esc(kind.domain)}" data-resource-kind="{esc(kind.id)}">{esc(profile.label(lang))}</h2>')
+                # The API remains part of file search/provenance, rather
+                # than a second technical heading.
+                provenance = (f'<p class="muted provenance">{esc(kind.domain_label(lang))} · '
+                              f'API: {esc(e.service)} / {esc(e.operation)} · '
+                              f'{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
+            else:
+                append(f'<h2 aria-level="3">{esc(heading)}</h2>')
+            append(provenance)
             if view:
                 markup, count, length, table = view
                 view_nodes += count

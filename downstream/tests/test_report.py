@@ -425,10 +425,10 @@ class StructuredViewTests(unittest.TestCase):
         entries = report.read_snapshot(self.root)
         for lang in ("en", "ja"):
             doc = report.render(entries, self.root.name, lang)
-            self.assertIn("VPC 1 · &quot;vpc-one&quot;", doc)
-            self.assertIn("VPC 2 · &quot;vpc-one&quot;", doc)
+            self.assertIn("&quot;vpc-one&quot; · VPC 1", doc)
+            self.assertIn("&quot;vpc-one&quot; · VPC 2", doc)
             self.assertIn("レコード 1" if lang == "ja" else "Record 1", doc)
-            self.assertNotIn("VPC 1 · &quot;not-a-vpc&quot;", doc)
+            self.assertNotIn("&quot;not-a-vpc&quot; · VPC 1", doc)
             self.assertIn('$[0][&quot;Nested&quot;][&quot;a/b~c&quot;]', doc)
             self.assertIn('$[0][&quot;a[0]&quot;][&quot;&quot;]', doc)
             self.assertIn('>false</code>', doc)
@@ -443,6 +443,51 @@ class StructuredViewTests(unittest.TestCase):
             parser = Extract()
             parser.feed(doc)
             self.assertEqual(parser.values, [e.value for e in entries])
+
+    def test_design_taxonomy_and_observed_heading_contract(self):
+        from dataclasses import replace
+        rules = sorted((r for r in report.RESOURCE_PRESENTATIONS.values() if r.design),
+                       key=lambda r: r.design.sort_key)
+        self.assertEqual([r.design.id for r in rules],
+                         ["vpc", "subnet", "route-table", "security-group", "instance", "volume"])
+        self.assertEqual([r.design.domain for r in rules],
+                         ["network", "network", "network", "security", "compute", "storage"])
+        self.assertEqual(len({r.design.id for r in rules}), 6)
+        for invalid in (("unknown", "vpc", 1), ("network", "?", 1),
+                        ("network", "vpc", 0), ("network", "vpc", True)):
+            with self.assertRaises(ValueError):
+                report.DesignKind(*invalid)
+        rule = rules[0]
+        with self.assertRaises(ValueError):
+            replace(rule, profile=None)
+        for bad in ("", " ", " x", "x ", "x\n", "x\x7f", "x"*121, None, False, []):
+            value = {"VpcId":"v", "Tags":[{"Key":"Name","Value":bad}]}
+            self.assertEqual(report.design_heading(rule,value,"en",2), '"v" · VPC 2')
+        for tags in ([{"Key":"Name","Value":"same"}]*2,
+                     [{"Key":"Name","Value":"ok"},None], {"Name":"ok"}):
+            self.assertEqual(report.design_heading(rule,{"VpcId":"v","Tags":tags},"ja",1),
+                             '"v" · VPC 1')
+        value = {"VpcId":"v","Tags":[{"Key":"Name","Value":"東京<name>"}]}
+        self.assertEqual(report.design_heading(rule,value,"ja",1), '"東京<name>" · "v" · VPC 1')
+        self.assertEqual(report.design_heading(rule,{"VpcId":"x"*121},"en",7),"VPC 7")
+
+    def test_design_headings_only_for_accepted_projection(self):
+        self.write("us-east-1/ec2-describe_route_tables.json",
+            '[{"RouteTableId":"rtb-1","Tags":[{"Key":"Name","Value":"private"}],"Routes":[{"GatewayId":"local"}]}]')
+        self.write("ap-northeast-1/ec2-describe_route_tables.json",
+            '[{"RouteTableId":"rtb-2"},{"Unexpected":true}]')
+        entries=report.read_snapshot(self.root)
+        for lang in ("ja","en"):
+            doc=report.render(entries,self.root.name,lang)
+            self.assertEqual(doc.count('data-resource-kind="route-table"'),1)
+            self.assertIn('data-design-domain="network"',doc)
+            self.assertIn('&quot;private&quot; · &quot;rtb-1&quot;',doc)
+            self.assertIn('API: ec2 / describe_route_tables',doc)
+            self.assertIn('<h2 aria-level="3">ec2 / describe_route_tables</h2>',doc)
+            legacy=report._render(entries,self.root.name,lang,True,False)
+            self.assertNotIn('data-resource-kind=',legacy)
+            parser=Extract();parser.feed(doc)
+            self.assertEqual(parser.values,[e.value for e in entries])
 
     def test_nested_observed_instance_and_unknown_shapes(self):
         e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")

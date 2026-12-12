@@ -2,6 +2,10 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
+## 0.2.6 — Candidate (not published)
+
+- Begin resource-oriented design document specialization for six existing profiles: shared design-domain/type descriptors and Name/ID-first headings when an optional projection succeeds. Full document navigation and table refinement pending.
+
 ## 0.2.5 — 2026-12-12 (JST)
 
 - Add optional service-aware sections and nested tables for six EC2/VPC operations with exact full-envelope and selected-array provenance, complete residuals, observed names and raw fallback.
