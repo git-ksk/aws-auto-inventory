@@ -134,17 +134,22 @@ try {
           await page.locator('#contents [data-record-link]').first().click();
           await page.locator('#q').fill('no-such-file-xyz');
           assert.equal(await card.isVisible(),false);
-          await page.goBack();
+          assert.equal(await page.evaluate(()=>new Promise(resolve=>{
+            window.addEventListener('hashchange',()=>resolve(location.hash),{once:true});
+            history.back();
+          })),'#'+secondId);
           assert.equal(await card.isVisible(),false);
           await page.locator('#q').fill('');
           assert.ok(await page.locator('#'+secondId).isVisible());
           assert.equal(await page.locator('#'+firstId).isVisible(),false);
           // A subsequent unrelated history target cancels the pending request.
           await page.locator('#q').fill('no-such-file-xyz');
-          await page.evaluate(id=>{location.hash=id},firstId);
-          await page.waitForFunction(id=>location.hash==='#'+id,firstId);
-          await page.evaluate(()=>{location.hash='chapter-1'});
-          await page.waitForFunction(()=>location.hash==='#chapter-1');
+          for(const id of [firstId,'chapter-1']){
+            assert.equal(await page.evaluate(target=>new Promise(resolve=>{
+              window.addEventListener('hashchange',()=>resolve(location.hash),{once:true});
+              location.hash=target;
+            }),id),'#'+id);
+          }
           await page.locator('#q').fill('');
           assert.ok(await page.locator('#'+secondId).isVisible());
           // A kind-level link must restore its parameter list, even when
