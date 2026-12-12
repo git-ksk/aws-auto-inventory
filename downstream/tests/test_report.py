@@ -126,6 +126,92 @@ class ReportTests(unittest.TestCase):
             report.generate(self.root, self.output, "en")
         self.assertFalse(self.output.exists())
 
+    def test_stable_directory_aliases_and_output_boundary(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        real_parent = self.parent.resolve()
+        src_alias = real_parent / "source-alias"
+        src_alias.symlink_to(real_parent, target_is_directory=True)
+        dest_dir = real_parent / "destination"
+        dest_dir.mkdir()
+        dest_alias = real_parent / "destination-alias"
+        dest_alias.symlink_to(dest_dir, target_is_directory=True)
+        output = dest_alias / "report.html"
+        self.assertEqual(report.generate(src_alias / self.root.name, output, "en"), 0)
+        self.assertTrue((dest_dir / output.name).is_file())
+        self.assertEqual(output.stat().st_mode & 0o077, 0)
+        original = output.read_bytes()
+        with self.assertRaises(FileExistsError):
+            report.generate(self.root, output, "en")
+        self.assertEqual(output.read_bytes(), original)
+        inside_alias = real_parent / "inside-alias"
+        inside_alias.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(self.root, inside_alias / "report.html", "en")
+        self.assertFalse((self.root / "report.html").exists())
+
+    def test_directory_identity_not_only_path_spelling(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        real = self.root.resolve()
+        # Exercise the identity check on every CI filesystem, even when
+        # alternate letter case is not an alias on that platform.
+        apparent = self.parent.resolve() / "other"
+        apparent.mkdir()
+        actual_samefile = Path.samefile
+
+        def same_directory(path, other):
+            if path == apparent and other == real:
+                return True
+            return actual_samefile(path, other)
+
+        with patch.object(Path, "samefile", same_directory):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate(self.root, apparent / "report.html", "en")
+        self.assertFalse((apparent / "report.html").exists())
+        # Real alternate-case alias on case-insensitive volumes.
+        alternate = real.with_name(real.name.lower())
+        if alternate.is_dir() and alternate.samefile(real):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate(self.root, alternate / "report.html", "en")
+            self.assertFalse((real / "report.html").exists())
+
+    def test_retargeted_output_alias_fails_before_write(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        target = self.parent / "destination"
+        target.mkdir()
+        alias = self.parent / "alias"
+        alias.symlink_to(target, target_is_directory=True)
+        original = report.render
+
+        def retarget(*args):
+            doc = original(*args)
+            alias.unlink()
+            alias.symlink_to(self.root, target_is_directory=True)
+            return doc
+
+        with patch.object(report, "render", side_effect=retarget):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "directory changed"):
+                report.generate(self.root, alias / "report.html", "en")
+        self.assertFalse((self.root / "report.html").exists())
+        self.assertFalse((target / "report.html").exists())
+
+    def test_output_leaf_symlink_not_followed_even_after_render(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        target = self.parent / "target.html"
+        original = report.render
+
+        def insert_leaf(*args):
+            doc = original(*args)
+            self.output.symlink_to(target)
+            return doc
+
+        with patch.object(report, "render", side_effect=insert_leaf):
+            with self.assertRaises(FileExistsError):
+                report.generate(self.root, self.output, "en")
+        self.assertTrue(self.output.is_symlink())
+        self.assertFalse(target.exists())
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(self.root, self.output, "en")
+
     def test_mixed_snapshots_rejected(self):
         org = self.parent / "organization-2026-01-01T12-00"
         org.mkdir()

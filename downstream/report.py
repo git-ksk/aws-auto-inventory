@@ -607,14 +607,25 @@ def generate(root, output, lang):
         raise InvalidSnapshot("Output must end in .html")
     if root.is_symlink() or output.is_symlink():
         raise InvalidSnapshot("Symlink input or output is not supported")
-    resolved = root.resolve()
-    dest = output.resolve()
-    if dest == resolved or resolved in dest.parents:
+    resolved = root.resolve(strict=True)
+    # Resolve the existing parent, not the output leaf: an existing leaf
+    # (including a dangling symlink) must never be followed or overwritten.
+    parent = output.parent.resolve(strict=True)
+    dest = parent / output.name
+    # Compare directory identity as well as spelling, including on
+    # case-insensitive filesystems and other aliases of the same directory.
+    if any(directory.samefile(resolved) for directory in (parent, *parent.parents)):
         raise InvalidSnapshot("Output must be outside the input snapshot")
-    entries = read_snapshot(root)
+    entries = read_snapshot(resolved)
     doc = render(entries, root.name, lang)
-    # Exclusive creation also prevents overwrite of existing regular files or links.
-    fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # Ordinary aliases (/tmp on macOS, for example) are supported. If an
+    # alias changes during rendering, fail rather than writing elsewhere.
+    if root.resolve(strict=True) != resolved or output.parent.resolve(strict=True) != parent:
+        raise InvalidSnapshot("Input or output directory changed during generation")
+    # Write to the checked absolute destination, never re-traverse the alias.
+    # Exclusive creation protects the leaf. Concurrent mutation of the resolved
+    # directory tree itself is outside the stable-filesystem contract.
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(doc)
