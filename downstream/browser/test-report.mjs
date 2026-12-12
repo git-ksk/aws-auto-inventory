@@ -67,9 +67,15 @@ try {
   const termRoot=join(temp,'2026-01-05T12-00'),termDir=join(termRoot,'us-east-1');
   mkdirSync(termDir,{recursive:true});
   writeFileSync(join(termDir,'ec2-describe_security_groups.json'),JSON.stringify([
-    {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
+    {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8',Description:'first peer'},{CidrIp:'192.0.2.0/24',Description:'second peer'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
     {GroupId:'sg-literal',Description:'[0] $[0]["IpPermissions"] No recognized field Not present キーなし 該当する既知項目なし quote:"x" slash:\\path\nlinebreak',IpPermissions:[{IpProtocol:'udp',FromPort:53}]}
   ]));
+  const largeNavRoot=join(temp,'2026-01-06T12-00'),largeNavDir=join(largeNavRoot,'us-east-1');
+  mkdirSync(largeNavDir,{recursive:true});
+  writeFileSync(join(largeNavDir,'ec2-describe_vpcs.json'),JSON.stringify(
+    Array.from({length:26},(_,i)=>({VpcId:'vpc-nav-'+i,...(i%2?{State:'available'}:{IsDefault:false})}))));
+  const largeNavReport=join(temp,'large-nav.html');
+  execFileSync('python3',[join(repo,'downstream/report.py'),largeNavRoot,'-o',largeNavReport]);
   const termReports={};
   for(const lang of ['en','ja']){
     termReports[lang]=join(temp,'terms-'+lang+'.html');
@@ -105,6 +111,84 @@ try {
           }
           await card.locator('.record-nav input').fill('10.0.0.0/8');
           assert.ok((await card.locator('.record-list tbody tr:visible').innerText()).includes('sg-first'));
+          // Both peers belong to the same observed permission, and each
+          // description must remain adjacent to its own address, not paired
+          // with another peer by a flattened renderer.
+          const sourceCell=card.locator('.record-detail:visible .nested-sheet').first()
+            .locator('tbody tr').first().locator('td[data-label="'+(lang==='ja'?'通信元':'Source')+'"]');
+          const peerPairs=await sourceCell.locator('.cell-value').evaluateAll(cells=>cells.map(c=>[
+            c.querySelector('.field-path code').textContent,JSON.parse(c.querySelector('.literal').textContent)]));
+          assert.deepEqual(peerPairs,[
+            ['$[0]["IpPermissions"][0]["IpRanges"][0]["CidrIp"]','10.0.0.0/8'],
+            ['$[0]["IpPermissions"][0]["IpRanges"][0]["Description"]','first peer'],
+            ['$[0]["IpPermissions"][0]["IpRanges"][1]["CidrIp"]','192.0.2.0/24'],
+            ['$[0]["IpPermissions"][0]["IpRanges"][1]["Description"]','second peer']
+          ]);
+          assert.deepEqual(await sourceCell.locator('.cell-value .literal').allTextContents(),
+            ['"10.0.0.0/8"','"first peer"','"192.0.2.0/24"','"second peer"']);
+          // Direct navigation restores a record hidden by local search or
+          // a switched view without changing global file scope.
+          const secondLink=page.locator('#contents [data-record-link]').nth(1);
+          assert.ok(await secondLink.isVisible());
+          const secondId=(await secondLink.getAttribute('href')).slice(1);
+          await card.locator('[data-view=raw]').click();
+          await secondLink.focus();await page.keyboard.press('Enter');
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          assert.ok((await page.locator('#'+secondId).innerText()).includes('sg-literal'));
+          assert.equal(await card.locator('pre').isVisible(),false);
+          assert.equal(await card.locator('.record-nav input').inputValue(),'');
+          await card.locator('[data-lazy]').click();
+          await secondLink.click();
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          assert.equal(await card.locator('.lazy').isVisible(),false);
+          await page.reload();
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          // A hidden history target must remain pending across global
+          // filtering, without overriding the user's file selection.
+          const firstId=(await page.locator('#contents [data-record-link]').first().getAttribute('href')).slice(1);
+          await page.locator('#contents [data-record-link]').first().click();
+          await page.locator('#q').fill('no-such-file-xyz');
+          assert.equal(await card.isVisible(),false);
+          assert.equal(await page.evaluate(()=>new Promise(resolve=>{
+            window.addEventListener('hashchange',()=>resolve(location.hash),{once:true});
+            history.back();
+          })),'#'+secondId);
+          assert.equal(await card.isVisible(),false);
+          await page.locator('#q').fill('');
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          assert.equal(await page.locator('#'+firstId).isVisible(),false);
+          // A subsequent unrelated history target cancels the pending request.
+          await page.locator('#q').fill('no-such-file-xyz');
+          for(const id of [firstId,'chapter-1']){
+            assert.equal(await page.evaluate(target=>new Promise(resolve=>{
+              window.addEventListener('hashchange',()=>resolve(location.hash),{once:true});
+              location.hash=target;
+            }),id),'#'+id);
+          }
+          await page.locator('#q').fill('');
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          // A kind-level link must restore its parameter list, even when
+          // no individual link is available (the same handler is used).
+          const kindLink=page.locator('#contents [data-design-file-link]').first();
+          await card.locator('[data-view=raw]').click();
+          await kindLink.focus();await page.keyboard.press('Enter');
+          assert.ok(await card.locator('.record-list').isVisible());
+          await card.locator('[data-lazy]').click();
+          await kindLink.click();
+          assert.ok(await card.locator('.record-list').isVisible());
+          assert.equal(await card.locator('.lazy').isVisible(),false);
+
+        }
+        await page.goto(pathToFileURL(largeNavReport).href);
+        const largeNav=page.locator('article');
+        assert.ok(await page.locator('#contents .nav-limit').isVisible());
+        assert.equal(await page.locator('#contents [data-record-link]').count(),0);
+        assert.equal(await largeNav.locator('.record-list tbody tr:visible').count(),25);
+        for(const mode of ['raw','lazy']){
+          await largeNav.locator(mode==='raw'?'[data-view=raw]':'[data-lazy]').click();
+          await page.locator('#contents [data-design-file-link]').click();
+          assert.ok(await largeNav.locator('.record-list').isVisible());
+          assert.equal(await largeNav.locator('.record-list tbody tr:visible').count(),25);
         }
         for(const kind of ['single','organization'])for(const lang of ['en','ja']){
           await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
@@ -113,10 +197,56 @@ try {
           assert.equal(await page.locator('article').count(),kind==='single'?12:27);
           const vpc=page.locator('article[data-operation=describe_vpcs]').first();
           assert.ok(await vpc.locator('.record-detail .sheet').first().isVisible());
-          assert.match(await vpc.locator('.record-detail .record-title').first().innerText(),/VPC 1 · "vpc-fictional/);
+          assert.match(await vpc.locator('.record-detail .record-title').first().innerText(),/"fictional-[^"]+" · "vpc-fictional-[^"]+" · VPC 1/);
+          assert.equal(await vpc.locator('h2').first().innerText(),'VPC');
+          assert.equal(await vpc.locator('h2').first().getAttribute('data-resource-kind'),'vpc');
+          assert.ok((await vpc.locator('.provenance').innerText()).includes('ec2 / describe_vpcs'));
           assert.ok((await vpc.locator('.record-detail').first().innerText()).includes('10.0.0.0/16'));
+          const subnet=page.locator('article[data-operation=describe_subnets]').first();
+          for(const [card,headings,values] of [
+            [vpc,lang==='ja'?['基本構成','アドレス設計','取得済みDNS・DHCP設定','タグ','その他の取得済み設定']:
+                ['Basic configuration','Address design','Observed DNS and DHCP settings','Tags','Other observed settings'],
+              ['10.0.0.0/16','10.1.0.0/16','2001:db8::/56','associated','dopt-fictional']],
+            [subnet,lang==='ja'?['配置','アドレス設計','IP割当']:['Placement','Address design','IP assignment'],
+              ['240','2001:db8:0:1::/64','true','false']]
+          ]){
+            assert.equal(await card.locator('[data-design-refined]').count(),1);
+            const detail=card.locator('.record-detail:visible');
+            assert.deepEqual(await detail.locator('.profile-section').allTextContents(),headings);
+            const visibleText=await detail.innerText();
+            for(const v of values)assert.ok(visibleText.includes(v),'missing design setting '+v);
+            assert.ok(await detail.locator('.technical-key').count()>0);
+            assert.equal(await detail.locator('.technical-key:visible').count(),0);
+            for(const table of await detail.locator('.nested-sheet').all()){
+              const heads=await table.locator('thead tr.column-heading').innerText();
+              assert.ok(!heads.includes(lang==='ja'?'その他・追加設定':'Other observed fields'));
+            }
+            await page.locator('#technical').check();
+            assert.ok(await detail.locator('.technical-key:visible').count()>0);
+            await page.locator('#technical').uncheck();
+          }
+
+          for(const [card,keys] of [[vpc,['CidrBlockAssociationSet','Ipv6CidrBlockAssociationSet']],
+                                      [subnet,['Ipv6CidrBlockAssociationSet']]]){
+            for(const key of keys){
+              await card.locator('.record-nav input').fill(key);
+              assert.ok(await card.locator('.record-list tbody tr:visible').count()>0);
+              assert.ok(await card.locator('.record-detail:visible .nested-sheet').count()>0);
+            }
+            await card.locator('.record-nav input').fill('');
+          }
           assert.ok(await page.locator('.chapter-index').isVisible());
           assert.ok(await page.locator('.chapter:visible').count()>1);
+          assert.ok(await page.locator('.design-scope').count()>0);
+          assert.ok((await page.locator('#contents').innerText()).includes(lang==='ja'?'ネットワーク設計':'Network'));
+          await page.locator('[data-filter=operation]').selectOption('describe_route_tables');
+          for(const link of await page.locator('#contents [data-file-link]:visible').all()){
+            const n=await link.getAttribute('data-file-link');
+            assert.equal(await page.locator('#file-'+n).getAttribute('data-operation'),'describe_route_tables');
+          }
+          assert.ok(await page.locator('#contents [data-record-link]:visible').count()>0);
+          await page.locator('[data-filter=operation]').selectOption('');
+
           const sg=page.locator('article[data-operation=describe_security_groups]').first();
           const rt=page.locator('article[data-operation=describe_route_tables]').first();
           const ec2=page.locator('article[data-operation=describe_instances]').first();
@@ -138,8 +268,43 @@ try {
           assert.ok(outboundHeaders.includes(lang==='ja'?'通信先':'Destination'));
           assert.ok(!outboundHeaders.includes(lang==='ja'?'通信元':'Source'));
           assert.ok(inboundHeaders.includes('ICMP'));
-          const routeHeaders=await rt.locator('.nested-sheet').first().locator('thead tr:last-child').innerText();
+          const routeTable=rt.locator('.nested-sheet').filter({has:page.locator('thead .column-heading th').filter({hasText:lang==='ja'?'ターゲット':'Target'})});
+          assert.equal(await routeTable.count(),1);
+          const routeHeaders=await routeTable.locator('thead tr:last-child').innerText();
           for(const label of (lang==='ja'?['宛先','ターゲット','ルート状態']:['Destination','Target','Route state']))assert.ok(routeHeaders.includes(label));
+          assert.deepEqual(await rt.locator('.record-detail:visible .profile-section').allTextContents(),
+            lang==='ja'?['基本構成','関連付け','経路一覧','ルート伝播','タグ']:['Basic configuration','Associations','Routes','Route propagation','Tags']);
+          assert.ok((await rt.locator('.record-detail:visible').innerText()).includes('vgw-fictional'));
+          for(const [card,keys] of [[rt,['Routes','Associations','PropagatingVgws','NatGatewayId','DestinationCidrBlock']],
+                                   [sg,['IpPermissions','IpPermissionsEgress','IpProtocol','IpRanges','CidrIp','UserIdGroupPairs']]]){
+            assert.equal(await card.locator('[data-design-refined]').count(),1);
+            for(const key of keys){
+              await card.locator('.record-nav input').fill(key);
+              assert.ok(await card.locator('.record-list tbody tr:visible').count()>0,key);
+            }
+            await card.locator('.record-nav input').fill('');
+          }
+
+          for(const [card,headings,keys,values] of [
+            [ec2,lang==='ja'?['基本構成','ネットワーク','ストレージ','セキュリティ・IAM設定','インスタンスメタデータ（IMDS）','運用設定','タグ']:
+              ['Basic configuration','Network','Storage','Security and IAM','Instance metadata (IMDS)','Operations','Tags'],
+              ['MetadataOptions','HttpPutResponseHopLimit','IamInstanceProfile','NetworkInterfaces','PrivateIpAddresses','Groups','DeleteOnTermination'],
+              ['profile-fictional','required','applied','10.0.1.10','example-private']],
+            [volumeDetail,lang==='ja'?['基本構成','性能','暗号化','アタッチ先']:['Basic configuration','Performance','Encryption','Attachments'],
+              ['Attachments','DeleteOnTermination','Iops','Throughput'],['30','3000','125','/dev/sdf','false']]
+          ]){
+            assert.equal(await card.locator('[data-design-refined]').count(),1);
+            const detail=card.locator('.record-detail:visible');
+            const actual=await detail.locator('.profile-section').allTextContents();
+            assert.deepEqual(actual.slice(0,headings.length),headings);
+            const visible=await detail.innerText();
+            for(const value of values)assert.ok(visible.includes(value),value);
+            for(const key of keys){
+              await card.locator('.record-nav input').fill(key);
+              assert.ok(await card.locator('.record-list tbody tr:visible').count()>0,key);
+            }
+            await card.locator('.record-nav input').fill('');
+          }
           assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('GiB'));
           assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('MiB/s'));
           assert.ok((await volumeDetail.locator('.source-wrapper').innerText()).includes('fictional-continuation'));

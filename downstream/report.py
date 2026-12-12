@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.2.5"
+VERSION = "0.2.6"
 BASELINE = "c456f64255d55501ebad70bd8942590440d0826c"
 MAX_FILE = 16 * 1024 * 1024
 MAX_JSON_STRUCTURAL = 1_000_000
@@ -32,6 +32,8 @@ MAX_VIEW_BYTES = 128 * 1024
 MAX_VIEW_TOTAL_NODES = 24000
 MAX_VIEW_TOTAL_BYTES = 8 * 1024 * 1024
 MAX_LAZY_SOURCE = 2 * 1024 * 1024
+MAX_DESIGN_LINKS_PER_FILE = 25
+MAX_DESIGN_LINKS = 500
 STAMP = r"\d{4}-\d{2}-\d{2}T\d{2}-\d{2}(?:-\d{2})?"
 REGION = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+-\d+")
 API = re.compile(r"([a-z0-9][a-z0-9-]*)-([a-z][a-z0-9_]*)\.json")
@@ -326,6 +328,11 @@ STYLE += """ .profile-notice{font-size:.85rem;color:#35536a;border-left:3px soli
 STYLE += """ .nested-sheet{table-layout:auto}.nested-sheet th:first-child{width:1.8rem}.nested-sheet .wide-column{width:33%}.nested-sheet .field-key{font-size:.7rem}.nested-title{font-size:.88rem}.cell-value{margin:.1rem 0 .22rem}.cell-value .display-label{font-size:.75rem}.cell-group{margin:.12rem 0;padding:.12rem .2rem;background:#edf2f6}.depth-1{margin-left:.35rem}.depth-2{margin-left:.7rem}.depth-3{margin-left:1rem}.nested-sheet tbody th{font-weight:500;background:#edf2f6}.nested-sheet code{font-size:.84rem}.nested-sheet .missing{color:#5c6774}.profile-section{margin-top:.8rem}.nested-scroll .record-count{font-size:.8rem}
 @media screen and (max-width:700px){.nested-scroll{overflow:visible}.nested-sheet{min-width:0;display:block}.nested-sheet thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.nested-sheet tbody,.nested-sheet tbody tr{display:block;width:100%}.nested-sheet tbody tr{border:1px solid #bac9d5;border-radius:.3rem;margin:.5rem 0;padding:.3rem;background:white}.nested-sheet tbody th,.nested-sheet tbody td{display:block;width:100%!important;min-width:0;border:0;padding:.3rem .4rem}.nested-sheet tbody th{background:#e7edf3}.nested-sheet tbody td+td{border-top:1px solid #e3e8ee}.nested-sheet td:before{content:attr(data-label);display:block;font-weight:600;color:#294765;font-size:.82rem;margin-bottom:.15rem}.nested-sheet td:empty{display:none}.nested-sheet .literal{font-size:13px}}
 @media print{.nested-sheet{table-layout:auto}.nested-sheet .wide-column{width:33%}.nested-sheet tr[data-print-rule-short]{break-inside:avoid;page-break-inside:avoid}.nested-sheet .field-key{font-size:7pt}.nested-sheet .cell-group{font-size:7.5pt}.nested-sheet .cell-value{margin:.05rem 0 .12rem}.nested-sheet .cell-value .display-label{font-size:7.5pt}.nested-sheet .depth-1{margin-left:.15rem}.nested-sheet .depth-2{margin-left:.3rem}.nested-sheet .depth-3{margin-left:.5rem}.nested-sheet .print-record-heading th{width:auto}.nested-title{margin:.3rem 0 .15rem}.profile-section{margin:.5rem 0 .2rem}.profile-notice{padding:.2rem .4rem}}"""
+STYLE += """ .design-scope>span{display:block;font-size:.82rem;font-weight:600;color:#294765;overflow-wrap:anywhere}.chapter-index .design-scope>ul{padding-left:.5rem}.design-scope [data-chapter-link]>a{font-weight:650}.design-kinds{list-style:none}.design-kinds>li>a{font-weight:600}.design-records{list-style:none;border-left:1px solid #b8c8d6}.design-records a,.nav-limit{font-size:.78rem}.nav-limit{display:block}.design-records a{padding:.12rem 0}"""
+# Hide duplicate API spellings only when a verified friendly label exists.
+# The raw key is still in the same DOM, searchable, printable in technical
+# mode, and visible without JavaScript.
+STYLE += """body.enhanced:not(.technical) [data-design-refined] .technical-key{display:none}[data-design-refined] .profile-section{margin-top:.65rem}[data-design-refined] .sheet{margin-bottom:.7rem}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -334,7 +341,7 @@ const ja=document.documentElement.lang==='ja', L=ja?{
 }:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
 let active=null;
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
-""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=cards[Number(e.dataset.fileLink)-1].hidden;document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();}
+""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=document.getElementById("file-"+e.dataset.fileLink).hidden;for(const e of document.querySelectorAll(".design-scope"))e.hidden=![...e.querySelectorAll("[data-chapter-link]")].some(x=>!x.hidden);document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();if(pendingNavigation)navigateTarget(pendingNavigation,true);}
 function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
 function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,c.querySelector('[data-service-aware]')?'parameters':'raw');b.textContent=c.querySelector('[data-service-aware]')?(ja?'汎用設定表示':'Generic parameters'):L.browse;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=!!c.querySelector('[data-service-aware]');}
 // Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
@@ -401,6 +408,7 @@ function startLazy(c,b){
   choose(c,'lazy');b.textContent=c.querySelector('[data-service-aware]')?(ja?'サービス別設定表に戻る':'Return to service-aware sheets'):L.raw;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=true;
  }catch(_){closeLazy();failed();}
 }
+const recordNavigation=new Map();
 function setupRecords(c){
  const list=c.querySelector('.record-list');if(!list)return;
  const rows=[...list.querySelectorAll('tbody tr')],details=[...c.querySelectorAll('.record-detail')],nav=list.querySelector('.record-nav');
@@ -421,7 +429,11 @@ function setupRecords(c){
   return terms;
  }));
  function find(){const term=input.value.toLowerCase();matches=rows.map((_,i)=>i).filter(i=>!term||terms[i].some(t=>t.includes(term)));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
- function restoreHash(){const i=details.findIndex(d=>'#'+d.id===location.hash);if(i<0)return;if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();}
+ function selectRecord(id){const i=details.findIndex(d=>d.id===id);if(i<0)return null;
+  if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}
+  offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();return details[i];}
+ recordNavigation.set(c.id,selectRecord);
+ function restoreHash(){selectRecord(location.hash.slice(1));}
  // Screen selection is local state, not browser navigation. The href
  // remains usable for copied links, new tabs, and no-JS documents.
  for(const [i,r] of rows.entries())r.querySelector('a').addEventListener('click',e=>{
@@ -437,6 +449,27 @@ for(const c of cards){
  if(controls){controls.hidden=false;for(const b of controls.querySelectorAll('button'))b.addEventListener('click',()=>{if(active&&active.c===c)closeLazy();choose(c,b.dataset.view)});choose(c,'parameters');}
  const lazy=c.querySelector('button[data-lazy]');if(lazy){lazy.hidden=false;lazy.addEventListener('click',()=>startLazy(c,lazy));}
 }
+// A history target can be filtered out temporarily. Restore it only
+// when it becomes visible; never change global file selection.
+let pendingNavigation=null;
+function navigateTarget(id,scroll){
+ pendingNavigation=null;
+ const target=document.getElementById(id),card=target?.closest('article');
+ if(!card||!recordNavigation.has(card.id))return;
+ const record=target.matches('.record-detail');
+ const designFile=target===card&&!!card.querySelector('[data-resource-kind]');
+ if(!record&&!designFile)return;
+ if(card.hidden){pendingNavigation=id;return;}
+ if(active&&active.c===card)closeLazy();
+ choose(card,'parameters');
+ const selected=record?recordNavigation.get(card.id)(id):card;
+ if(selected&&scroll)selected.scrollIntoView({block:'start'});
+}
+for(const link of document.querySelectorAll('[data-record-link],[data-design-file-link]'))link.addEventListener('click',e=>{
+ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+ navigateTarget(link.getAttribute('href').slice(1),false);
+});
+window.addEventListener('hashchange',()=>navigateTarget(location.hash.slice(1),true));
 function showRaw(b){const c=b.parentElement;if(active&&active.c===c)closeLazy();choose(c,'raw');}
 document.body.classList.add('enhanced');document.querySelector('#print-details').addEventListener('change',e=>document.body.classList.toggle('print-details',e.target.checked));document.querySelector('#technical').addEventListener('change',e=>document.body.classList.toggle('technical',e.target.checked));document.querySelector('#reset').addEventListener('click',()=>{q.value='';filters.forEach(f=>f.value='');apply();q.focus()});document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
 """ + COPY_SCRIPT + "})();"
@@ -539,6 +572,35 @@ class ServiceProfile:
             raise ValueError("Duplicate section ID or ownership key")
 
 
+DESIGN_DOMAINS = {
+    "network": (1, "Network", "ネットワーク設計"),
+    "security": (2, "Security", "セキュリティ設計"),
+    "compute": (3, "Compute", "コンピューティング設計"),
+    "storage": (4, "Storage", "ストレージ設計"),
+}
+
+
+@dataclass(frozen=True)
+class DesignKind:
+    domain: str
+    id: str
+    order: int
+
+    def __post_init__(self):
+        if (self.domain not in DESIGN_DOMAINS or
+                not isinstance(self.id, str) or
+                not re.fullmatch(r"[a-z][a-z0-9-]*", self.id) or
+                type(self.order) is not int or self.order < 1):
+            raise ValueError("Invalid design document resource kind")
+
+    def domain_label(self, lang):
+        return DESIGN_DOMAINS[self.domain][2 if lang == "ja" else 1]
+
+    @property
+    def sort_key(self):
+        return (DESIGN_DOMAINS[self.domain][0], self.order, self.id)
+
+
 # Presentation definitions are optional; they never determine identity,
 # collection completeness, or which source values are retained.
 @dataclass(frozen=True)
@@ -550,10 +612,23 @@ class ResourcePresentation:
     overview: tuple
     profile: object = None
     legacy: bool = True
+    design: object = None
+    design_sections: tuple = ()
 
     def __post_init__(self):
         if self.profile is not None and not isinstance(self.profile, ServiceProfile):
             raise ValueError("Invalid service profile")
+        if self.design is not None and (
+                not isinstance(self.design, DesignKind) or self.profile is None):
+            raise ValueError("Design kind requires a service profile")
+        if self.design_sections:
+            if self.design is None:
+                raise ValueError("Design sections require a design kind")
+            alternative = ServiceProfile(self.profile.envelope_key, self.design_sections)
+            old_keys = {k for sec in self.profile.sections for k in sec.keys}
+            new_keys = {k for sec in alternative.sections for k in sec.keys}
+            if new_keys != old_keys:
+                raise ValueError("Design sections must preserve owned keys")
         path = self.record_path
         if path != (None,) and not (len(path) == 3 and path[0] is None
                                    and isinstance(path[1], str) and path[1]
@@ -610,14 +685,27 @@ RESOURCE_PRESENTATIONS = {
                      table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")))),
             section("dns", "Observed DNS settings", "取得済みDNS設定", "EnableDnsSupport EnableDnsHostnames"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("network", "vpc", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "VpcId State InstanceTenancy IsDefault OwnerId"),
+            section("addressing", "Address design", "アドレス設計", "CidrBlock CidrBlockAssociationSet Ipv6CidrBlockAssociationSet",
+                    (table("CidrBlockAssociationSet", "CidrBlock", "AssociationId", ("CidrBlockState", "State")),
+                     table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")))),
+            section("dns", "Observed DNS and DHCP settings", "取得済みDNS・DHCP設定", "DhcpOptionsId EnableDnsSupport EnableDnsHostnames"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_subnets"): ResourcePresentation("Subnet", "サブネット", "SubnetId", (None,), ("CidrBlock", "AvailabilityZone"),
         ServiceProfile("Subnets", (
             section("identity", "Identity and placement", "基本情報・配置", "SubnetId VpcId OwnerId State AvailabilityZone AvailabilityZoneId DefaultForAz"),
             section("addressing", "IP allocation", "IP割当", "CidrBlock AvailableIpAddressCount MapPublicIpOnLaunch AssignIpv6AddressOnCreation Ipv6Native Ipv6CidrBlockAssociationSet",
                     (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("network", "subnet", 2), design_sections=(
+            section("identity", "Placement", "配置", "SubnetId VpcId AvailabilityZone AvailabilityZoneId State DefaultForAz OwnerId"),
+            section("addressing", "Address design", "アドレス設計", "CidrBlock AvailableIpAddressCount Ipv6Native Ipv6CidrBlockAssociationSet",
+                    (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
+            section("assignment", "IP assignment", "IP割当", "MapPublicIpOnLaunch AssignIpv6AddressOnCreation"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_security_groups"): ResourcePresentation("Security group", "セキュリティグループ", "GroupId", (None,), ("GroupName", "VpcId"),
         ServiceProfile("SecurityGroups", (
             section("identity", "Identity", "基本情報", "GroupId GroupName VpcId OwnerId Description"),
@@ -626,7 +714,14 @@ RESOURCE_PRESENTATIONS = {
             section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
                     (table("IpPermissionsEgress", RULE_PROTOCOL, RULE_PORTS, column_group("Destination", "通信先", *PEER_KEYS)),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("security", "security-group", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "GroupName GroupId VpcId Description OwnerId"),
+            section("ingress", "Inbound rules", "インバウンドルール", "IpPermissions",
+                    (table("IpPermissions", RULE_PROTOCOL, RULE_PORTS, column_group("Source", "通信元", *PEER_KEYS)),)),
+            section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
+                    (table("IpPermissionsEgress", RULE_PROTOCOL, RULE_PORTS, column_group("Destination", "通信先", *PEER_KEYS)),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size"),
         ServiceProfile("Volumes", (
             section("identity", "Identity and placement", "基本情報・配置", "VolumeId State AvailabilityZone CreateTime SnapshotId"),
@@ -635,7 +730,17 @@ RESOURCE_PRESENTATIONS = {
             section("attachments", "Attachments", "アタッチメント", "Attachments",
                     (table("Attachments", "InstanceId", "Device", "State", "DeleteOnTermination", "AttachTime"),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("storage", "volume", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "VolumeId VolumeType Size AvailabilityZone State CreateTime SnapshotId"),
+            section("performance", "Performance", "性能", "Iops Throughput"),
+            section("encryption", "Encryption", "暗号化", "Encrypted KmsKeyId"),
+            section("attachments", "Attachments", "アタッチ先", "MultiAttachEnabled Attachments",
+                    (table("Attachments",
+                           column_group("Attached resource", "アタッチ先リソース", "InstanceId", "AssociatedResource", "InstanceOwningService"),
+                           "Device", column_group("Attachment details", "アタッチ情報", "State", "AttachTime", "EbsCardIndex"),
+                           "DeleteOnTermination"),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_instances"): ResourcePresentation("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None), ("InstanceType", "PrivateIpAddress"),
         ServiceProfile("Reservations", (
             section("identity", "Identity and compute", "基本情報・コンピュート", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
@@ -647,7 +752,22 @@ RESOURCE_PRESENTATIONS = {
                     (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
             section("operations", "Operations", "運用設定", "Monitoring HibernationOptions InstanceLifecycle"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        ))),
+        )), design=DesignKind("compute", "instance", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
+            section("network", "Network", "ネットワーク", "VpcId SubnetId PrivateIpAddress PublicIpAddress PrivateDnsName PublicDnsName NetworkInterfaces",
+                    (table("NetworkInterfaces",
+                           column_group("Network interface", "ネットワークインターフェース", "NetworkInterfaceId", "Status"),
+                           column_group("Placement", "配置", "VpcId", "SubnetId"),
+                           column_group("IP addresses", "IPアドレス", "PrivateIpAddress", ("Association", "PublicIp"), "PrivateIpAddresses", "Ipv6Addresses"),
+                           column_group("Security groups", "セキュリティグループ", "Groups")),)),
+            section("storage", "Storage", "ストレージ", "RootDeviceName RootDeviceType EbsOptimized BlockDeviceMappings",
+                    (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
+            section("security", "Security and IAM", "セキュリティ・IAM設定", "SecurityGroups KeyName IamInstanceProfile",
+                    (table("SecurityGroups", "GroupId", "GroupName"),)),
+            section("metadata", "Instance metadata (IMDS)", "インスタンスメタデータ（IMDS）", "MetadataOptions"),
+            section("operations", "Operations", "運用設定", "Monitoring HibernationOptions InstanceLifecycle"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("rds", "describe_db_instances"): ResourcePresentation("DB instance", "DBインスタンス", "DBInstanceIdentifier", (None,), ("Engine", "DBInstanceClass")),
     ("s3", "list_buckets"): ResourcePresentation("Bucket", "バケット", "Name", (None,), ("CreationDate",)),
     ("iam", "list_roles"): ResourcePresentation("IAM role", "IAMロール", "RoleName", (None,), ("Path",)),
@@ -662,7 +782,18 @@ RESOURCE_PRESENTATIONS = {
             section("associations", "Associations", "関連付け", "Associations PropagatingVgws",
                     (table("Associations", "RouteTableAssociationId", "SubnetId", "GatewayId", "Main", ("AssociationState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), legacy=False),
+        )), legacy=False, design=DesignKind("network", "route-table", 3), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "RouteTableId VpcId OwnerId"),
+            section("associations", "Associations", "関連付け", "Associations",
+                    (table("Associations",
+                           column_group("Associated subnet / gateway", "関連付け先（サブネット／ゲートウェイ）", "SubnetId", "GatewayId"),
+                           "Main", ("AssociationState", "State"), "RouteTableAssociationId"),)),
+            section("routes", "Routes", "経路一覧", "Routes",
+                    (table("Routes", ROUTE_DESTINATIONS, ROUTE_TARGETS, "State", "Origin"),)),
+            section("propagation", "Route propagation", "ルート伝播", "PropagatingVgws",
+                    (table("PropagatingVgws", "GatewayId"),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
 }
 
 
@@ -786,6 +917,185 @@ def semantic_field(entry, relative, lang):
     if lang == "ja" and path and path in KNOWN_SERVICE_PATHS.get((entry.service, entry.operation), ()):
         return SERVICE_FIELD_JA.get(path[-1])
     return None
+
+
+DESIGN_FIELD_LABELS = {
+    ("ec2", "describe_vpcs"): {
+        ("VpcId",): ("VPC ID", "VPC ID"),
+        ("State",): ("VPC state", "VPC状態"),
+        ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+        ("DhcpOptionsId",): ("DHCP options set ID", "DHCPオプションセットID"),
+        ("EnableDnsSupport",): ("DNS resolution", "DNS解決"),
+        ("EnableDnsHostnames",): ("DNS hostnames", "DNSホスト名"),
+        ("CidrBlockAssociationSet",): ("IPv4 CIDR associations", "IPv4 CIDR関連付け"),
+        ("CidrBlockAssociationSet", None, "CidrBlock"): ("IPv4 CIDR", "IPv4 CIDR"),
+        ("CidrBlockAssociationSet", None, "AssociationId"): ("Association ID", "関連付けID"),
+        ("CidrBlockAssociationSet", None, "CidrBlockState", "State"): ("Association state", "関連付け状態"),
+    },
+    ("ec2", "describe_subnets"): {
+        ("SubnetId",): ("Subnet ID", "サブネットID"),
+        ("VpcId",): ("VPC ID", "VPC ID"),
+        ("State",): ("Subnet state", "サブネット状態"),
+        ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+        ("AvailabilityZone",): ("Availability Zone", "アベイラビリティゾーン"),
+        ("AvailabilityZoneId",): ("Availability Zone ID", "アベイラビリティゾーンID"),
+    },
+}
+DESIGN_FIELD_LABELS[("ec2", "describe_route_tables")] = {
+    ("RouteTableId",): ("Route table ID", "ルートテーブルID"),
+    ("VpcId",): ("VPC ID", "VPC ID"),
+    ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+    ("Routes",): ("Routes", "経路一覧"),
+    ("Associations",): ("Associations", "関連付け"),
+    ("Associations", None, "SubnetId"): ("Subnet ID", "サブネットID"),
+    ("Associations", None, "GatewayId"): ("Gateway ID", "ゲートウェイID"),
+    ("Associations", None, "RouteTableAssociationId"): ("Association ID", "関連付けID"),
+    ("Associations", None, "AssociationState", "State"): ("Association state", "関連付け状態"),
+    ("PropagatingVgws",): ("Propagating virtual private gateways", "伝播元仮想プライベートゲートウェイ"),
+    ("PropagatingVgws", None, "GatewayId"): ("Gateway ID", "ゲートウェイID"),
+    **{("Routes", None, key): labels for key, labels in {
+        "DestinationCidrBlock": ("IPv4 CIDR", "IPv4 CIDR"),
+        "DestinationIpv6CidrBlock": ("IPv6 CIDR", "IPv6 CIDR"),
+        "DestinationPrefixListId": ("Prefix list ID", "プレフィックスリストID"),
+        "GatewayId": ("Gateway ID / local", "ゲートウェイID／local"),
+        "NatGatewayId": ("NAT gateway ID", "NATゲートウェイID"),
+        "TransitGatewayId": ("Transit gateway ID", "トランジットゲートウェイID"),
+        "NetworkInterfaceId": ("Network interface ID", "ネットワークインターフェースID"),
+        "VpcPeeringConnectionId": ("VPC peering connection ID", "VPCピアリング接続ID"),
+        "EgressOnlyInternetGatewayId": ("Egress-only internet gateway ID", "Egress-onlyインターネットゲートウェイID"),
+        "InstanceId": ("NAT instance ID", "NATインスタンスID"),
+        "CarrierGatewayId": ("Carrier gateway ID", "キャリアゲートウェイID"),
+        "LocalGatewayId": ("Local gateway ID", "ローカルゲートウェイID"),
+        "CoreNetworkArn": ("Core network ARN", "コアネットワークARN"),
+        "IpAddress": ("Next hop IP address", "ネクストホップIPアドレス"),
+        "OdbNetworkArn": ("ODB network ARN", "ODBネットワークARN"),
+    }.items()},
+}
+DESIGN_FIELD_LABELS[("ec2", "describe_security_groups")] = {
+    ("GroupId",): ("Security group ID", "セキュリティグループID"),
+    ("GroupName",): ("Group name", "グループ名"),
+    ("VpcId",): ("VPC ID", "VPC ID"),
+    ("Description",): ("Group description", "グループの説明"),
+    ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+    ("IpPermissions",): ("Inbound rules", "インバウンドルール"),
+    ("IpPermissionsEgress",): ("Outbound rules", "アウトバウンドルール"),
+}
+for _direction in ("IpPermissions", "IpPermissionsEgress"):
+    _sg = DESIGN_FIELD_LABELS[("ec2", "describe_security_groups")]
+    _sg[(_direction, None, "IpProtocol")] = ("Protocol", "プロトコル")
+    for _family, _key, _labels in (
+        ("IpRanges", "CidrIp", ("IPv4 CIDR", "IPv4 CIDR")),
+        ("Ipv6Ranges", "CidrIpv6", ("IPv6 CIDR", "IPv6 CIDR")),
+        ("UserIdGroupPairs", "GroupId", ("Security group ID", "セキュリティグループID")),
+        ("PrefixListIds", "PrefixListId", ("Prefix list ID", "プレフィックスリストID")),
+    ):
+        _sg[(_direction, None, _family, None, _key)] = _labels
+        _sg[(_direction, None, _family, None, "Description")] = ("Description", "説明")
+    _sg[(_direction, None, "UserIdGroupPairs", None, "UserId")] = ("Referenced account ID", "参照先アカウントID")
+    _sg[(_direction, None, "UserIdGroupPairs", None, "VpcId")] = ("Referenced VPC ID", "参照先VPC ID")
+
+for _api in (("ec2", "describe_vpcs"), ("ec2", "describe_subnets")):
+    DESIGN_FIELD_LABELS[_api].update({
+        ("Ipv6CidrBlockAssociationSet",): ("IPv6 CIDR associations", "IPv6 CIDR関連付け"),
+        ("Ipv6CidrBlockAssociationSet", None, "Ipv6CidrBlock"): ("IPv6 CIDR", "IPv6 CIDR"),
+        ("Ipv6CidrBlockAssociationSet", None, "AssociationId"): ("Association ID", "関連付けID"),
+        ("Ipv6CidrBlockAssociationSet", None, "Ipv6CidrBlockState", "State"): ("Association state", "関連付け状態"),
+    })
+
+
+DESIGN_FIELD_LABELS[("ec2", "describe_instances")] = {
+    ("InstanceId",): ("Instance ID", "インスタンスID"),
+    ("InstanceType",): ("Instance type", "インスタンスタイプ"),
+    ("State",): ("Instance state", "インスタンス状態"),
+    ("State", "Code"): ("Instance state code", "インスタンス状態コード"),
+    ("ImageId",): ("AMI ID", "AMI ID"),
+    ("Architecture",): ("Architecture", "アーキテクチャ"),
+    ("Platform",): ("Platform", "プラットフォーム"),
+    ("PlatformDetails",): ("Platform details", "プラットフォーム詳細"),
+    ("LaunchTime",): ("Launch time", "起動日時"),
+    ("Placement",): ("Placement", "配置"),
+    ("Placement", "AvailabilityZone"): ("Availability Zone", "アベイラビリティゾーン"),
+    ("Placement", "AvailabilityZoneId"): ("Availability Zone ID", "アベイラビリティゾーンID"),
+    ("Placement", "Tenancy"): ("Tenancy", "テナンシー"),
+    ("Placement", "GroupName"): ("Placement group name", "プレイスメントグループ名"),
+    ("CpuOptions",): ("CPU options", "CPUオプション"),
+    ("CpuOptions", "CoreCount"): ("CPU cores", "CPUコア数"),
+    ("CpuOptions", "ThreadsPerCore"): ("Threads per core", "コアあたりスレッド数"),
+    ("VpcId",): ("VPC ID", "VPC ID"),
+    ("SubnetId",): ("Subnet ID", "サブネットID"),
+    ("PrivateIpAddress",): ("Private IPv4 address", "プライベートIPv4アドレス"),
+    ("PublicIpAddress",): ("Public IPv4 address", "パブリックIPv4アドレス"),
+    ("PrivateDnsName",): ("Private DNS name", "プライベートDNS名"),
+    ("PublicDnsName",): ("Public DNS name", "パブリックDNS名"),
+    ("NetworkInterfaces",): ("Network interfaces", "ネットワークインターフェース"),
+    ("RootDeviceName",): ("Root device name", "ルートデバイス名"),
+    ("RootDeviceType",): ("Root device type", "ルートデバイスタイプ"),
+    ("EbsOptimized",): ("EBS optimized", "EBS最適化"),
+    ("BlockDeviceMappings",): ("Block device mappings", "ブロックデバイスマッピング"),
+    ("BlockDeviceMappings", None, "DeviceName"): ("Device name", "デバイス名"),
+    ("BlockDeviceMappings", None, "Ebs", "VolumeId"): ("EBS volume ID", "EBSボリュームID"),
+    ("BlockDeviceMappings", None, "Ebs", "Status"): ("Volume attachment state", "ボリュームアタッチ状態"),
+    ("SecurityGroups",): ("Instance security groups", "インスタンスのセキュリティグループ"),
+    ("SecurityGroups", None, "GroupId"): ("Security group ID", "セキュリティグループID"),
+    ("SecurityGroups", None, "GroupName"): ("Group name", "グループ名"),
+    ("KeyName",): ("Key pair name", "キーペア名"),
+    ("IamInstanceProfile",): ("IAM instance profile", "IAMインスタンスプロファイル"),
+    ("IamInstanceProfile", "Id"): ("Instance profile ID", "インスタンスプロファイルID"),
+    ("MetadataOptions",): ("IMDS options", "IMDS設定"),
+    ("MetadataOptions", "HttpPutResponseHopLimit"): ("IMDS response hop limit", "IMDS応答ホップ制限"),
+    ("MetadataOptions", "HttpProtocolIpv6"): ("IMDS IPv6 endpoint", "IMDS IPv6エンドポイント"),
+    ("MetadataOptions", "InstanceMetadataTags"): ("Tags accessible via IMDS", "IMDSからのタグ参照"),
+    ("Monitoring",): ("Monitoring", "モニタリング"),
+    ("HibernationOptions",): ("Hibernation options", "休止設定"),
+    ("HibernationOptions", "Configured"): ("Hibernation configured", "休止設定済み"),
+    ("InstanceLifecycle",): ("Instance lifecycle", "インスタンスライフサイクル"),
+}
+DESIGN_FIELD_LABELS[("ec2", "describe_instances")].update({
+    ("NetworkInterfaces", None, *path): labels for path, labels in {
+        ("NetworkInterfaceId",): ("Network interface ID", "ネットワークインターフェースID"),
+        ("Status",): ("Interface state", "インターフェース状態"),
+        ("VpcId",): ("VPC ID", "VPC ID"),
+        ("SubnetId",): ("Subnet ID", "サブネットID"),
+        ("PrivateIpAddress",): ("Private IPv4 address", "プライベートIPv4アドレス"),
+        ("Association", "PublicIp"): ("Associated public IPv4 address", "関連付け済みパブリックIPv4アドレス"),
+        ("PrivateIpAddresses",): ("Private IPv4 addresses", "プライベートIPv4アドレス一覧"),
+        ("PrivateIpAddresses", None, "PrivateIpAddress"): ("Private IPv4 address", "プライベートIPv4アドレス"),
+        ("PrivateIpAddresses", None, "Primary"): ("Primary address", "プライマリアドレス"),
+        ("PrivateIpAddresses", None, "Association", "PublicIp"): ("Associated public IPv4 address", "関連付け済みパブリックIPv4アドレス"),
+        ("Ipv6Addresses",): ("IPv6 addresses", "IPv6アドレス一覧"),
+        ("Ipv6Addresses", None, "Ipv6Address"): ("IPv6 address", "IPv6アドレス"),
+        ("Groups",): ("Interface security groups", "インターフェースのセキュリティグループ"),
+        ("Groups", None, "GroupId"): ("Security group ID", "セキュリティグループID"),
+        ("Groups", None, "GroupName"): ("Group name", "グループ名"),
+        ("Attachment", "DeviceIndex"): ("Device index", "デバイスインデックス"),
+        ("Attachment", "Status"): ("Interface attachment state", "インターフェースアタッチ状態"),
+    }.items()
+})
+DESIGN_FIELD_LABELS[("ec2", "describe_volumes")] = {
+    ("VolumeId",): ("Volume ID", "ボリュームID"),
+    ("VolumeType",): ("Volume type", "ボリュームタイプ"),
+    ("AvailabilityZone",): ("Availability Zone", "アベイラビリティゾーン"),
+    ("State",): ("Volume state", "ボリューム状態"),
+    ("CreateTime",): ("Creation time", "作成日時"),
+    ("SnapshotId",): ("Source snapshot ID", "作成元スナップショットID"),
+    ("KmsKeyId",): ("KMS key ARN", "KMSキーARN"),
+    ("Attachments",): ("Volume attachments", "ボリュームアタッチ情報"),
+    **{("Attachments", None, key): labels for key, labels in {
+        "InstanceId": ("Instance ID", "インスタンスID"),
+        "AssociatedResource": ("AWS-managed resource ARN", "AWS管理リソースARN"),
+        "InstanceOwningService": ("Owning service principal", "所有サービスプリンシパル"),
+        "Device": ("Device name", "デバイス名"),
+        "State": ("Volume attachment state", "ボリュームアタッチ状態"),
+        "AttachTime": ("Attachment initiation time", "アタッチ開始日時"),
+        "EbsCardIndex": ("EBS card index", "EBSカードインデックス"),
+    }.items()},
+}
+
+
+def design_field(entry, relative, lang):
+    path = tuple(None if isinstance(k, int) else k for k in relative)
+    labels = DESIGN_FIELD_LABELS.get((entry.service, entry.operation), {}).get(path)
+    return labels[lang == "ja"] if labels else semantic_field(entry, relative, lang)
 
 
 def complete_matrix(value, maximum=MAX_RECORDS):
@@ -1057,10 +1367,31 @@ def observed_heading(entry, value, path, lang, ordinal=None):
     return label
 
 
+def design_heading(rule, value, lang, ordinal):
+    # Captured strings are labels only. Ordinal and file/path remain the
+    # actual disambiguation; neither a Name tag nor an ID merges records.
+    def usable(text):
+        return (isinstance(text, str) and bool(text) and len(text) <= 120
+                and text == text.strip() and not any(
+                    ord(c) < 32 or 127 <= ord(c) <= 159 for c in text))
+    tags = value.get("Tags")
+    names = ([t.get("Value") for t in tags if t.get("Key") == "Name"]
+             if isinstance(tags, list) and all(isinstance(t, dict) for t in tags)
+             else [])
+    label = []
+    if len(names) == 1 and usable(names[0]):
+        label.append(json_string(names[0]))
+    ident = value.get(rule.identifier)
+    if usable(ident):
+        label.append(json_string(ident))
+    label.append(f"{rule.label(lang)} {ordinal}")
+    return " · ".join(label)
+
+
 _UNPLANNED = object()
 
 
-def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0, record_plan=_UNPLANNED, capture=None):
+def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0, record_plan=_UNPLANNED, capture=None, design_document=True):
     """Complete document-first sheets with exact paths and bounded optional table."""
     _, _, _, _, _, obj, arr, root, _ = VIEW_LABELS[lang]
     fragments, nodes, size = [], 0, 0
@@ -1088,10 +1419,18 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         return f'<small class="field-path"><code>{esc(field_path(path))}</code></small>'
 
     profile_rule = presentation(entry, service_aware=True) if capture else None
+    refined = bool(design_document and profile_rule and profile_rule.design_sections)
+    profile = (ServiceProfile(profile_rule.profile.envelope_key, profile_rule.design_sections)
+               if refined else profile_rule.profile if profile_rule else None)
+
+    def field_label(relative):
+        return design_field(entry, relative, lang) if refined else semantic_field(entry, relative, lang)
 
     def record_heading(v, path, ordinal=None):
         if not profile_rule:
             return esc(observed_heading(entry, v, path, lang, ordinal))
+        if design_document and profile_rule.design is not None:
+            return esc(design_heading(profile_rule, v, lang, ordinal))
         label = profile_rule.label(lang) + f" {ordinal}"
         ident = v.get(profile_rule.identifier)
         if isinstance(ident, str) and ident and len(ident) <= 120:
@@ -1104,7 +1443,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         return esc(label)
 
     base_path = ()
-    owned_keys = frozenset(k for sec in profile_rule.profile.sections for k in sec.keys) if profile_rule else frozenset()
+    owned_keys = frozenset(k for sec in profile.sections for k in sec.keys) if profile else frozenset()
 
     def table_start(heading=None, path=(), searchable=False):
         emit('<table class="sheet"><thead>')
@@ -1137,7 +1476,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         if capture and isinstance(key, str) and not container(v) and base_path:
             relative = path[len(base_path):]
             if relative and relative[0] in owned_keys:
-                label = semantic_field(entry, relative, lang) or label
+                label = field_label(relative) or label
         if container(v):
             kind = obj if isinstance(v, dict) else arr
             relative = path[len(base_path):]
@@ -1148,18 +1487,51 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                             f'<span class="display-label">{esc(context)}</span><small class="field-key"{term}>{esc(key)}</small>')
             if term and context == key:
                 label_markup = f'<span class="display-label"{term}>{esc(context)}</span>'
+            meaning = field_label(relative) if refined and base_path and isinstance(key, str) else None
+            if meaning and meaning != context:
+                label_markup = (f'<span class="display-label"{term}>{esc(meaning)}</span>'
+                                f'<small class="field-key technical-key"{term}>{esc(key)}</small>')
+                if context != key:
+                    label_markup += f'<small class="field-key technical-key">{esc(context)}</small>'
             emit(f'<tr class="group"><th colspan="2">{label_markup} · {kind} ({len(v)}){path_markup(path)}</th></tr>')
         else:
-            original = (f'<small class="field-key"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
+            key_class = "field-key technical-key" if refined and base_path and field_label(path[len(base_path):]) else "field-key"
+            original = (f'<small class="{key_class}"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
             rendered = literal(v)
             long_attr = ' class="long-value"' if len(rendered) > 800 else ""
             emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{value_term}>{rendered}</code></td></tr>')
 
-    def section_table(node, spec, heading, record_path, planned):
+    def section_table(node, spec, heading, record_path, planned, section_label):
         columns, rows = planned
+        if refined:
+            # A nonempty ancestor whose entire subtree is already covered
+            # by selected columns is structural evidence, not an additional
+            # setting. Keep it once in the first related cell's technical
+            # detail; ancestors of real residual fields stay in the residual
+            # column. No values or paths are discarded.
+            regrouped = []
+            for row_path, groups, residuals in rows:
+                cells = [list(group) for group in groups]
+                rest = []
+                for item in residuals:
+                    related = next((i for i, group in enumerate(groups)
+                                    if any(child.path[:len(item.path)] == item.path
+                                           for child in group)), None)
+                    if (item.structural and related is not None
+                            and not any(not other.structural and
+                                        other.path[:len(item.path)] == item.path
+                                        for other in residuals)):
+                        cells[related].append(item)
+                    else:
+                        rest.append(item)
+                regrouped.append((row_path, tuple(tuple(group) for group in cells), tuple(rest)))
+            rows = tuple(regrouped)
         charge()  # array root
-        title = semantic_field(entry, (spec.key,), lang) or spec.key
-        emit(f'<h5 class="nested-title"><span class="display-label" data-record-term>{esc(title)}</span>{path_markup(node.path)}</h5>')
+        title = field_label((spec.key,)) or spec.key
+        redundant = " technical-key" if refined and title == section_label else ""
+        original = (f'<small class="field-key technical-key" data-record-term>{esc(spec.key)}</small>'
+                    if refined and title != spec.key else "")
+        emit(f'<h5 class="nested-title{redundant}"><span class="display-label" data-record-term>{esc(title)}</span>{original}{path_markup(node.path)}</h5>')
         for column in columns:
             if isinstance(column, ColumnGroup) and column.note:
                 emit(f'<p class="record-count">{esc(column.note[1 if ja else 0])}</p>')
@@ -1172,7 +1544,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             if isinstance(column, ColumnGroup):
                 labels.append((column.label(lang), ""))
             else:
-                label = semantic_field(entry, (spec.key, None, *column), lang) or column[-1]
+                label = field_label((spec.key, None, *column)) or column[-1]
                 labels.append((label, column[-1]))
         emit('<div class="table-scroll nested-scroll"><table class="nested-sheet" role="table">')
         source = (entry.path + " · " if entry is not None else "") + field_path(record_path)
@@ -1180,7 +1552,8 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit('<tr role="row" class="column-heading"><th scope="col" role="columnheader">#</th>')
         for column, (label, original) in zip(columns, labels):
             charge()
-            technical = f'<small class="field-key" data-record-term>{esc(original)}</small>' if original and label != original else ""
+            key_class = "field-key technical-key" if refined else "field-key"
+            technical = f'<small class="{key_class}" data-record-term>{esc(original)}</small>' if original and label != original else ""
             # Wider cells for multi-path columns that can contain whole subtrees.
             cls = ' class="wide-column"' if isinstance(column, ColumnGroup) and len(column.paths)>2 else ""
             emit(f'<th scope="col" role="columnheader"{cls}><span class="display-label" data-record-term>{esc(label)}</span>{technical}</th>')
@@ -1188,7 +1561,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             emit(f'<th scope="col" role="columnheader" class="wide-column">{rest_label}</th>')
         emit('</tr></thead><tbody role="rowgroup">')
 
-        def cell(item, relative):
+        def cell(item, relative, technical_structure=False, column_label=None):
             items = ((item.path, item.value),) if item.structural else parameter_nodes(item.value, item.path)
             for path, v in items:
                 charge()
@@ -1204,15 +1577,24 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                 key_term = ' data-record-term' if isinstance(key, str) and context else ""
                 if item.structural or container(v):
                     kind = obj if isinstance(v, dict) else arr
-                    meaning = semantic_field(entry, path[len(record_path):], lang)
+                    meaning = field_label(path[len(record_path):])
                     display = f"{meaning} · {context}" if meaning and context and meaning != context else context
-                    emit(f'<div class="cell-group depth-{depth}"><span class="display-label"{key_term}>{esc(display)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
+                    technical = " technical-key" if technical_structure else ""
+                    raw_key = ""
+                    if refined and meaning and context and meaning != context and not technical_structure:
+                        display = meaning
+                        raw_key = f'<small class="field-key technical-key"{key_term}>{esc(context)}</small>'
+                    emit(f'<div class="cell-group depth-{depth}{technical}"><span class="display-label"{key_term}>{esc(display)}</span>{raw_key} · {kind} ({len(v)}){path_markup(path)}</div>')
                 else:
-                    meaning = semantic_field(entry, path[len(record_path):], lang) if rel else None
+                    meaning = field_label(path[len(record_path):]) if rel else None
                     # Keep original key visible beside any exact-path label.
-                    sublabel = f'<span class="display-label" data-record-term>{esc(meaning)}</span>' if meaning else ""
+                    label_class = "display-label technical-key" if refined and meaning == column_label else "display-label"
+                    sublabel = f'<span class="{label_class}" data-record-term>{esc(meaning)}</span>' if meaning else ""
                     if context:
-                        sublabel += f'<span class="display-label"{key_term}>{esc(context)}</span>'
+                        if refined and meaning and meaning != context:
+                            sublabel += f'<small class="field-key technical-key"{key_term}>{esc(context)}</small>'
+                        elif not refined or not meaning:
+                            sublabel += f'<span class="display-label"{key_term}>{esc(context)}</span>'
                     emit(f'<div class="cell-value depth-{depth}">{sublabel}{path_markup(path)}<code class="literal" data-record-term>{literal(v)}</code></div>')
 
         for i, (path, cells, residuals) in enumerate(rows, 1):
@@ -1233,7 +1615,10 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     emit(f'<span class="missing">{missing}</span>')
                 else:
                     for item in group:
-                        cell(item, path if isinstance(column, ColumnGroup) else item.path)
+                        moved = refined and item.structural
+                        cell(item, path if isinstance(column, ColumnGroup) or moved else item.path,
+                             technical_structure=moved,
+                             column_label=label if isinstance(column, ColumnGroup) and len(column.paths)==1 and not container(item.value) else None)
                 emit('</td>')
             if has_rest:
                 emit(f'<td role="cell" data-label="{esc(rest_label)}">')
@@ -1244,7 +1629,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit('</tbody></table></div>')
         return True
 
-    emit('<section class="structured" data-view-panel="parameters"'+(' data-service-aware' if capture else '')+'>')
+    emit('<section class="structured" data-view-panel="parameters"'+(' data-service-aware' if capture else '')+(' data-design-refined' if refined else '')+'>')
     if capture:
         emit(f'<p class="profile-notice">{("サービス別設定表 · 取得済み項目のみ" if ja else "Service-aware sheets · observed settings only")}</p>')
     plan = capture.records if capture else (plan_records(value, entry) if record_plan is _UNPLANNED else record_plan)
@@ -1257,7 +1642,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit(f'<div class="record-nav" hidden><label>{("一覧内検索" if ja else "Search records")}<input type="search"></label><button type="button" data-prev>{("前へ" if ja else "Previous")}</button><span role="status"></span><button type="button" data-next>{("次へ" if ja else "Next")}</button></div>')
         emit(f'<table><thead><tr><th scope="col">{("識別子・レコード" if ja else "Identifier / record")}</th>')
         for key in fields:
-            emit(f'<th scope="col">{esc((semantic_field(entry, (key,), lang) or key) if capture else (legacy_field_label(entry, key, key) if ja and presentation(entry) is not None else key))}</th>')
+            emit(f'<th scope="col">{esc((field_label((key,)) or key) if capture else (legacy_field_label(entry, key, key) if ja and presentation(entry) is not None else key))}</th>')
         emit('</tr></thead><tbody>')
         for i, observed in enumerate(records):
             v, path = observed.value, observed.path
@@ -1315,7 +1700,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             base_path = path
             if capture:
                 charge()
-                for section_plan in service_sections(observed, profile_rule.profile):
+                for section_plan in service_sections(observed, profile):
                     spec = section_plan.spec
                     label = spec.label(lang) if spec else ("その他の取得済み設定" if ja else "Other observed settings")
                     emit(f'<h4 class="profile-section display-label" data-record-term>{esc(label)}</h4>')
@@ -1328,7 +1713,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                             if open_sheet:
                                 table_end()
                                 open_sheet = False
-                            section_table(node, table_spec, heading, path, nested)
+                            section_table(node, table_spec, heading, path, nested, label)
                         else:
                             if not open_sheet:
                                 table_start(heading, path, searchable=True)
@@ -1459,19 +1844,181 @@ def baseline_allocation(entries, lang):
     return costs, nodes, size
 
 
-def _render(entries, root_name, lang, allow_structured, service_aware=True):
-    title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
-    csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
-           f"script-src 'sha256-{sha(SCRIPT)}'; style-src 'sha256-{sha(STYLE)}'")
-    out = []
-    size = 0
-    view_nodes = view_bytes = 0
+def planned_views(entries, lang, allow_structured, service_aware):
+    """Reserve the released 0.2.5 complete views in source order.
+
+    Only bounded derived HTML is retained, never a parsed snapshot. Each
+    entry carries its original article ID even if document order changes.
+    """
     reserve = None
     extra_nodes = extra_bytes = 0
     if allow_structured and service_aware and any(
             not e.error and (r := presentation(e, service_aware=True)) and r.profile
             and len(e.value.encode("utf-8")) <= MAX_VIEW_SOURCE for e in entries):
         reserve, extra_nodes, extra_bytes = baseline_allocation(entries, lang)
+    plans = []
+    used_nodes = used_bytes = 0
+    for article_id, e in enumerate(entries, 1):
+        view, enhanced, reason = None, False, None
+        rule = presentation(e, service_aware=True)
+        if allow_structured and not e.error:
+            if service_aware and rule and rule.profile:
+                reason = "limit"
+            if reserve is None:
+                view = legacy_view(e, lang, article_id, MAX_VIEW_TOTAL_NODES-used_nodes,
+                                   MAX_VIEW_TOTAL_BYTES-used_bytes)
+            else:
+                n, length = reserve[article_id-1]
+                if n:
+                    view = legacy_view(e, lang, article_id, n, length)
+                if rule and rule.profile and view and view[3]:
+                    reason = "matrix"
+                if (rule and rule.profile and len(e.value.encode("utf-8")) <= MAX_VIEW_SOURCE
+                        and (not view or not view[3])
+                        and n + extra_nodes > 0 and length + extra_bytes > 0):
+                    try:
+                        value = parse(e.value.encode("utf-8"))
+                        capture = service_capture(value, e)
+                        if not capture:
+                            reason = "shape-or-limit"
+                        else:
+                            candidate = structured(value, lang,
+                                min(MAX_RECORD_NODES, n+extra_nodes),
+                                min(MAX_RECORD_BYTES, length+extra_bytes),
+                                entry=e, article_id=article_id, capture=capture,
+                                design_document=False)
+                            extra_nodes += n-candidate[1]
+                            extra_bytes += length-candidate[2]
+                            view, enhanced = candidate, True
+                    except ViewLimit:
+                        pass
+                    finally:
+                        value = capture = None
+        if view:
+            used_nodes += view[1]
+            used_bytes += view[2]
+        plans.append((view, enhanced, reason))
+    return plans, MAX_VIEW_TOTAL_NODES-used_nodes, MAX_VIEW_TOTAL_BYTES-used_bytes
+
+
+@dataclass(frozen=True)
+class DesignNavigation:
+    rule: ResourcePresentation
+    links: tuple  # escaped HTML fragments; bounded complete list or empty
+    count: int
+    charged_nodes: int
+    charged_bytes: int
+
+
+def design_navigation(entries, plans, lang, nodes_left, bytes_left):
+    """Upgrade only accepted 0.2.5 views using reserved surplus.
+
+    Charge a conservative per-file allowance for scope/domain/file wrappers,
+    provenance and headings, plus exact direct-link bytes/nodes. Charge a
+    whole list or none. Never take capacity from another reserved view.
+    """
+    result = {}
+    links_left = MAX_DESIGN_LINKS
+    for article_id, (e, (old, enhanced, reason)) in enumerate(zip(entries, plans), 1):
+        rule = presentation(e, service_aware=True)
+        if not enhanced or rule is None or rule.design is None:
+            continue
+        try:
+            value = parse(e.value.encode("utf-8"))
+            capture = service_capture(value, e)
+            if not capture:
+                continue
+            count = len(capture.records.records)
+            # Fixed markup allowance plus repeated escaped source labels;
+            # upper bounds the wrappers even for a one-file scope/chapter.
+            overhead = 2048 + 8*sum(len(esc(x or "").encode("utf-8")) for x in
+                (e.path, e.account, e.region, e.stamp, rule.label(lang),
+                 rule.design.domain_label(lang), e.operation, e.service))
+            overhead_nodes = 16
+            candidate = structured(value, lang, min(MAX_RECORD_NODES, old[1]+nodes_left),
+                min(MAX_RECORD_BYTES, old[2]+bytes_left), entry=e,
+                article_id=article_id, capture=capture)
+            n = candidate[1] + overhead_nodes
+            b = candidate[2] + overhead
+            n_limit = min(MAX_RECORD_NODES, old[1]+nodes_left)
+            b_limit = min(MAX_RECORD_BYTES, old[2]+bytes_left)
+            if n > n_limit or b > b_limit:
+                continue
+            links = ()
+            if count <= min(MAX_DESIGN_LINKS_PER_FILE, links_left):
+                proposed = tuple(f'<li><a data-record-link href="#record-{article_id}-{i}">'
+                    f'{esc(design_heading(rule, record.value, lang, i+1))}</a></li>'
+                    for i, record in enumerate(capture.records.records))
+                link_nodes = 2*len(proposed) + 3
+                link_bytes = sum(len(x.encode("utf-8"))+1 for x in proposed)+256
+                if n+link_nodes <= n_limit and b+link_bytes <= b_limit:
+                    links = proposed
+                    n += link_nodes
+                    b += link_bytes
+                    links_left -= count
+            nodes_left += old[1]-n
+            bytes_left += old[2]-b
+            plans[article_id-1] = (candidate, True, reason)
+            result[article_id] = DesignNavigation(rule, links, count, n, b)
+        except ViewLimit:
+            pass
+        finally:
+            value = capture = None
+    return result
+
+
+def document_chapters(entries, design, lang, account, unknown, meta, invalid):
+    """Plan presentation order; source article IDs never change."""
+    scopes = {}
+    for article_id, e in enumerate(entries, 1):
+        scopes.setdefault((e.account, e.region, e.stamp), []).append(article_id)
+    chapters = []
+    for scope, ids in scopes.items():
+        groups = {}
+        for article_id in ids:
+            e = entries[article_id-1]
+            nav = design.get(article_id)
+            key = (0, nav.rule.design.domain) if nav else (1, e.service, e.metadata)
+            groups.setdefault(key, []).append(article_id)
+        # Stable sort: generic groups keep their original relative order.
+        keys = sorted(groups, key=lambda k: (0, DESIGN_DOMAINS[k[1]][0]) if k[0]==0 else (1, 0))
+        for key in keys:
+            group = groups[key]
+            e = entries[group[0]-1]
+            if key[0]==0:
+                group.sort(key=lambda i: design[i].rule.design.sort_key)
+                title = design[group[0]].rule.design.domain_label(lang)
+            else:
+                title = meta if e.metadata else SERVICE_LABELS.get(e.service, e.service or invalid)
+            scope_title = f'{account}: {e.account or unknown} · {("収集リージョン" if lang=="ja" else "Scan region")}: {e.region or unknown}'
+            chapters.append((scope, scope_title, title, key[0]==0, group))
+    return chapters
+
+
+def _render(entries, root_name, lang, allow_structured, service_aware=True, design_document=True):
+    title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
+    csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
+           f"script-src 'sha256-{sha(SCRIPT)}'; style-src 'sha256-{sha(STYLE)}'")
+    out = []
+    size = 0
+    plans, nodes_left, bytes_left = planned_views(entries, lang, allow_structured, service_aware)
+    design = (design_navigation(entries, plans, lang, nodes_left, bytes_left)
+              if allow_structured and service_aware and design_document else {})
+    # If the report has no accepted upgraded file, the old document
+    # grouping and generic presentation remain unchanged.
+    if design:
+        chapters = document_chapters(entries, design, lang, account, unknown, meta, invalid)
+    else:
+        chapters = []
+        previous = None
+        for article_id,e in enumerate(entries,1):
+            key = (e.account,e.region,e.stamp,e.service,e.metadata)
+            if key != previous:
+                group_title = meta if e.metadata else SERVICE_LABELS.get(e.service,e.service or invalid)
+                scope_title = f'{account}: {e.account or unknown} · {("収集リージョン" if lang=="ja" else "Scan region")}: {e.region or unknown}'
+                chapters.append((key[:3],scope_title,group_title,False,[]))
+                previous = key
+            chapters[-1][-1].append(article_id)
     parameters, compact, raw_label, fallback, print_note, _, _, _, view_label = VIEW_LABELS[lang]
     copy = "元のJSONをコピー／選択" if lang == "ja" else "Copy / select source JSON"
     if allow_structured and not service_aware and any(
@@ -1497,120 +2044,126 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True):
            f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
            f'<p class="print-note">{esc(print_note)}</p><p class="muted">{("検索・絞り込みは入力ファイル単位。コピーは元のJSON全体。" if lang == "ja" else "Report search and filters select input files. Copy uses the complete source JSON.")}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(entries)) + "/" + str(len(entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
         append(fragment)
-    for key, label in (("account", account), ("region", region), ("service", service), ("operation", "API")):
+    operation_labels = {}
+    if design:
+        operation_kinds = {}
+        for n, e in enumerate(entries, 1):
+            nav = design.get(n)
+            operation_kinds.setdefault(e.operation, set()).add(
+                nav.rule.label(lang) if nav else None)
+        operation_labels = {op: next(iter(labels)) for op, labels in operation_kinds.items()
+                            if len(labels)==1 and None not in labels}
+    operation_label = ("リソース種別／API" if lang=="ja" else "Resource kind / API") if design else "API"
+    for key, label in (("account", account), ("region", region), ("service", service), ("operation", operation_label)):
         append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
         for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
-            append(f'<option value="{esc(val)}">{esc(unknown if val == "~unknown" else val)}</option>')
+            option = unknown if val == "~unknown" else val
+            if key == "operation":
+                option = operation_labels.get(val, option)
+            append(f'<option value="{esc(val)}">{esc(option)}</option>')
         append('</select></label>')
     append(f'<label><input id="technical" type="checkbox">{("技術情報を表示" if lang == "ja" else "Show technical paths")}</label><label><input id="print-details" type="checkbox">{("印刷は個別設定表" if lang == "ja" else "Print individual sheets")}</label><button id="reset" type="button">{("絞り込み解除" if lang == "ja" else "Reset filters")}</button></div></header>')
     append(f'<p id="no-results" class="no-results" role="status" hidden>{("一致する入力ファイルがありません。" if lang == "ja" else "No matching input files.")}</p>')
     if not entries:
         append(f'<p>{esc(empty)}</p>')
-    chapters = []
-    previous = None
-    for e in entries:
-        key = (e.account, e.region, e.stamp, e.service, e.metadata)
-        if key != previous:
-            group_title = (meta if e.metadata else SERVICE_LABELS.get(e.service, e.service or invalid))
-            chapter_title = f'{account}: {e.account or unknown} · {("収集リージョン" if lang == "ja" else "Scan region")}: {e.region or unknown} · {group_title}'
-            chapters.append((chapter_title, []))
-            previous = key
-        chapters[-1][1].append(e)
     if chapters:
         index_label = "構成目次" if lang == "ja" else "Contents"
         append(f'<div class="report-layout"><nav id="contents" class="chapter-index" aria-label="{index_label}"><strong>{index_label}</strong><ul>')
-        file_ids = {id(e): n for n, e in enumerate(entries, 1)}
-        for i, (chapter_title, group) in enumerate(chapters, 1):
-            append(f'<li data-chapter-link="{i}"><a href="#chapter-{i}">{esc(chapter_title)}</a>')
-            if len(group) > 1:
-                append(f'<details><summary>{len(group)} {("入力ファイル" if lang == "ja" else "input files")}</summary><ul>')
-                for e in group:
-                    n = file_ids[id(e)]
+        scope_open = None
+        design_scopes = {scope for scope, _, _, specialized, _ in chapters if specialized}
+        for i, (scope, scope_title, group_title, specialized, group) in enumerate(chapters, 1):
+            scope_key = scope if scope in design_scopes else None
+            if scope_open != scope_key:
+                if scope_open is not None:
+                    append('</ul></li>')
+                scope_open = scope_key
+                if scope_open is not None:
+                    stamp = f' · {esc(scope[2])}' if scope[2] else ""
+                    region_label = "収集リージョン" if lang=="ja" else "Scan region"
+                    append(f'<li class="design-scope"><span>{esc(account)}: {esc(scope[0] or unknown)}</span>'
+                           f'<small>{region_label}: {esc(scope[1] or unknown)}{stamp}</small><ul>')
+            title_text = group_title if scope_key is not None else scope_title + " · " + group_title
+            append(f'<li data-chapter-link="{i}"><a href="#chapter-{i}">{esc(title_text)}</a>')
+            if specialized:
+                append('<ul class="design-kinds">')
+                for n in group:
+                    nav = design[n]
+                    e = entries[n-1]
+                    append(f'<li data-file-link="{n}"><a data-design-file-link href="#file-{n}">{esc(nav.rule.label(lang))} · {nav.count}</a>')
+                    if nav.links:
+                        append('<ul class="design-records">')
+                        for link in nav.links:
+                            append(link)
+                        append('</ul>')
+                    else:
+                        note = "個別レコードは一覧から選択" if lang=="ja" else "Select records in the list"
+                        append(f'<small class="nav-limit">{note}</small>')
+                    append('</li>')
+                append('</ul>')
+            elif len(group)>1:
+                append(f'<details><summary>{len(group)} {("入力ファイル" if lang=="ja" else "input files")}</summary><ul>')
+                for n in group:
+                    e = entries[n-1]
                     rule = presentation(e)
-                    label = (rule.label(lang) + " · " if rule else "") + (e.operation or e.path)
+                    label = (rule.label(lang)+" · " if rule else "")+(e.operation or e.path)
                     append(f'<li data-file-link="{n}"><a href="#file-{n}">{esc(label)}</a></li>')
                 append('</ul></details>')
             append('</li>')
+        if scope_open is not None:
+            append('</ul></li>')
         append('</ul></nav><main>')
-    chapter_for = {id(e): (i, chapter_title, e is group[0])
-                   for i, (chapter_title, group) in enumerate(chapters, 1) for e in group}
-    for article_id, e in enumerate(entries, 1):
-        i, chapter_title, first = chapter_for[id(e)]
-        if first:
-            append(f'<h2 class="chapter" id="chapter-{i}" data-chapter-heading="{i}">{i}. {esc(chapter_title)}</h2>')
-        attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
-        heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
-        rule = presentation(e)
-        if rule:
-            heading = rule.label(lang) + " · " + heading
-        append(f'<article id="file-{article_id}" {attrs} data-chapter="{i}" class="{"error" if e.error else ""}"><h2 aria-level="3">{esc(heading)}</h2>')
-        append(f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
-        if e.error:
-            append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
-        else:
-            view = None
-            enhanced = False
-            fallback_reason = None
-            profile = presentation(e, service_aware=True)
-            if allow_structured and service_aware and profile and profile.profile:
-                fallback_reason = "limit"
-            if allow_structured:
-                if reserve is None:
-                    view = legacy_view(e, lang, article_id, MAX_VIEW_TOTAL_NODES-view_nodes,
-                                       MAX_VIEW_TOTAL_BYTES-view_bytes)
-                else:
-                    n, length = reserve[article_id-1]
-                    # Replay exactly the legacy allocation. The separate
-                    # enhancement headroom never consumes a later reservation.
-                    if n:
-                        view = legacy_view(e, lang, article_id, n, length)
-                    rule = presentation(e, service_aware=True)
-                    if rule and rule.profile and view and view[3]:
-                        fallback_reason = "matrix"
-                    if (rule and rule.profile and len(e.value.encode("utf-8")) <= MAX_VIEW_SOURCE
-                            and (not view or not view[3])
-                            and n + extra_nodes > 0 and length + extra_bytes > 0):
-                        try:
-                            value = parse(e.value.encode("utf-8"))
-                            capture = service_capture(value, e)
-                            if not capture:
-                                fallback_reason = "shape-or-limit"
-                            if capture:
-                                candidate = structured(value, lang,
-                                    min(MAX_RECORD_NODES, n+extra_nodes),
-                                    min(MAX_RECORD_BYTES, length+extra_bytes),
-                                    entry=e, article_id=article_id, capture=capture)
-                                extra_nodes += n-candidate[1]
-                                extra_bytes += length-candidate[2]
-                                view, enhanced = candidate, True
-                        except ViewLimit:
-                            pass
-                        finally:
-                            value = capture = None
-            if view:
-                markup, count, length, table = view
-                view_nodes += count
-                view_bytes += length
-                append(f'<div class="view-controls" role="group" aria-label="{esc(view_label)}" hidden><button type="button" data-view="parameters">{esc(parameters)}</button>'
-                       + (f'<button type="button" data-view="table">{esc(compact)}</button>' if table else "")
-                       + f'<button type="button" data-view="raw">{esc(raw_label)}</button></div>')
-                if fallback_reason and not enhanced:
-                    reasons = {
-                        "matrix": ("Complete matrix retained for this shape.", "この形式では完全な一覧表を維持します。"),
-                        "shape-or-limit": ("Generic parameters: capture shape or display limits do not support the service profile.", "取得形式または表示上限により汎用設定表を表示します。"),
-                        "limit": ("Generic parameters: service profile exceeds available display capacity.", "サービス別表示の容量制限により汎用設定表を表示します。"),
-                    }
-                    append(f'<p class="profile-notice">{reasons[fallback_reason][lang == "ja"]}</p>')
-                append(markup)
-                if enhanced:
-                    append(f'<p class="muted view-fallback" hidden>{esc(fallback)}</p><button type="button" data-lazy hidden>{("汎用設定表示" if lang == "ja" else "Generic parameters")}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
+    for i, (scope, scope_title, group_title, specialized, group) in enumerate(chapters, 1):
+        chapter_title = scope_title + (" · " + scope[2] if scope in design_scopes and scope[2] else "") + " · " + group_title
+        append(f'<h2 class="chapter" id="chapter-{i}" data-chapter-heading="{i}">{i}. {esc(chapter_title)}</h2>')
+        for article_id in group:
+            e = entries[article_id-1]
+            attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
+            heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
+            rule = presentation(e)
+            if rule:
+                heading = rule.label(lang) + " · " + heading
+            append(f'<article id="file-{article_id}" {attrs} data-chapter="{i}" class="{"error" if e.error else ""}">')
+            provenance = f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>'
+            if e.error:
+                append(f'<h2 aria-level="3">{esc(heading)}</h2>')
+                append(provenance)
+                append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
             else:
-                append(f'<p class="muted view-fallback">{esc(fallback)}</p>')
-                if allow_structured and len(e.value.encode("utf-8")) <= MAX_LAZY_SOURCE:
-                    lazy_label = "Browse parameters on demand" if lang == "en" else "設定項目を必要に応じて展開"
-                    append(f'<button type="button" data-lazy hidden>{esc(lazy_label)}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
-            append(f'<button type="button" data-copy hidden>{esc(copy)}</button><pre class="raw" data-view-panel="raw">{esc(e.value)}</pre>')
-        append('</article>')
+                view, enhanced, fallback_reason = plans[article_id-1]
+                profile = presentation(e, service_aware=True)
+                if article_id in design:
+                    kind = profile.design
+                    append(f'<h2 aria-level="3" data-design-domain="{esc(kind.domain)}" data-resource-kind="{esc(kind.id)}">{esc(profile.label(lang))}</h2>')
+                    # The API remains part of file search/provenance, rather
+                    # than a second technical heading.
+                    provenance = (f'<p class="muted provenance">{esc(kind.domain_label(lang))} · '
+                                  f'API: {esc(e.service)} / {esc(e.operation)} · '
+                                  f'{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
+                else:
+                    append(f'<h2 aria-level="3">{esc(heading)}</h2>')
+                append(provenance)
+                if view:
+                    markup, count, length, table = view
+                    append(f'<div class="view-controls" role="group" aria-label="{esc(view_label)}" hidden><button type="button" data-view="parameters">{esc(parameters)}</button>'
+                           + (f'<button type="button" data-view="table">{esc(compact)}</button>' if table else "")
+                           + f'<button type="button" data-view="raw">{esc(raw_label)}</button></div>')
+                    if fallback_reason and not enhanced:
+                        reasons = {
+                            "matrix": ("Complete matrix retained for this shape.", "この形式では完全な一覧表を維持します。"),
+                            "shape-or-limit": ("Generic parameters: capture shape or display limits do not support the service profile.", "取得形式または表示上限により汎用設定表を表示します。"),
+                            "limit": ("Generic parameters: service profile exceeds available display capacity.", "サービス別表示の容量制限により汎用設定表を表示します。"),
+                        }
+                        append(f'<p class="profile-notice">{reasons[fallback_reason][lang == "ja"]}</p>')
+                    append(markup)
+                    if enhanced:
+                        append(f'<p class="muted view-fallback" hidden>{esc(fallback)}</p><button type="button" data-lazy hidden>{("汎用設定表示" if lang == "ja" else "Generic parameters")}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
+                else:
+                    append(f'<p class="muted view-fallback">{esc(fallback)}</p>')
+                    if allow_structured and len(e.value.encode("utf-8")) <= MAX_LAZY_SOURCE:
+                        lazy_label = "Browse parameters on demand" if lang == "en" else "設定項目を必要に応じて展開"
+                        append(f'<button type="button" data-lazy hidden>{esc(lazy_label)}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
+                append(f'<button type="button" data-copy hidden>{esc(copy)}</button><pre class="raw" data-view-panel="raw">{esc(e.value)}</pre>')
+            append('</article>')
     if chapters:
         append('</main></div>')
     append(f'<script>{SCRIPT}</script></body></html>')
@@ -1621,9 +2174,9 @@ def render(entries, root_name, lang):
     # Release failed attempts (including their traceback/large fragments)
     # before trying the next representation. Preserve the old compact
     # capacity as the final fallback rather than dropping source data.
-    for allow_structured, service_aware in ((True, True), (True, False), (False, False)):
+    for allow_structured, service_aware, design_document in ((True, True, True), (True, True, False), (True, False, False), (False, False, False)):
         try:
-            return _render(entries, root_name, lang, allow_structured, service_aware)
+            return _render(entries, root_name, lang, allow_structured, service_aware, design_document)
         except InvalidSnapshot:
             pass
     try:

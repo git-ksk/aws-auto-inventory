@@ -17,12 +17,15 @@ class Extract(HTMLParser):
     def __init__(self):
         super().__init__()
         self.raw = []
+        self.article_ids = []
         self.in_pre = False
         self.links = []
         self.resources = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag == "article":
+            self.article_ids.append(attrs.get("id"))
         if tag == "pre":
             self.in_pre = True
             self.raw.append("")
@@ -79,7 +82,11 @@ class DemoTests(unittest.TestCase):
                     self.assertIn("class=\"record-list\"", text)
                     parser = Extract()
                     parser.feed(text)
-                    self.assertEqual([json.loads(raw) for raw in parser.raw], expected)
+                    self.assertEqual(len(parser.article_ids),len(expected))
+                    self.assertEqual(len(parser.raw),len(expected))
+                    self.assertEqual(len(set(parser.article_ids)),len(expected))
+                    self.assertEqual(dict(zip(parser.article_ids,map(json.loads,parser.raw))),
+                                     {"file-"+str(i):v for i,v in enumerate(expected,1)})
                     self.assertEqual(parser.resources, [])
                     self.assertTrue(parser.links)
                     self.assertTrue(all(link.startswith(("#chapter-", "#record-", "#file-")) for link in parser.links))

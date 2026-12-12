@@ -40,6 +40,47 @@ class Extract(HTMLParser):
             self.values[-1] += data
 
 
+class LeafExtract(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.owners = []
+        self.capture = None
+        self.leaves = {}
+        self.tags = []
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        self.tags.append(tag)
+        classes = attrs.get("class", "").split()
+        owner = tag == "tr" or (tag == "div" and "cell-value" in classes)
+        if owner:
+            self.owners.append({"path": "", "literal": ""})
+        kind = "path" if tag == "small" and "field-path" in classes else (
+            "literal" if tag == "code" and "literal" in classes else None)
+        if kind and self.owners:
+            self.capture = (kind, self.owners[-1], tag)
+        if tag not in ("br", "col", "input", "meta", "img", "hr"):
+            self.stack.append((tag, owner))
+    def handle_endtag(self, tag):
+        if self.capture and self.capture[2] == tag:
+            self.capture = None
+        if not self.stack or self.stack[-1][0] != tag:
+            return
+        _, owner = self.stack.pop()
+        if owner:
+            fields = self.owners.pop()
+            if fields["literal"]:
+                self.assert_path(fields["path"], fields["literal"])
+    def assert_path(self, path, literal):
+        if not path or path in self.leaves:
+            raise AssertionError("missing or duplicate leaf path: " + path)
+        self.leaves[path] = literal
+    def handle_data(self, data):
+        if self.capture:
+            kind, owner, _ = self.capture
+            owner[kind] += data
+
+
 class ReportTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -425,10 +466,10 @@ class StructuredViewTests(unittest.TestCase):
         entries = report.read_snapshot(self.root)
         for lang in ("en", "ja"):
             doc = report.render(entries, self.root.name, lang)
-            self.assertIn("VPC 1 · &quot;vpc-one&quot;", doc)
-            self.assertIn("VPC 2 · &quot;vpc-one&quot;", doc)
+            self.assertIn("&quot;vpc-one&quot; · VPC 1", doc)
+            self.assertIn("&quot;vpc-one&quot; · VPC 2", doc)
             self.assertIn("レコード 1" if lang == "ja" else "Record 1", doc)
-            self.assertNotIn("VPC 1 · &quot;not-a-vpc&quot;", doc)
+            self.assertNotIn("&quot;not-a-vpc&quot; · VPC 1", doc)
             self.assertIn('$[0][&quot;Nested&quot;][&quot;a/b~c&quot;]', doc)
             self.assertIn('$[0][&quot;a[0]&quot;][&quot;&quot;]', doc)
             self.assertIn('>false</code>', doc)
@@ -443,6 +484,140 @@ class StructuredViewTests(unittest.TestCase):
             parser = Extract()
             parser.feed(doc)
             self.assertEqual(parser.values, [e.value for e in entries])
+
+    def test_design_taxonomy_and_observed_heading_contract(self):
+        from dataclasses import replace
+        rules = sorted((r for r in report.RESOURCE_PRESENTATIONS.values() if r.design),
+                       key=lambda r: r.design.sort_key)
+        self.assertEqual([r.design.id for r in rules],
+                         ["vpc", "subnet", "route-table", "security-group", "instance", "volume"])
+        self.assertEqual([r.design.domain for r in rules],
+                         ["network", "network", "network", "security", "compute", "storage"])
+        self.assertEqual(len({r.design.id for r in rules}), 6)
+        for invalid in (("unknown", "vpc", 1), ("network", "?", 1),
+                        ("network", "vpc", 0), ("network", "vpc", True)):
+            with self.assertRaises(ValueError):
+                report.DesignKind(*invalid)
+        rule = rules[0]
+        with self.assertRaises(ValueError):
+            replace(rule, profile=None)
+        for bad in ("", " ", " x", "x ", "x\n", "x\x7f", "x"*121, None, False, []):
+            value = {"VpcId":"v", "Tags":[{"Key":"Name","Value":bad}]}
+            self.assertEqual(report.design_heading(rule,value,"en",2), '"v" · VPC 2')
+        for tags in ([{"Key":"Name","Value":"same"}]*2,
+                     [{"Key":"Name","Value":"ok"},None], {"Name":"ok"}):
+            self.assertEqual(report.design_heading(rule,{"VpcId":"v","Tags":tags},"ja",1),
+                             '"v" · VPC 1')
+        value = {"VpcId":"v","Tags":[{"Key":"Name","Value":"東京<name>"}]}
+        self.assertEqual(report.design_heading(rule,value,"ja",1), '"東京<name>" · "v" · VPC 1')
+        self.assertEqual(report.design_heading(rule,{"VpcId":"x"*121},"en",7),"VPC 7")
+
+    def test_design_headings_only_for_accepted_projection(self):
+        self.write("us-east-1/ec2-describe_route_tables.json",
+            '[{"RouteTableId":"rtb-1","Tags":[{"Key":"Name","Value":"private"}],"Routes":[{"GatewayId":"local"}]}]')
+        self.write("ap-northeast-1/ec2-describe_route_tables.json",
+            '[{"RouteTableId":"rtb-2"},{"Unexpected":true}]')
+        entries=report.read_snapshot(self.root)
+        for lang in ("ja","en"):
+            doc=report.render(entries,self.root.name,lang)
+            self.assertEqual(doc.count('data-resource-kind="route-table"'),1)
+            self.assertIn('data-design-domain="network"',doc)
+            self.assertIn('&quot;private&quot; · &quot;rtb-1&quot;',doc)
+            self.assertIn('API: ec2 / describe_route_tables',doc)
+            self.assertIn('<h2 aria-level="3">ec2 / describe_route_tables</h2>',doc)
+            legacy=report._render(entries,self.root.name,lang,True,False)
+            self.assertNotIn('data-resource-kind=',legacy)
+            parser=Extract();parser.feed(doc)
+            self.assertEqual(parser.values,[e.value for e in entries])
+
+    def test_document_navigation_preserves_source_identity_and_budget(self):
+        import json
+        data = {
+            "ec2-describe_instances": [{"Instances":[{"InstanceId":"i-x","Tags":[{"Key":"Name","Value":"same"}]}]}],
+            "ec2-describe_route_tables": [{"RouteTableId":"rtb-x","Routes":[{"GatewayId":"local"}]}],
+            "ec2-describe_security_groups": [{"GroupId":"sg-x"}],
+            "ec2-describe_subnets": [{"SubnetId":"subnet-x"}],
+            "ec2-describe_volumes": [{"VolumeId":"vol-x","Size":30}],
+            "ec2-describe_vpcs": [{"VpcId":"v","Tags":[{"Key":"Name","Value":"same"}]}]*2,
+            "unknown-get_items": {"Other":True},
+        }
+        for k,v in data.items():
+            self.write("us-east-1/"+k+".json",json.dumps(v))
+        entries=report.read_snapshot(self.root)
+        class NavigationExtract(Extract):
+            def __init__(self):
+                super().__init__()
+                self.ids=[]
+                self.links=[]
+                self.article_ids=[]
+            def handle_starttag(self,tag,attrs):
+                super().handle_starttag(tag,attrs)
+                a=dict(attrs)
+                if "id" in a:
+                    self.ids.append(a["id"])
+                if tag=="article":
+                    self.article_ids.append(a["id"])
+                if tag=="a" and "data-record-link" in a:
+                    self.links.append(a["href"][1:])
+        for lang in ("en","ja"):
+            doc=report.render(entries,self.root.name,lang)
+            parser=NavigationExtract();parser.feed(doc)
+            self.assertEqual(len(set(parser.ids)),len(parser.ids))
+            self.assertEqual(len(parser.links),7)
+            self.assertTrue(set(parser.links)<=set(parser.ids))
+            self.assertEqual(dict(zip(parser.article_ids,parser.values)),
+                {"file-"+str(i):e.value for i,e in enumerate(entries,1)})
+            order=[entries[int(i.split("-")[-1])-1].operation for i in parser.article_ids]
+            self.assertEqual(order[:6],["describe_vpcs","describe_subnets","describe_route_tables",
+                "describe_security_groups","describe_instances","describe_volumes"])
+            self.assertIn('class="design-scope"',doc)
+            self.assertIn('data-resource-kind="route-table"',doc)
+            self.assertIn('data-file-link="6"',doc)
+            self.assertIn('href="#record-6-1"',doc)
+            plans,n,b=report.planned_views(entries,lang,True,True)
+            baseline=[p[0] for p in plans]
+            upgraded=plans.copy()
+            nav=report.design_navigation(entries,upgraded,lang,n,b)
+            self.assertEqual(len(nav),6)
+            charged_nodes=sum(v.charged_nodes-baseline[i-1][1] for i,v in nav.items())
+            charged_bytes=sum(v.charged_bytes-baseline[i-1][2] for i,v in nav.items())
+            self.assertLessEqual(charged_nodes,n)
+            self.assertLessEqual(charged_bytes,b)
+            previous=report._render(entries,self.root.name,lang,True,True,False)
+            # Measure the actual document delta, including the wrappers,
+            # localized labels, links, headings and filter options.
+            self.assertLessEqual(len(doc.encode())-len(previous.encode()),charged_bytes)
+            exact=plans.copy()
+            bounded=report.design_navigation(entries,exact,lang,charged_nodes,charged_bytes)
+            self.assertEqual(set(bounded),set(nav))
+            self.assertEqual(sum(len(v.links) for v in bounded.values()),7)
+            self.assertEqual(report.design_navigation(entries,plans,lang,0,0),{})
+            self.assertEqual([p[0] for p in plans],baseline)
+            with patch.object(report,"MAX_DESIGN_LINKS",1):
+                limited=report.render(entries,self.root.name,lang)
+                self.assertLessEqual(limited.count('data-record-link href='),1)
+                self.assertIn('class="nav-limit"',limited)
+                self.assertIn('data-service-aware',limited)
+            with patch.object(report,"MAX_DESIGN_LINKS_PER_FILE",1):
+                limited=report.render(entries,self.root.name,lang)
+                self.assertNotIn('data-record-link href="#record-6-',limited)
+                self.assertIn('href="#record-6-1"',limited)
+                self.assertIn('class="nav-limit"',limited)
+
+    def test_design_navigation_same_name_across_accounts_and_scopes(self):
+        import json
+        org=self.parent/"organization-2026-01-01T12-00"
+        value=[{"VpcId":"v","Tags":[{"Key":"Name","Value":"same"}]}]
+        for account in ("000000000001","000000000002"):
+            for region in ("us-east-1","ap-northeast-1"):
+                self.write(f"{account}/2026-01-01T12-00/{region}/ec2-describe_vpcs.json",json.dumps(value),org)
+        entries=report.read_snapshot(org)
+        doc=report.render(entries,org.name,"en")
+        self.assertEqual(doc.count('class="design-scope"'),4)
+        self.assertEqual(doc.count('data-record-link href='),4)
+        for i in range(1,5):
+            self.assertIn(f'data-record-link href="#record-{i}-0"',doc)
+            self.assertIn(f'id="record-{i}-0"',doc)
 
     def test_nested_observed_instance_and_unknown_shapes(self):
         e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")
@@ -681,45 +856,6 @@ class StructuredViewTests(unittest.TestCase):
 
     def test_service_render_exact_observed_leaves_and_residuals(self):
         # Inspect actual emitted values, not only the capture/section model.
-        class LeafExtract(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.stack = []
-                self.owners = []
-                self.capture = None
-                self.leaves = {}
-                self.tags = []
-            def handle_starttag(self, tag, attrs):
-                attrs = dict(attrs)
-                self.tags.append(tag)
-                classes = attrs.get("class", "").split()
-                owner = tag == "tr" or (tag == "div" and "cell-value" in classes)
-                if owner:
-                    self.owners.append({"path": "", "literal": ""})
-                kind = "path" if tag == "small" and "field-path" in classes else (
-                    "literal" if tag == "code" and "literal" in classes else None)
-                if kind and self.owners:
-                    self.capture = (kind, self.owners[-1], tag)
-                if tag not in ("br", "col", "input", "meta", "img", "hr"):
-                    self.stack.append((tag, owner))
-            def handle_endtag(self, tag):
-                if self.capture and self.capture[2] == tag:
-                    self.capture = None
-                if not self.stack or self.stack[-1][0] != tag:
-                    return
-                _, owner = self.stack.pop()
-                if owner:
-                    fields = self.owners.pop()
-                    if fields["literal"]:
-                        self.assert_path(fields["path"], fields["literal"])
-            def assert_path(self, path, literal):
-                if not path or path in self.leaves:
-                    raise AssertionError("missing or duplicate leaf path: " + path)
-                self.leaves[path] = literal
-            def handle_data(self, data):
-                if self.capture:
-                    kind, owner, _ = self.capture
-                    owner[kind] += data
         entry = report.Entry("fixture", service="ec2", operation="describe_security_groups")
         value = report.parse(b'{"SecurityGroups":[{"GroupId":"sg-x","Tags":[{"Key":"Name","Value":"name"},{"Key":"Name","Value":"other"}],"IpPermissions":[{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"IpRanges":[{"CidrIp":"10.0.0.0/8","Description":"<img src=x>"}],"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}],"UserIdGroupPairs":[{"GroupId":"sg-y"}],"PrefixListIds":[{"PrefixListId":"pl-x"}],"Future":{"x":1.00,"y":null,"z":false}}],"IpPermissionsEgress":[],"Unknown":{}}],"NextToken":"next","Other":[{}]}')
         capture = report.service_capture(value, entry)
@@ -742,6 +878,185 @@ class StructuredViewTests(unittest.TestCase):
         # Bad nested row is rendered in complete grouped detail, not discarded.
         malformed = report.SourceNode(("Rules",), [{"IpProtocol": "tcp"}, None])
         self.assertIsNone(report.nested_table_plan(malformed, report.table("Rules", "IpProtocol")))
+
+    def test_vpc_subnet_design_sheets_exact_coverage_and_reading_order(self):
+        from dataclasses import replace
+        fixtures = (
+            ("describe_vpcs", b'{"Vpcs":[{"VpcId":"vpc-x","State":"available","OwnerId":"000000000001","IsDefault":false,"CidrBlock":"10.0.0.0/16","DhcpOptionsId":"dopt-x","CidrBlockAssociationSet":[{"AssociationId":"assoc-v4","CidrBlock":"10.1.0.0/16","CidrBlockState":{"State":"associated","StatusMessage":"keep"},"Unknown":null}],"Ipv6CidrBlockAssociationSet":[{"AssociationId":"assoc-v6","Ipv6CidrBlock":"2001:db8::/56","Ipv6CidrBlockState":{"State":"failing"}}],"Tags":[{"Key":"Name","Value":"<img src=x>"}],"Future":{"State":"unknown","x":1.00}}],"NextToken":"keep"}',
+             ["Basic configuration","Address design","Observed DNS and DHCP settings","Tags","Other observed settings"],
+             ["基本構成","アドレス設計","取得済みDNS・DHCP設定","タグ","その他の取得済み設定"]),
+            ("describe_subnets", b'[{"SubnetId":"subnet-x","VpcId":"vpc-x","AvailabilityZone":"us-east-1a","AvailabilityZoneId":"use1-az1","State":"available","CidrBlock":"10.0.1.0/24","AvailableIpAddressCount":7,"Ipv6Native":false,"Ipv6CidrBlockAssociationSet":[{"AssociationId":"assoc-sub","Ipv6CidrBlock":"2001:db8::/64","Ipv6CidrBlockState":{"State":"associated","StatusMessage":""}}],"MapPublicIpOnLaunch":false,"AssignIpv6AddressOnCreation":null,"Tags":[],"Unknown":{"State":"unrelated","MapPublicIpOnLaunch":true}}]',
+             ["Placement","Address design","IP assignment","Tags","Other observed settings"],
+             ["配置","アドレス設計","IP割当","タグ","その他の取得済み設定"]),
+        )
+        for operation, raw, en, ja in fixtures:
+            entry=report.Entry("fixture",service="ec2",operation=operation)
+            value=report.parse(raw)
+            capture=report.service_capture(value,entry)
+            rule=report.presentation(entry,service_aware=True)
+            with self.assertRaises(ValueError):
+                replace(rule,design_sections=rule.design_sections[:-1])
+            expected={report.field_path(path):report.pretty(v)
+                      for path,v in report.parameter_nodes(value) if not report.container(v)}
+            for lang,labels in (("en",en),("ja",ja)):
+                old=report.structured(value,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                      entry=entry,capture=capture,design_document=False)[0]
+                new=report.structured(value,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                      entry=entry,capture=capture)[0]
+                self.assertNotIn("data-design-refined",old)
+                self.assertIn("data-design-refined",new)
+                for markup in (old,new):
+                    parsed=LeafExtract();parsed.feed(markup)
+                    self.assertEqual(parsed.leaves,expected)
+                    self.assertNotIn("img",parsed.tags)
+                import re
+                headings=re.findall(r'<h4 class="profile-section display-label" data-record-term>(.*?)</h4>',new)
+                self.assertEqual(headings,labels)
+                self.assertIn("technical-key",new)
+                keys=("CidrBlockAssociationSet","Ipv6CidrBlockAssociationSet") if operation=="describe_vpcs" else ("Ipv6CidrBlockAssociationSet",)
+                for key in keys:
+                    self.assertIn(f'<small class="field-key technical-key" data-record-term>{key}</small>',new)
+                self.assertIn("関連付け状態" if lang=="ja" else "Association state",new)
+                self.assertIn("VPC状態" if operation=="describe_vpcs" and lang=="ja"
+                              else "VPC state" if operation=="describe_vpcs"
+                              else "サブネット状態" if lang=="ja" else "Subnet state",new)
+                # Unknown nested State and flag keep their exact paths and
+                # neutral labels. No inferred public/private classification.
+                self.assertNotIn("Public subnet",new)
+                self.assertNotIn("パブリックサブネット",new)
+                self.assertNotIn("EnableDnsSupport</small>",new)
+                self.assertNotIn("EnableDnsHostnames</small>",new)
+        # Structural-only ancestors are not extra settings; real siblings
+        # still receive a residual column. Both retain exact paths.
+        entry=report.Entry("fixture",service="ec2",operation="describe_vpcs")
+        for suffix, residual in (("",False),(',"StatusMessage":"observed"',True)):
+            raw=('{"Vpcs":[{"VpcId":"v","CidrBlockAssociationSet":['
+                 '{"CidrBlock":"10.0.0.0/16","CidrBlockState":{"State":"associated"'
+                 +suffix+'}}]}]}').encode()
+            v=report.parse(raw)
+            m=report.structured(v,"en",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                entry=entry,capture=report.service_capture(v,entry))[0]
+            self.assertEqual("Other observed fields</th>" in m,residual)
+            ancestor=report.esc('$["Vpcs"][0]["CidrBlockAssociationSet"][0]["CidrBlockState"]')
+            self.assertEqual(m.count('>'+ancestor+'</code>'),1)
+            parsed=LeafExtract();parsed.feed(m)
+            self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
+                for path,x in report.parameter_nodes(v) if not report.container(x)})
+        # Missing DNS attributes never acquire inferred defaults, including
+        # a VPC that captures no DHCP option-set ID.
+        entry=report.Entry("fixture",service="ec2",operation="describe_vpcs")
+        v=report.parse(b'[{"VpcId":"v","CidrBlock":"10.0.0.0/16"}]')
+        markup=report.structured(v,"ja",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                 entry=entry,capture=report.service_capture(v,entry))[0]
+        self.assertNotIn("取得済みDNS・DHCP設定",markup)
+        # Malformed or empty association arrays retain the raw typed leaves.
+        for raw in (b'[{"VpcId":"v","CidrBlockAssociationSet":[null,{"State":false}]}]',
+                    b'[{"VpcId":"v","Ipv6CidrBlockAssociationSet":[]}]'):
+            v=report.parse(raw)
+            markup=report.structured(v,"en",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                     entry=entry,capture=report.service_capture(v,entry))[0]
+            parsed=LeafExtract();parsed.feed(markup)
+            self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
+                for path,x in report.parameter_nodes(v) if not report.container(x)})
+
+    def test_route_sg_design_sheets_exact_coverage(self):
+        import re
+        fixtures = (
+            ("describe_route_tables", b'{"RouteTables":[{"RouteTableId":"rtb-x","VpcId":"vpc-x","Associations":[{"RouteTableAssociationId":"assoc-x","SubnetId":"subnet-x","GatewayId":"igw-x","Main":false,"AssociationState":{"State":"associated","StatusMessage":"keep"},"PublicIpv4Pool":"pool-x"},{"Main":true},{"GatewayId":null}],"Routes":[{"DestinationCidrBlock":"0.0.0.0/0","NatGatewayId":"nat-x","TransitGatewayId":"tgw-x","State":"blackhole","Origin":"CreateRoute","FutureTarget":"keep"},{"DestinationIpv6CidrBlock":"2001:db8::/32","EgressOnlyInternetGatewayId":"eigw-x","State":null},{"DestinationPrefixListId":"pl-x","IpAddress":"192.0.2.1","Origin":"Advertisement"},{"GatewayId":"local"}],"PropagatingVgws":[{"GatewayId":"vgw-x"}],"Tags":[],"Unknown":{"State":false}}],"NextToken":"keep"}',
+             ["Basic configuration","Associations","Routes","Route propagation","Tags","Other observed settings"],
+             ["基本構成","関連付け","経路一覧","ルート伝播","タグ","その他の取得済み設定"]),
+            ("describe_security_groups", b'{"SecurityGroups":[{"GroupId":"sg-x","GroupName":"example","IpPermissions":[{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"IpRanges":[{"CidrIp":"10.0.0.0/8","Description":"<img src=x>"},{"CidrIp":"192.0.2.0/24","Description":"second"}],"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}],"UserIdGroupPairs":[{"GroupId":"sg-y","UserId":"000000000001","VpcId":"vpc-y","Description":"ref"}],"PrefixListIds":[{"PrefixListId":"pl-x"}],"Future":{"Description":"neutral","x":1.00}},{"IpProtocol":"icmp","FromPort":8,"ToPort":0},{"IpProtocol":"-1","FromPort":null},{"IpProtocol":"47"}],"IpPermissionsEgress":[{"IpProtocol":"udp","FromPort":53,"ToPort":53,"IpRanges":[{"CidrIp":"192.0.2.0/24","Description":"egress"}]},{"IpProtocol":"future","UserIdGroupPairs":[null]}],"Tags":[],"Unknown":false}],"NextToken":"keep"}',
+             ["Basic configuration","Inbound rules","Outbound rules","Tags","Other observed settings"],
+             ["基本構成","インバウンドルール","アウトバウンドルール","タグ","その他の取得済み設定"]),
+        )
+        for op,raw,en,ja in fixtures:
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            capture=report.service_capture(v,entry)
+            expected={report.field_path(path):report.pretty(x) for path,x in report.parameter_nodes(v) if not report.container(x)}
+            for lang,headings in (("en",en),("ja",ja)):
+                for refined in (False,True):
+                    m=report.structured(v,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                        entry=entry,capture=capture,design_document=refined)[0]
+                    parsed=LeafExtract();parsed.feed(m)
+                    self.assertEqual(parsed.leaves,expected)
+                    self.assertNotIn("img",parsed.tags)
+                    if not refined:
+                        continue
+                    self.assertIn("data-design-refined",m)
+                    self.assertEqual(re.findall(r'<h4 class="profile-section display-label" data-record-term>(.*?)</h4>',m),headings)
+                    keys=("Routes","Associations","PropagatingVgws","NatGatewayId","DestinationCidrBlock") if op=="describe_route_tables" else ("IpPermissions","IpPermissionsEgress","IpProtocol","IpRanges","CidrIp","UserIdGroupPairs")
+                    for key in keys:
+                        self.assertRegex(m,r'data-record-term>'+key+r'</')
+                    if op=="describe_route_tables":
+                        self.assertIn("Next hop IP address" if lang=="en" else "ネクストホップIPアドレス",m)
+                        self.assertIn("PublicIpv4Pool",m)
+                    else:
+                        inbound,outbound=m.split('<h5 class="nested-title')[1:3]
+                        self.assertIn("Source" if lang=="en" else "通信元",inbound)
+                        self.assertIn("Destination" if lang=="en" else "通信先",outbound)
+                        self.assertIn("second",inbound)
+                        self.assertNotIn("second",outbound)
+                        self.assertIn("egress",outbound)
+                        self.assertNotIn("egress",inbound)
+        for op,raw in (("describe_route_tables",b'[{"RouteTableId":"r","Routes":[null,{"State":false}]}]'),
+                       ("describe_security_groups",b'[{"GroupId":"g","IpPermissions":[null,{"FromPort":null}],"IpPermissionsEgress":[]}]')):
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            m=report.structured(v,"ja",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                entry=entry,capture=report.service_capture(v,entry))[0]
+            parsed=LeafExtract();parsed.feed(m)
+            self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
+                for path,x in report.parameter_nodes(v) if not report.container(x)})
+
+    def test_ec2_ebs_refined_design_sheets_exact_coverage(self):
+        import re
+        fixtures = (
+            ("describe_instances", b'{"Reservations":[{"ReservationId":"r-x","Instances":[{"InstanceId":"i-x","InstanceType":"t3.micro","State":{"Name":"running","Code":16},"Placement":{"AvailabilityZone":"us-east-1a","Tenancy":"default"},"CpuOptions":{"CoreCount":1,"ThreadsPerCore":2},"VpcId":"vpc-x","SubnetId":"subnet-x","PrivateIpAddress":"10.0.0.1","PublicIpAddress":null,"NetworkInterfaces":[{"NetworkInterfaceId":"eni-x","Status":"in-use","SubnetId":"subnet-x","VpcId":"vpc-x","PrivateIpAddress":"10.0.0.1","Association":{"PublicIp":"192.0.2.1","Other":null},"PrivateIpAddresses":[{"PrivateIpAddress":"10.0.0.1","Primary":true},{"PrivateIpAddress":"10.0.0.2","Primary":false}],"Ipv6Addresses":[{"Ipv6Address":"2001:db8::1"}],"Groups":[{"GroupId":"sg-eni","GroupName":"eni-group"}],"Attachment":{"DeleteOnTermination":true,"Status":"attached"}},{"NetworkInterfaceId":"eni-y","PrivateIpAddresses":[]}],"BlockDeviceMappings":[{"DeviceName":"/dev/x","Ebs":{"VolumeId":"vol-x","Status":"attached","DeleteOnTermination":false}},{"DeviceName":"/dev/y","Ebs":null}],"SecurityGroups":[{"GroupId":"sg-instance","GroupName":"instance-group"}],"IamInstanceProfile":{"Arn":"arn:aws:iam::000000000001:instance-profile/example","Id":"profile-x"},"MetadataOptions":{"HttpTokens":"required","State":"pending","HttpPutResponseHopLimit":2,"InstanceMetadataTags":"disabled","Future":false},"Monitoring":{"State":"disabled"},"Tags":[],"Unknown":{"State":"neutral","Size":1.00}}]}],"NextToken":"keep"}',
+             ["Basic configuration","Network","Storage","Security and IAM","Instance metadata (IMDS)","Operations","Tags","Other observed settings"],
+             ["基本構成","ネットワーク","ストレージ","セキュリティ・IAM設定","インスタンスメタデータ（IMDS）","運用設定","タグ","その他の取得済み設定"]),
+            ("describe_volumes", b'{"Volumes":[{"VolumeId":"vol-x","VolumeType":"gp3","Size":30,"AvailabilityZone":"us-east-1a","State":"in-use","Iops":3000,"Throughput":125,"Encrypted":true,"KmsKeyId":"arn:aws:kms:us-east-1:000000000001:key/example","MultiAttachEnabled":false,"Attachments":[{"InstanceId":"i-x","Device":"/dev/x","State":"attached","DeleteOnTermination":false,"AttachTime":"2026-01-01T00:00:00Z"},{"InstanceId":null,"Device":null,"AssociatedResource":"arn:aws:example:us-east-1:000000000001:resource/example","InstanceOwningService":"example.amazonaws.com","State":"attaching","EbsCardIndex":0,"Future":{} }],"Tags":[],"Unknown":{"Size":1.00,"State":null}}],"NextToken":"keep"}',
+             ["Basic configuration","Performance","Encryption","Attachments","Tags","Other observed settings"],
+             ["基本構成","性能","暗号化","アタッチ先","タグ","その他の取得済み設定"]),
+        )
+        for op,raw,en,ja in fixtures:
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            capture=report.service_capture(v,entry)
+            expected={report.field_path(path):report.pretty(x) for path,x in report.parameter_nodes(v) if not report.container(x)}
+            for lang,headings in (("en",en),("ja",ja)):
+                for refined in (False,True):
+                    m=report.structured(v,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                        entry=entry,capture=capture,design_document=refined)[0]
+                    parsed=LeafExtract();parsed.feed(m)
+                    self.assertEqual(parsed.leaves,expected)
+                    if not refined:
+                        self.assertNotIn("data-design-refined",m)
+                        continue
+                    self.assertIn("data-design-refined",m)
+                    self.assertEqual(re.findall(r'<h4 class="profile-section display-label" data-record-term>(.*?)</h4>',m),headings)
+                    keys=("MetadataOptions","HttpTokens","HttpPutResponseHopLimit","IamInstanceProfile","NetworkInterfaces","PrivateIpAddresses","Groups","BlockDeviceMappings","DeleteOnTermination") if op=="describe_instances" else ("Attachments","AssociatedResource","InstanceOwningService","KmsKeyId","Iops","Throughput","DeleteOnTermination")
+                    for key in keys:
+                        self.assertRegex(m,r'data-record-term>'+key+r'</')
+                    if op=="describe_instances":
+                        self.assertIn("IMDS応答ホップ制限" if lang=="ja" else "IMDS response hop limit",m)
+                        self.assertIn("インスタンス終了時にネットワークインターフェース削除" if lang=="ja" else "Delete network interface on instance termination",m)
+                        self.assertIn("インスタンス終了時にボリューム削除" if lang=="ja" else "Delete volume on instance termination",m)
+                    else:
+                        self.assertIn("AWS管理リソースARN" if lang=="ja" else "AWS-managed resource ARN",m)
+                        self.assertIn("GiB",m)
+                        self.assertIn("MiB/s",m)
+        # Unknown shapes retain typed values without inventing a linked
+        # instance, volume, IAM role or an effective security setting.
+        for op,raw in (("describe_instances",b'[{"Instances":[{"InstanceId":"i","NetworkInterfaces":[null,{"Groups":false}],"MetadataOptions":null,"IamInstanceProfile":{} }]}]'),
+                       ("describe_volumes",b'[{"VolumeId":"v","Attachments":[null,{"InstanceId":null}],"Encrypted":false}]')):
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            m=report.structured(v,"ja",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                entry=entry,capture=report.service_capture(v,entry))[0]
+            parsed=LeafExtract();parsed.feed(m)
+            self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
+                for path,x in report.parameter_nodes(v) if not report.container(x)})
 
     def test_service_budget_reserves_later_legacy_files(self):
         self.write("ap-northeast-1/ec2-describe_vpcs.json",
@@ -773,8 +1088,8 @@ class StructuredViewTests(unittest.TestCase):
         sg = '[{"GroupId":"sg-x","IpPermissions":[{"IpProtocol":"icmp","FromPort":8,"ToPort":0,"IpRanges":[{"CidrIp":"10.0.0.0/8"}]},{"IpProtocol":"icmpv6","FromPort":-1,"ToPort":-1,"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}]}],"IpPermissionsEgress":[{"IpProtocol":"-1","PrefixListIds":[{"PrefixListId":"pl-x"}]},{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"UserIdGroupPairs":[{"GroupId":"sg-y"}]},{"IpProtocol":"udp","FromPort":53,"ToPort":53},{"IpProtocol":"47"},{"IpProtocol":"future-protocol"}]}]'
         for lang in ("ja", "en"):
             text = markup("describe_security_groups", sg, lang)
-            inbound = text.split('class="nested-title"')[1]
-            outbound = text.split('class="nested-title"')[2]
+            inbound = text.split('<h5 class="nested-title')[1]
+            outbound = text.split('<h5 class="nested-title')[2]
             self.assertIn("通信元" if lang == "ja" else ">Source<", inbound)
             self.assertNotIn("通信先" if lang == "ja" else ">Destination<", inbound)
             self.assertIn("通信先" if lang == "ja" else ">Destination<", outbound)
