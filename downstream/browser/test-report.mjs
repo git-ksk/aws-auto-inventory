@@ -64,6 +64,17 @@ try {
     if(mode==='normal')execFileSync('python3',[join(repo,'downstream/report.py'),reliabilityRoot,'-o',path,'--lang',lang]);
     else execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,sys.argv[4],with_scope=sys.argv[5]=="compact"),encoding="utf-8")',join(repo,'downstream/report.py'),reliabilityRoot,path,lang,mode]);
   }
+  const termRoot=join(temp,'2026-01-05T12-00'),termDir=join(termRoot,'us-east-1');
+  mkdirSync(termDir,{recursive:true});
+  writeFileSync(join(termDir,'ec2-describe_security_groups.json'),JSON.stringify([
+    {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
+    {GroupId:'sg-literal',Description:'[0] $[0]["IpPermissions"] No recognized field Not present キーなし 該当する既知項目なし',IpPermissions:[{IpProtocol:'udp',FromPort:53}]}
+  ]));
+  const termReports={};
+  for(const lang of ['en','ja']){
+    termReports[lang]=join(temp,'terms-'+lang+'.html');
+    execFileSync('python3',[join(repo,'downstream/report.py'),termRoot,'-o',termReports[lang],'--lang',lang]);
+  }
   const demoSite=join(temp,'public-demo');
   const demoBuild=execFileSync('python3',[join(repo,'downstream/demo/build_demo.py'),demoSite],{encoding:'utf8'}).trim();
   const demoVersion=demoBuild.match(/v(\d+\.\d+\.\d+)$/)?.[1];
@@ -82,6 +93,19 @@ try {
         await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}}));
         await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
         assert.ok((await page.locator('body').innerText()).includes('v'+demoVersion));
+        for(const lang of ['en','ja']){
+          await page.goto(pathToFileURL(termReports[lang]).href);
+          const card=page.locator('article');
+          assert.ok(await card.locator('[data-service-aware]').isVisible());
+          for(const term of ['[0]','$[0]["IpPermissions"]','No recognized field','Not present','キーなし','該当する既知項目なし']){
+            await card.locator('.record-nav input').fill(term);
+            const matches=card.locator('.record-list tbody tr:visible');
+            assert.equal(await matches.count(),1,term);
+            assert.ok((await matches.innerText()).includes('sg-literal'),term);
+          }
+          await card.locator('.record-nav input').fill('10.0.0.0/8');
+          assert.ok((await card.locator('.record-list tbody tr:visible').innerText()).includes('sg-first'));
+        }
         for(const kind of ['single','organization'])for(const lang of ['en','ja']){
           await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
           await page.locator('a[href="'+kind+'-'+lang+'.html"]').click();
@@ -123,6 +147,10 @@ try {
           // No generated missing marker becomes a record-search hit.
           await sg.locator('.record-nav input').fill(lang==='ja'?'該当する既知項目なし':'No recognized field');
           assert.equal(await sg.locator('.record-list tbody tr:visible').count(),0);
+          for(const term of ['[0]','$["SecurityGroups"][0]["IpPermissions"]']){
+            await sg.locator('.record-nav input').fill(term);
+            assert.equal(await sg.locator('.record-list tbody tr:visible').count(),0);
+          }
           await sg.locator('.record-nav input').fill('2001:db8::/64');
           assert.equal(await sg.locator('.record-list tbody tr:visible').count(),1);
           await sg.locator('.record-nav input').fill('');

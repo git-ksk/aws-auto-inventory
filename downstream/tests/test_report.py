@@ -773,8 +773,8 @@ class StructuredViewTests(unittest.TestCase):
         sg = '[{"GroupId":"sg-x","IpPermissions":[{"IpProtocol":"icmp","FromPort":8,"ToPort":0,"IpRanges":[{"CidrIp":"10.0.0.0/8"}]},{"IpProtocol":"icmpv6","FromPort":-1,"ToPort":-1,"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}]}],"IpPermissionsEgress":[{"IpProtocol":"-1","PrefixListIds":[{"PrefixListId":"pl-x"}]},{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"UserIdGroupPairs":[{"GroupId":"sg-y"}]},{"IpProtocol":"udp","FromPort":53,"ToPort":53},{"IpProtocol":"47"},{"IpProtocol":"future-protocol"}]}]'
         for lang in ("ja", "en"):
             text = markup("describe_security_groups", sg, lang)
-            inbound = text.split('class="nested-title display-label"')[1]
-            outbound = text.split('class="nested-title display-label"')[2]
+            inbound = text.split('class="nested-title"')[1]
+            outbound = text.split('class="nested-title"')[2]
             self.assertIn("通信元" if lang == "ja" else ">Source<", inbound)
             self.assertNotIn("通信先" if lang == "ja" else ">Destination<", inbound)
             self.assertIn("通信先" if lang == "ja" else ">Destination<", outbound)
@@ -864,6 +864,22 @@ class StructuredViewTests(unittest.TestCase):
         self.write("us-east-1/ec2-describe_vpcs.json",'[{"VpcId":"v"},{"Unknown":true}]')
         html=report.render(report.read_snapshot(self.root),self.root.name,"en")
         self.assertIn("capture shape or display limits",html)
+
+    def test_report_wide_profile_fallback_explains_capacity(self):
+        self.write("us-east-1/ec2-describe_vpcs.json",
+                   '[{"VpcId":"v","Tags":[{"Key":"Name","Value":"example"}]}]')
+        entries = report.read_snapshot(self.root)
+        for lang in ("en","ja"):
+            legacy=report._render(entries,self.root.name,lang,True,False)
+            enhanced=report.render(entries,self.root.name,lang)
+            self.assertIn('data-view-panel="parameters" data-service-aware',enhanced)
+            self.assertGreater(len(enhanced.encode()),len(legacy.encode()))
+            with patch.object(report,"MAX_RENDERED",len(legacy.encode())):
+                actual=report.render(entries,self.root.name,lang)
+            self.assertEqual(actual,legacy)
+            self.assertIn("Report size limit" if lang=="en" else "レポート全体の容量制限",actual)
+            parser=Extract();parser.feed(actual)
+            self.assertEqual(parser.values,[e.value for e in entries])
 
     def test_table_only_suitable_shapes(self):
         for raw, expected in [

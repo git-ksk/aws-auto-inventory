@@ -1124,7 +1124,8 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         charge()
         key = path[-1] if path else None
         label = parameter_label(entry, path, lang, root, localized=not capture and not container(v))
-        term = ' data-record-term' if capture and base_path else ""
+        term = ' data-record-term' if capture and base_path and isinstance(key, str) else ""
+        value_term = ' data-record-term' if capture and base_path else ""
         if capture and isinstance(key, str) and not container(v) and base_path:
             relative = path[len(base_path):]
             if relative and relative[0] in owned_keys:
@@ -1133,18 +1134,24 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             kind = obj if isinstance(v, dict) else arr
             relative = path[len(base_path):]
             context = field_path(relative)[1:] if len(relative) > 1 else str(label)
-            emit(f'<tr class="group"><th colspan="2"><span class="display-label"{term}>{esc(context)}</span> · {kind} ({len(v)}){path_markup(path)}</th></tr>')
+            # Render structural context, but index only the captured key.
+            label_markup = (f'<span class="display-label">{esc(context)}</span>'
+                            if not term or context == key else
+                            f'<span class="display-label">{esc(context)}</span><small class="field-key"{term}>{esc(key)}</small>')
+            if term and context == key:
+                label_markup = f'<span class="display-label"{term}>{esc(context)}</span>'
+            emit(f'<tr class="group"><th colspan="2">{label_markup} · {kind} ({len(v)}){path_markup(path)}</th></tr>')
         else:
             original = (f'<small class="field-key"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
             rendered = literal(v)
             long_attr = ' class="long-value"' if len(rendered) > 800 else ""
-            emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{term}>{rendered}</code></td></tr>')
+            emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{value_term}>{rendered}</code></td></tr>')
 
     def section_table(node, spec, heading, record_path, planned):
         columns, rows = planned
         charge()  # array root
         title = semantic_field(entry, (spec.key,), lang) or spec.key
-        emit(f'<h5 class="nested-title display-label" data-record-term>{esc(title)}{path_markup(node.path)}</h5>')
+        emit(f'<h5 class="nested-title"><span class="display-label" data-record-term>{esc(title)}</span>{path_markup(node.path)}</h5>')
         for column in columns:
             if isinstance(column, ColumnGroup) and column.note:
                 emit(f'<p class="record-count">{esc(column.note[1 if ja else 0])}</p>')
@@ -1158,14 +1165,14 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                 labels.append((column.label(lang), ""))
             else:
                 label = semantic_field(entry, (spec.key, None, *column), lang) or column[-1]
-                labels.append((label, field_path(column)[1:]))
+                labels.append((label, column[-1]))
         emit('<div class="table-scroll nested-scroll"><table class="nested-sheet" role="table">')
         source = (entry.path + " · " if entry is not None else "") + field_path(record_path)
         emit(f'<thead role="rowgroup"><tr class="print-record-heading" role="row"><th colspan="{len(columns)+1+int(has_rest)}">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
         emit('<tr role="row" class="column-heading"><th scope="col" role="columnheader">#</th>')
         for column, (label, original) in zip(columns, labels):
             charge()
-            technical = f'<small class="field-key" data-record-term>{esc(original)}</small>' if original and label != column[-1] else ""
+            technical = f'<small class="field-key" data-record-term>{esc(original)}</small>' if original and label != original else ""
             # Wider cells for multi-path columns that can contain whole subtrees.
             cls = ' class="wide-column"' if isinstance(column, ColumnGroup) and len(column.paths)>2 else ""
             emit(f'<th scope="col" role="columnheader"{cls}><span class="display-label" data-record-term>{esc(label)}</span>{technical}</th>')
@@ -1186,17 +1193,18 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                            (not key or key != key.strip() or any(ord(ch)<32 for ch in key))
                            else str(key)) if rel else ""
                 depth = min(max(len(rel)-1, 0), 3)
+                key_term = ' data-record-term' if isinstance(key, str) and context else ""
                 if item.structural or container(v):
                     kind = obj if isinstance(v, dict) else arr
                     meaning = semantic_field(entry, path[len(record_path):], lang)
                     display = f"{meaning} · {context}" if meaning and context and meaning != context else context
-                    emit(f'<div class="cell-group depth-{depth}"><span class="display-label" data-record-term>{esc(display)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
+                    emit(f'<div class="cell-group depth-{depth}"><span class="display-label"{key_term}>{esc(display)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
                 else:
                     meaning = semantic_field(entry, path[len(record_path):], lang) if rel else None
                     # Keep original key visible beside any exact-path label.
                     sublabel = f'<span class="display-label" data-record-term>{esc(meaning)}</span>' if meaning else ""
                     if context:
-                        sublabel += f'<span class="display-label" data-record-term>{esc(context)}</span>'
+                        sublabel += f'<span class="display-label"{key_term}>{esc(context)}</span>'
                     emit(f'<div class="cell-value depth-{depth}">{sublabel}{path_markup(path)}<code class="literal" data-record-term>{literal(v)}</code></div>')
 
         for i, (path, cells, residuals) in enumerate(rows, 1):
@@ -1458,6 +1466,10 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True):
         reserve, extra_nodes, extra_bytes = baseline_allocation(entries, lang)
     parameters, compact, raw_label, fallback, print_note, _, _, _, view_label = VIEW_LABELS[lang]
     copy = "元のJSONをコピー／選択" if lang == "ja" else "Copy / select source JSON"
+    if allow_structured and not service_aware and any(
+            not e.error and (r := presentation(e, service_aware=True)) and r.profile for e in entries):
+        warning += (" Report size limit: generic parameter sheets retained instead of service profiles."
+                    if lang == "en" else " レポート全体の容量制限により汎用設定表を表示します。")
     if metadata_only(entries):
         warning += (" Only metadata paths observed; no API result files. Coverage is unknown."
                     if lang == "en" else " メタデータのパスのみ確認。API結果ファイルはありません。収集範囲は不明です。")
