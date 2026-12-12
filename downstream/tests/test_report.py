@@ -407,12 +407,168 @@ class StructuredViewTests(unittest.TestCase):
         self.assertEqual(report.generate(self.root, self.output, "ja"), 0)
         doc = self.output.read_text()
         self.assertIn('class="structured"', doc)
-        self.assertIn('<details><summary>オブジェクト · 9</summary>', doc)
+        self.assertIn('オブジェクト (9)', doc)
+        self.assertIn('class="sheet"', doc)
+        self.assertIn('設定項目', doc)
+        self.assertIn('設定値', doc)
         self.assertIn('900719925474099312345', doc)
         self.assertIn('1.23e-99', doc)
         self.assertIn('>-0</code>', doc)
         self.assertNotIn('<img', doc)
         self.assertEqual(report.parse(self.extract().values[0].encode()), report.parse(raw.encode()))
+
+    def test_parameter_sheets_identifiers_labels_and_exact_paths(self):
+        self.write("ap-northeast-1/ec2-describe_vpcs.json",
+                   '[{"VpcId":"vpc-one","CidrBlock":"10.0.0.0/16","Nested":{"a/b~c":false},"x":[]},{"VpcId":"vpc-one","CidrBlock":"10.1.0.0/16"}]')
+        self.write("us-east-1/future-service-get_data.json",
+                   '[{"VpcId":"not-a-vpc","CidrBlock":"literal","a[0]":{"":null}}]')
+        entries = report.read_snapshot(self.root)
+        for lang in ("en", "ja"):
+            doc = report.render(entries, self.root.name, lang)
+            self.assertIn("VPC 1 · &quot;vpc-one&quot;", doc)
+            self.assertIn("VPC 2 · &quot;vpc-one&quot;", doc)
+            self.assertIn("レコード 1" if lang == "ja" else "Record 1", doc)
+            self.assertNotIn("VPC 1 · &quot;not-a-vpc&quot;", doc)
+            self.assertIn('$[0][&quot;Nested&quot;][&quot;a/b~c&quot;]', doc)
+            self.assertIn('$[0][&quot;a[0]&quot;][&quot;&quot;]', doc)
+            self.assertIn('>false</code>', doc)
+            self.assertIn('>null</code>', doc)
+            self.assertIn('>[]</code>', doc)
+            self.assertEqual(doc.count('class="sheet"'), 3)
+            self.assertIn('href="#chapter-1"', doc)
+            self.assertIn('href="#chapter-2"', doc)
+            parser = Extract()
+            parser.feed(doc)
+            self.assertEqual(parser.values, [e.value for e in entries])
+
+    def test_nested_observed_instance_and_unknown_shapes(self):
+        e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")
+        value = report.parse(b'[{"Instances":[{"InstanceId":"i-one","State":{"Name":"running"}},{"InstanceId":"i-two","Extra":1}],"Other":true}]')
+        sheet, nodes, size, _ = report.structured(value, "ja", entry=e)
+        self.assertIn('EC2インスタンス 1 · &quot;i-one&quot;', sheet)
+        self.assertIn('EC2インスタンス 2 · &quot;i-two&quot;', sheet)
+        self.assertIn('$[0][&quot;Instances&quot;][0][&quot;State&quot;][&quot;Name&quot;]', sheet)
+        self.assertIn('$[0][&quot;Other&quot;]', sheet)
+        self.assertIn('&quot;running&quot;</code>', sheet)
+        self.assertEqual(size, len(sheet.encode()))
+        for raw in (b'{}', b'[]', b'null', b'false', b'[{},[],"x",1]'):
+            v = report.parse(raw)
+            markup, _, _, _ = report.structured(v, "en")
+            self.assertIn('class="sheet"', markup)
+            self.assertIn('class="literal"', markup)
+
+    def test_large_recognized_record_list_and_bounded_fallback(self):
+        import json
+        data = [{"VolumeId": "vol-%03d" % i, "Size": i, "VolumeType": "gp3",
+                 "Encrypted": False, "State": "available"} for i in range(65)]
+        self.write("us-east-1/ec2-describe_volumes.json", json.dumps(data))
+        entries = report.read_snapshot(self.root)
+        self.assertEqual(entries[0].view_nodes, 391)
+        for lang in ("en", "ja"):
+            doc = report.render(entries, self.root.name, lang)
+            self.assertEqual(doc.count('class="record-detail"'), 65)
+            self.assertIn('id="record-1-64"', doc)
+            self.assertIn('href="#record-1-64"', doc)
+            self.assertNotIn("data-lazy hidden", doc)
+            parser = Extract()
+            parser.feed(doc)
+            self.assertEqual(parser.values, [entries[0].value])
+        with patch.object(report, "MAX_RECORDS", 64):
+            doc = report.render(entries, self.root.name, "en")
+            self.assertNotIn('class="record-detail"', doc)
+            self.assertIn("data-lazy hidden", doc)
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", 390):
+            self.assertIn("data-lazy hidden", report.render(entries, self.root.name, "en"))
+
+    def test_generic_complete_matrix_preserves_all_columns_and_types(self):
+        import json
+        data = [{"Name": "same", "Size": i, "flag": False, "text": "false",
+                 "empty": None} for i in range(65)]
+        self.write("us-east-1/new-service-get_resources.json", json.dumps(data))
+        entries = report.read_snapshot(self.root)
+        self.assertTrue(entries[0].record_shape)
+        self.assertEqual(entries[0].view_nodes, 391)
+        doc = report.render(entries, self.root.name, "ja")
+        self.assertIn("data-complete-matrix", doc)
+        self.assertIn("レコード 65", doc)
+        self.assertNotIn("レコード 65 ·", doc)
+        matrix = doc.split('<section class="compact"')[1].split("</section>")[0]
+        self.assertEqual(matrix.count('<th scope="row">'), 65)
+        self.assertEqual(matrix.count("<td>"), 65 * 5)
+        self.assertIn('>false</code>', matrix)
+        self.assertIn('>&quot;false&quot;</code>', matrix)
+        self.assertIn('>null</code>', matrix)
+        self.assertIn('&quot;Size&quot;', matrix)
+        parser = Extract()
+        parser.feed(doc)
+        self.assertEqual(parser.values, [entries[0].value])
+        for v in ([{"x": 1}, {"x": None, "y": 2}], [{"x": []}] * 65,
+                  [{"x": "x" * 81}] * 65, [{"x": 1}] * 251):
+            self.assertFalse(report.complete_matrix(report.parse(json.dumps(v).encode())))
+
+    def test_nested_records_preserve_wrappers_unique_ordinals(self):
+        value = report.parse(b'[{"Instances":[{"InstanceId":"dup","State":{"Name":"running"}}],"ReservationId":"r-one"},{"Instances":[],"OwnerId":"000000000001"},{"Instances":[{"InstanceId":"dup","State":{"Name":"stopped"}}]}]')
+        e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")
+        markup, _, _, _ = report.structured(value, "en", entry=e, article_id=7)
+        self.assertIn('EC2 instance 1 · &quot;dup&quot;', markup)
+        self.assertIn('EC2 instance 2 · &quot;dup&quot;', markup)
+        self.assertIn('id="record-7-0"', markup)
+        self.assertIn('id="record-7-1"', markup)
+        self.assertIn('ReservationId', markup)
+        self.assertIn('OwnerId', markup)
+        self.assertIn('Instances · array (0)', markup)
+        self.assertIn('$[2][&quot;Instances&quot;][0]', markup)
+        self.assertIn('&quot;stopped&quot;</code>', markup)
+
+    def test_shared_presentation_model_and_extension(self):
+        # A new wrapper API uses the same model and renderer with a definition
+        # only. No hard-coded EC2 special case and no guessed identity.
+        rule = report.ResourcePresentation("Example", "例", "Id", (None, "Items", None), ("Flag",))
+        key = ("new-service", "get_items")
+        entry = report.Entry("us-east-1/new-service-get_items.json", service=key[0], operation=key[1])
+        value = report.parse(b'[{"Items":[{"Id":"same","Flag":false,"Value":1.00},{"Id":"same","Flag":null}],"Metadata":{"Nested":[1,{"Name":"keep"}]}},{"Items":[],"Note":"empty"}]')
+        with patch.dict(report.RESOURCE_PRESENTATIONS, {key: rule}):
+            plan = report.plan_records(value, entry)
+            self.assertEqual(plan.overview, ("Flag",))
+            self.assertEqual(plan.wrapper_key, "Items")
+            self.assertEqual([r.path for r in plan.records], [(0, "Items", 0), (0, "Items", 1)])
+            self.assertIs(plan.records[0].value, value[0]["Items"][0])
+            nodes = list(report.parameter_nodes(value))
+            self.assertIn(((0, "Items", 0, "Value"), report.Number("1.00")), nodes)
+            self.assertIn(((0, "Metadata", "Nested", 1, "Name"), "keep"), nodes)
+            for lang, label in (("en", "Example"), ("ja", "例")):
+                markup, _, _, _ = report.structured(value, lang, entry=entry, record_plan=plan)
+                self.assertIn(label + ' 1 · &quot;same&quot;', markup)
+                self.assertIn(label + ' 2 · &quot;same&quot;', markup)
+                self.assertIn('$[0][&quot;Metadata&quot;][&quot;Nested&quot;][1][&quot;Name&quot;]', markup)
+                self.assertIn('&quot;keep&quot;</code>', markup)
+                self.assertIn('>1.00</code>', markup)
+                self.assertIn('>false</code>', markup)
+                self.assertIn('>null</code>', markup)
+                self.assertIn('>Items · ', markup)
+                self.assertEqual(markup.count('data-record-term'), 4)
+                self.assertNotIn('class="print-source" data-record-term', markup)
+            self.assertIsNone(report.plan_records(report.parse(b'[{"Items":[null]}]'), entry))
+        self.assertIsNone(report.plan_records(value, entry))
+        with self.assertRaises(ValueError):
+            report.ResourcePresentation("Bad", "不正", "Id", (None, "x", "y", None), ())
+
+    def test_semantic_search_markers_preserve_record_capacity(self):
+        # The prior candidate fits 250 short five-column volume records.
+        # Keep search metadata within the same existing derived byte limit.
+        entry = report.Entry("example", service="ec2", operation="describe_volumes")
+        value = [{"VolumeId": "vol-%03d" % i, "Size": report.Number("20"),
+                  "VolumeType": "gp3", "Encrypted": True, "State": "available"}
+                 for i in range(250)]
+        markup, nodes, size, matrix = report.structured(value, "ja",
+            report.MAX_RECORD_NODES, report.MAX_RECORD_BYTES, entry=entry)
+        self.assertTrue(matrix)
+        self.assertEqual(markup.count('class="record-detail"'), 250)
+        self.assertEqual(markup.count('data-record-term'), 500)
+        self.assertLessEqual(size, report.MAX_RECORD_BYTES)
+        self.assertLessEqual(nodes, report.MAX_RECORD_NODES)
+        self.assertEqual(size, len(markup.encode()))
+        self.assertIsNone(report.plan_records(value + [value[0]], entry))
 
     def test_table_only_suitable_shapes(self):
         for raw, expected in [

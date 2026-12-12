@@ -87,6 +87,12 @@ try {
           await page.locator('a[href="'+kind+'-'+lang+'.html"]').click();
           assert.match(await page.locator('header').innerText(),lang==='en'?/Fictional sample data only/:/すべて架空/);
           assert.equal(await page.locator('article').count(),kind==='single'?10:23);
+          const vpc=page.locator('article[data-operation=describe_vpcs]').first();
+          assert.ok(await vpc.locator('.sheet').first().isVisible());
+          assert.match(await vpc.locator('.record-title').first().innerText(),/VPC 1 · "vpc-fictional/);
+          assert.ok((await vpc.locator('.sheet').first().innerText()).includes('10.0.0.0/16'));
+          assert.ok(await page.locator('.chapter-index').isVisible());
+          assert.ok(await page.locator('.chapter:visible').count()>1);
           await page.locator('[data-filter=service]').selectOption('rds');
           assert.equal(await page.locator('article:visible').count(),kind==='single'?1:2);
           await page.locator('#q').fill('fictional-db');
@@ -95,13 +101,119 @@ try {
           await page.waitForFunction(()=>getSelection().toString().includes('fictional-db'));
           await page.emulateMedia({media:'print'});
           assert.match(await page.locator('header').innerText(),lang==='en'?/Fictional sample data only/:/すべて架空/);
-          assert.ok(await page.locator('article:visible pre').first().isVisible());
+          assert.ok(await page.locator('article:visible .sheet').first().isVisible());
+          assert.equal(await page.locator('article:visible pre').first().isVisible(),false);
           await page.emulateMedia({media:'screen'});
           await page.locator('#q').fill('');
           await page.locator('[data-filter=service]').selectOption('');
           const volumes=page.locator('article[data-operation=describe_volumes]').first();
-          await volumes.locator('[data-lazy]').click();
-          assert.equal(await volumes.locator('.lazy:visible').count(),1);
+          assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),25);
+          assert.equal(await volumes.locator('.record-detail').count(),65);
+          const matrix=volumes.locator('.compact[data-complete-matrix]');
+          const canonical=JSON.parse(await volumes.locator('pre').textContent());
+          const fields=await matrix.locator('thead tr:last-child th code').allTextContents();
+          assert.deepEqual(fields.map(JSON.parse),Object.keys(canonical[0]));
+          const actualRows=await matrix.locator('tbody tr').evaluateAll(rows=>rows.map(row=>({
+            ordinal:row.querySelector('th').textContent,
+            values:[...row.querySelectorAll('td code')].map(cell=>cell.textContent)
+          })));
+          assert.deepEqual(actualRows,canonical.map((record,i)=>({
+            ordinal:String(i+1),values:Object.keys(canonical[0]).map(k=>JSON.stringify(record[k]))
+          })));
+          assert.equal(await volumes.locator('.record-detail:visible').count(),1);
+          assert.equal(await volumes.locator('pre').isVisible(),false);
+          // Deliberately mutate non-search presentation text before a new
+          // document initializes: verified semantic markers, not CSS roles,
+          // define the searchable regions. Also verify source exclusion.
+          assert.equal(await volumes.locator('.record-detail [data-record-term]').count(),130);
+          assert.equal(await volumes.locator('.print-source[data-record-term]').count(),0);
+          await volumes.locator('[data-next]').click();
+          assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),25);
+          await volumes.locator('[data-next]').click();
+          assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),15);
+          await volumes.locator('.record-list tbody tr:visible a').last().click();
+          assert.match(await volumes.locator('.record-detail:visible').innerText(),/064/);
+          await volumes.locator('.record-nav input').fill('000');
+          // Wait for observable search state, not a transient count immediately
+          // after browser focus/input dispatch. A lost query still fails.
+          try {
+            await page.waitForFunction(c=>c.querySelector('.record-nav [role=status]').textContent==='1–1 / 1',await volumes.elementHandle());
+          } catch (error) {
+            console.error('Record search failure',name,kind,lang,await volumes.evaluate(c=>({
+              query:c.querySelector('.record-nav input').value,
+              status:c.querySelector('.record-nav [role=status]').textContent,
+              visibleRows:c.querySelectorAll('.record-list tbody tr:not([hidden])').length,
+              selected:c.querySelector('.record-detail:not([hidden]) h3')?.textContent,
+              hash:location.hash,activeTag:document.activeElement?.tagName,
+              activeType:document.activeElement?.getAttribute('type')
+            })),{pageErrors:errors});
+            throw error;
+          }
+          assert.equal(await volumes.locator('.record-nav input').inputValue(),'000');
+          assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
+          assert.match(await volumes.locator('.record-detail:visible').innerText(),/000/);
+          if(kind==='organization'){
+            const other=page.locator('article[data-operation=describe_volumes]').last();
+            assert.equal(await other.locator('.record-nav input').inputValue(),'');
+            assert.equal(await other.locator('.record-list tbody tr:visible').count(),25);
+            // The account ID occurs in the print-only provenance header, not
+            // the volume's settings; it must not match every record.
+            const account=await volumes.getAttribute('data-account');
+            await volumes.locator('.record-nav input').fill(account);
+            assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),0);
+            assert.equal(await volumes.locator('.record-detail:visible').count(),0);
+            await page.locator('#q').fill(account);
+            assert.ok(await volumes.isVisible());
+            assert.equal(await other.isVisible(),false);
+            await page.locator('#q').fill('');
+          }
+          await volumes.locator('.record-nav input').fill('');
+          while(await volumes.locator('[data-prev]').isEnabled())await volumes.locator('[data-prev]').click();
+          await volumes.locator('[data-next]').click();
+          await volumes.locator('[data-next]').click();
+          // Verify selection and search in the same event turn: click and search within one
+          // event turn, then drain navigation events before checking the result.
+          await volumes.evaluate(c=>{
+            const links=[...c.querySelectorAll('.record-list tbody a')];
+            links[63].click();
+            const input=c.querySelector('.record-nav input');
+            input.value='000';input.dispatchEvent(new Event('input',{bubbles:true}));
+          });
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+          assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
+          assert.equal(await volumes.locator('.record-nav input').inputValue(),'000');
+          assert.match(await volumes.locator('.record-detail:visible').innerText(),/000/);
+          await volumes.locator('.record-nav input').fill('no-match-unique');
+          assert.equal(await volumes.locator('.record-detail:visible').count(),0);
+          await page.emulateMedia({media:'print'});
+          assert.equal(await volumes.locator('.compact[data-complete-matrix] tbody tr:visible').count(),65);
+          assert.equal(await volumes.locator('.record-detail:visible').count(),0);
+          assert.equal(await volumes.locator('.record-list').isVisible(),false);
+          assert.equal(await volumes.locator('pre').isVisible(),false);
+          await page.emulateMedia({media:'screen'});
+          await page.locator('#print-details').check();
+          await page.emulateMedia({media:'print'});
+          assert.equal(await volumes.locator('.record-detail:visible').count(),65);
+          assert.equal(await volumes.locator('.compact').isVisible(),false);
+          await page.emulateMedia({media:'screen'});
+          await page.locator('#print-details').uncheck();
+          await volumes.locator('.record-nav input').fill('');
+          assert.equal(await volumes.locator('.record-detail:visible').count(),1);
+          const path=vpc.locator('.sheet .field-path').first();
+          assert.equal(await path.isVisible(),false);
+          await page.locator('#technical').check();
+          assert.equal(await path.isVisible(),true);
+          await page.locator('#technical').uncheck();
+          if(lang==='ja'){
+            await page.locator('#q').fill('割当ストレージ');
+            assert.equal(await page.locator('article:visible').count(),kind==='single'?1:2);
+          }
+          await page.locator('#q').fill('no-matching-file-unique');
+          assert.equal(await page.locator('#no-results').isVisible(),true);
+          await page.locator('#reset').click();
+          assert.equal(await page.locator('article:visible').count(),kind==='single'?10:23);
+          assert.equal(await page.locator('#no-results').isVisible(),false);
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
         assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
         console.log('PASS',name,'public demo index, four reports, mobile, search, filters, copy, print, lazy, offline');
@@ -116,7 +228,8 @@ try {
           assert.deepEqual(JSON.parse(await page.locator('pre').textContent()),[{id:'000000000001'}]);
           await page.emulateMedia({media:'print'});
           assert.match(await page.locator('header').innerText(),notice);
-          assert.equal(await page.locator('pre').isVisible(),true);
+          assert.equal(await page.locator('pre').isVisible(),!key.endsWith('-normal'));
+          if(key.endsWith('-normal'))assert.ok(await page.locator('.sheet').isVisible());
           await page.emulateMedia({media:'screen'});
         }
       } finally {await metadataContext.close();}
@@ -144,24 +257,27 @@ try {
           assert.equal(await page.locator('article .structured:visible').count(),3);
           const first = page.locator('article').first();
           assert.equal(await first.locator('pre').isVisible(),false);
-          const details = first.locator('details').first();
-          assert.equal(await details.getAttribute('open'),null);
-          await details.locator('summary').focus();
+          assert.equal(await first.locator('.sheet').count(),1);
+          assert.ok(await first.locator('.sheet .literal').first().isVisible());
+          assert.match(await first.locator('.sheet').innerText(),/東京 synthetic/);
+          const toc=page.locator('.chapter-index a').first();
+          await toc.focus();
           await page.keyboard.press('Enter');
-          assert.notEqual(await details.getAttribute('open'),null);
-          await details.locator('summary').click();
-          assert.equal(await details.getAttribute('open'),null);
+          assert.ok((await page.evaluate(()=>location.hash)).startsWith('#chapter-'));
+          assert.ok(await page.locator('.chapter:visible').count()>0);
           const tableCard = page.locator('article[data-service=s3]');
           await tableCard.locator('button[data-view=table]').click();
           assert.equal(await tableCard.locator('table tbody tr:visible').count(),2);
-          assert.equal(await tableCard.locator('table tbody tr').nth(1).locator('td').nth(1).innerText(),'false');
+          assert.equal(await tableCard.locator('.compact table tbody tr').nth(1).locator('td').nth(1).innerText(),'false');
           await tableCard.locator('button[data-view=raw]').click();
           assert.equal(await tableCard.locator('pre').isVisible(),true);
           await tableCard.locator('button[data-view=parameters]').click();
           assert.equal(await tableCard.locator('pre').isVisible(),false);
           await page.emulateMedia({media:'print'});
-          assert.equal(await tableCard.locator('pre').isVisible(),true);
-          assert.equal(await tableCard.locator('.structured').isVisible(),false);
+          assert.equal(await tableCard.locator('pre').isVisible(),false);
+          assert.equal(await tableCard.locator('.structured').isVisible(),true);
+          assert.equal(await tableCard.locator('.sheet').count(),2);
+          assert.match(await tableCard.locator('.sheet').last().innerText(),/false/);
           await page.emulateMedia({media:'screen'});
           assert.equal(await tableCard.locator('pre').isVisible(),false);
           const visible = () => page.locator('article:visible').count();
@@ -185,7 +301,9 @@ try {
           assert.equal(await page.locator('#q').evaluate(e=>document.activeElement===e),true);
           await page.emulateMedia({media:'print'});
           assert.equal(await page.locator('.controls').isVisible(),false);
-          assert.equal(await page.locator('article:visible pre').isVisible(),true);
+          assert.equal(await page.locator('article:visible pre').isVisible(),false);
+          assert.ok(await page.locator('article:visible .sheet').first().isVisible());
+          assert.equal(await page.locator('.chapter:visible').count(),1);
           assert.match(await page.locator('.print-scope').innerText(),/1\/3/);
           assert.match(await page.locator('.print-scope').innerText(),/000000000002/);
           assert.match(await page.locator('.print-scope').innerText(),/future-service/);
@@ -221,7 +339,8 @@ try {
             assert.deepEqual(await visible(),[term==='a  b'?'get_a':'get_b']);
             await page.emulateMedia({media:'print'});
             if(mode!=='legacy')assert.ok((await page.locator('.print-scope').innerText()).includes(JSON.stringify(term)));
-            assert.equal(await page.locator('article:visible pre').isVisible(),true);
+            assert.equal(await page.locator('article:visible pre').isVisible(),mode!=='normal');
+            if(mode==='normal')assert.ok(await page.locator('article:visible .sheet').isVisible());
             await page.emulateMedia({media:'screen'});
           }
           await q.fill('');
@@ -365,7 +484,22 @@ try {
           const pdf = await page.pdf({format:'A4'});
           assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
           assert.ok(pdf.length>1000);
-          console.log('PASS chromium native clipboard and PDF generation');
+          // Actual Chromium print output for the public 65-volume fixture.
+          // Chromium's pinned PDF writer emits uncompressed Page dictionaries;
+          // count those only, not the Pages tree or arbitrary text.
+          const pageCount=pdf=>[...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length;
+          await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
+          await page.locator('[data-filter=operation]').selectOption('describe_volumes');
+          const volumes=page.locator('article[data-operation=describe_volumes]').first();
+          await volumes.locator('.record-nav input').fill('064');
+          const options={format:'A4',printBackground:true,margin:{top:'12mm',bottom:'12mm',left:'10mm',right:'10mm'}};
+          const dense=await page.pdf(options);
+          await page.locator('#print-details').check();
+          const details=await page.pdf(options);
+          const densePages=pageCount(dense),detailPages=pageCount(details);
+          assert.ok(densePages>0&&detailPages>0,'PDF page dictionaries not found');
+          assert.ok(densePages<detailPages,'complete matrix should be denser than individual sheets');
+          console.log('PASS chromium native clipboard and PDF generation; A4 matrix/detail pages',densePages,detailPages);
         } finally { await actual.close(); }
       }
       const nojs = await browser.newContext({javaScriptEnabled:false,offline:true});
@@ -379,7 +513,12 @@ try {
         await page.goto(pathToFileURL(lazyReport).href);
         assert.equal(await page.locator('button[data-lazy]:visible').count(),0);
         assert.equal(await page.locator('pre:visible').count(),5);
-        console.log('PASS',name,'no JavaScript');
+        await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
+        const volumes=page.locator('article[data-operation=describe_volumes]').first();
+        assert.equal(await volumes.locator('.record-detail:visible').count(),65);
+        assert.ok(await volumes.locator('pre').isVisible());
+        assert.equal(await volumes.locator('.record-nav').isVisible(),false);
+        console.log('PASS',name,'no JavaScript, all 65 records and canonical raw');
       } finally { await nojs.close(); }
     } finally { await browser.close(); }
   }

@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 BASELINE = "c456f64255d55501ebad70bd8942590440d0826c"
 MAX_FILE = 16 * 1024 * 1024
 MAX_JSON_STRUCTURAL = 1_000_000
@@ -25,6 +25,9 @@ MAX_PRETTY = 32 * 1024 * 1024
 MAX_RENDERED = 128 * 1024 * 1024
 MAX_VIEW_SOURCE = 128 * 1024
 MAX_VIEW_NODES = 256
+MAX_RECORD_NODES = 4096
+MAX_RECORD_BYTES = 512 * 1024
+MAX_RECORDS = 250
 MAX_VIEW_BYTES = 128 * 1024
 MAX_VIEW_TOTAL_NODES = 24000
 MAX_VIEW_TOTAL_BYTES = 8 * 1024 * 1024
@@ -56,6 +59,7 @@ class Entry:
     error: str = ""
     metadata: bool = False
     view_nodes: int = 0
+    record_shape: bool = False
 
 
 def pairs(items):
@@ -113,7 +117,7 @@ def json_string(value):
     return json.dumps(value, ensure_ascii=False).encode("utf-8", "backslashreplace").decode("utf-8")
 
 
-def pretty(value, *, with_node_count=False):
+def pretty(value, *, with_node_count=False, count_limit=MAX_VIEW_NODES):
     """Bound formatting expansion and optionally count values for view eligibility."""
     pieces, size, nodes = [], 0, 0
 
@@ -126,7 +130,7 @@ def pretty(value, *, with_node_count=False):
 
     def visit(item, depth):
         nonlocal nodes
-        if with_node_count and nodes <= MAX_VIEW_NODES:
+        if with_node_count and nodes <= count_limit:
             nodes += 1
         if depth > MAX_DEPTH:
             raise ValueError("JSON nesting limit exceeded")
@@ -243,7 +247,12 @@ def read_snapshot(root):
                         if len(raw) > MAX_FILE:
                             e.error = "Input file byte limit exceeded"
                         else:
-                            e.value, e.view_nodes = pretty(parse(raw), with_node_count=True)
+                            value = parse(raw)
+                            try:
+                                e.record_shape = bool(plan_records(value, e))
+                                e.value, e.view_nodes = pretty(value, with_node_count=True, count_limit=MAX_RECORD_NODES if e.record_shape else MAX_VIEW_NODES)
+                            finally:
+                                del value
                             rendered += len(esc(e.value))
                             if rendered > MAX_RENDERED:
                                 raise InvalidSnapshot("Snapshot rendered size limit exceeded")
@@ -273,9 +282,9 @@ STYLE = """*{box-sizing:border-box}body{font:16px system-ui,sans-serif;max-width
 
 VIEW_LABELS = {
     "en": ("Parameters", "Compact table", "Raw JSON", "Structured view unavailable within display limits; complete JSON shown.",
-           "Print uses complete JSON for the selected results.", "object", "array", "Root value", "View"),
+           "Print uses complete matrices or parameter sheets where available; otherwise complete raw JSON.", "object", "array", "Root value", "View"),
     "ja": ("設定項目", "一覧表", "元のJSON", "表示上限のため構造化表示を省略し、完全なJSONを表示しています。",
-           "印刷には絞り込み結果の完全なJSONを使用します。", "オブジェクト", "配列", "ルート値", "表示形式"),
+           "印刷は全設定項目の一覧表または個別設定表を使用し、上限を超えた結果は完全な元のJSONを使用します。", "オブジェクト", "配列", "ルート値", "表示形式"),
 }
 
 SCOPE_SCRIPT = r"""function scope(){const shown=cards.filter(c=>!c.hidden),diagnostics=shown.filter(c=>c.classList.contains('error')).length;
@@ -306,6 +315,13 @@ COMPACT_SCOPE_SCRIPT = (COMPACT_BEGIN + SCOPE_SCRIPT + COMPACT_APPLY
 
 
 STYLE += """article{min-width:0}.view-controls{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0}.view-controls button[aria-pressed=true]{font-weight:bold;border:2px solid #40536c}.params{display:grid;grid-template-columns:minmax(0, min(36%,16rem)) minmax(0,1fr);margin:.25rem 0;border-top:1px solid #d9dce2}.params dt,.params dd{min-width:0;margin:0;padding:.35rem .5rem;border-bottom:1px solid #d9dce2;overflow-wrap:anywhere}.params dt{font-family:ui-monospace,monospace;background:#f0f2f5}.params dd code,.structured code,.compact code{white-space:pre-wrap;overflow-wrap:anywhere;font:13px ui-monospace,monospace}.params details{min-width:0}.params details .params{grid-template-columns:minmax(0,1fr);margin-left:.25rem}.table-scroll{overflow:auto;max-width:100%}.compact table{border-collapse:collapse;width:100%}.compact th,.compact td{border:1px solid #d9dce2;text-align:left;padding:.4rem;vertical-align:top;overflow-wrap:anywhere}.lazy-nav{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}.print-note,.print-scope{font-size:.85rem;overflow-wrap:anywhere}.print-scope{white-space:pre-wrap}.raw{overflow-wrap:anywhere}@media(max-width:520px){body{padding:.5rem}.params{grid-template-columns:minmax(0,1fr)}.params dt{border-bottom:0;padding:.25rem}.params dd{padding:.25rem 0}.params details .params{margin-left:0}}@media print{.structured,.compact,.view-controls{display:none!important}.raw[hidden]{display:block!important}}"""
+# Document-first presentation. The compact fallback has separate, unchanged CSS.
+STYLE += """header{border-top:6px solid #294765;padding:1.4rem}h1{color:#183b56}.document-subtitle{font-weight:600;color:#35536a;margin:.25rem 0}.chapter-index{background:#fff;border:1px solid #cbd5e1;padding:1rem;margin:1rem 0}.chapter-index ul{columns:2;padding-left:1.3rem;margin:.5rem 0}.chapter-index li{break-inside:avoid;overflow-wrap:anywhere;margin:.3rem 0}.chapter{color:#fff;background:#294765;padding:.6rem .8rem;margin:1.5rem 0 .6rem;font-size:1.1rem;overflow-wrap:anywhere}.chapter code{font-size:.85em}.provenance{font-size:.83rem;border-bottom:1px solid #d9dce2;padding-bottom:.5rem}article h2{font-size:1.2rem;color:#183b56;margin:.2rem 0}.record-title{background:#e7edf3;border-left:4px solid #294765;color:#183b56;padding:.55rem;margin:1rem 0 .3rem;font-size:1rem;overflow-wrap:anywhere}.record-title code{font-weight:normal}.sheet{width:100%;border-collapse:collapse;table-layout:fixed;margin:.4rem 0 1rem;font-size:.9rem}.sheet th,.sheet td{border:1px solid #bac9d5;padding:.45rem .6rem;vertical-align:top;text-align:left;overflow-wrap:anywhere}.sheet thead th{background:#294765;color:white}.sheet thead th:first-child{width:42%}.sheet tbody th{background:#eef3f7;font-weight:500}.sheet .group th{background:#dae5ee;color:#183b56;font-weight:600}.sheet .field-path{display:block;color:#475569;font-size:.78rem;font-weight:normal}.sheet .field-path code{font-size:inherit}.sheet .literal{color:#182b3b}.sheet code,.record-title code{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:520px){header{padding:.8rem}.chapter-index ul{columns:1}.sheet th,.sheet td{padding:.3rem}.sheet thead th:first-child{width:46%}.sheet code{font-size:12px}}@media print{.chapter-index,.lazy,.compact,.view-controls{display:none!important}.chapter{color:#183b56;background:white;border-bottom:2px solid #294765;padding:0;break-after:avoid}.record-title{break-after:avoid}.sheet thead{display:table-header-group}.sheet tr{break-inside:avoid}.sheet thead th{background:white;color:#183b56}.structured[data-view-panel=parameters]{display:block!important}.structured[data-view-panel=parameters]~pre.raw{display:none!important}}"""
+STYLE += """body.enhanced:not(.technical) .field-path{display:none}.record-title .field-path{display:block;font-weight:400;font-size:.8rem}.field-key{display:block;font-size:.78rem;color:#475569}.display-label{white-space:pre-wrap;overflow-wrap:anywhere}.chapter-index{max-height:16rem;overflow:auto}.chapter-index a:focus-visible,.record-list a:focus-visible{outline:2px solid #1459a6}.controls{gap:.3rem;align-items:end}.controls label{min-width:0}.controls button,.record-nav button,.view-controls button,article>button{border:1px solid #93a5b5;border-radius:.3rem;background:white;color:#183b56}.view-controls button[aria-pressed=true]{background:#294765;color:#fff}.record-list{border:1px solid #cbd5e1;border-radius:.35rem;padding:.7rem;margin:.7rem 0}.record-list h3{margin:.2rem 0}.record-list table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.85rem}.record-list th,.record-list td{border:1px solid #cbd5e1;padding:.4rem;text-align:left;overflow-wrap:anywhere}.record-list th{background:#e7edf3}.record-list a{color:#1459a6}.record-list a[aria-current=true]{font-weight:bold;text-decoration:underline}.record-nav{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:.4rem 0}.record-nav label{flex:1;min-width:9rem}.record-detail{scroll-margin-top:1rem}.print-record-heading{display:none}.source-wrapper{border-left:3px solid #a9bbca;padding-left:.5rem}.record-count{font-size:.85rem;color:#475569}.no-results{padding:1rem;border:1px solid #cbd5e1;background:white}.chapter-index summary{color:#183b56}.sheet .group th{white-space:pre-wrap}.sheet tbody th{font-weight:500}.sheet .literal{font-size:14px}.sheet .field-path{font-size:.75rem}.record-title{scroll-margin-top:.5rem}@media(max-width:520px){.record-list{padding:.35rem}.record-list th,.record-list td{padding:.25rem}.record-list table{font-size:.75rem}.sheet .literal{font-size:12px}.chapter-index{max-height:12rem}.controls label{flex:1 1 40%}}@media print{.record-list,.record-nav,.no-results{display:none!important}.record-detail[hidden]{display:block!important}.print-record-heading{display:table-row!important}.sheet .field-path{display:block!important;font-size:7.5pt}.sheet .literal{font-size:9pt}.record-title{margin:.6rem 0 .2rem}.sheet th,.sheet td{padding:.22rem}.sheet tr{break-inside:auto}.sheet .group{break-after:avoid}.sheet thead{break-after:avoid}.chapter{break-after:avoid}.record-detail{break-inside:auto}.record-title .field-path{display:block!important}.chapter-index{display:none!important}}"""
+STYLE += """body.enhanced:not(.technical) .technical-wrapper{display:none}.record-title .field-path{white-space:pre-wrap}.record-title .field-path code{font-size:inherit}.record-list thead th:first-child{width:48%}.record-list td{white-space:pre-wrap}.record-list a{overflow-wrap:anywhere}.controls input[type=search]{width:min(22rem,100%)}@media print{.technical-wrapper{display:block!important}.print-record-heading th{font-size:9pt;text-align:left;white-space:pre-wrap}.record-title{break-after:avoid}.sheet{break-inside:auto}.sheet td{overflow-wrap:anywhere}}"""
+STYLE += """body{max-width:1480px}.report-layout{display:grid;grid-template-columns:minmax(13rem,20%) minmax(0,1fr);gap:1.2rem;align-items:start}.report-layout main{min-width:0}.chapter-index{position:sticky;top:.75rem;max-height:calc(100vh - 1.5rem);overflow:auto;margin:0;align-self:start}.chapter-index ul{columns:1;padding-left:1rem}.chapter-index>ul{list-style:none;padding:0}.chapter-index>ul>li{border-bottom:1px solid #d9e2ea;padding:.5rem 0}.chapter-index a{text-decoration:none;display:block;color:#264e70}.chapter-index a:hover{text-decoration:underline}.chapter-index details{margin-top:.3rem;font-size:.82rem}.chapter-index details summary{font-size:.82rem;font-weight:500}.chapter-index details a{font-size:.8rem}.chapter:first-child{margin-top:0}.report-layout article{scroll-margin-top:1rem}.chapter{scroll-margin-top:1rem}@media(max-width:900px){.report-layout{display:block}.chapter-index{position:static;max-height:15rem;margin:1rem 0}.chapter:first-child{margin-top:1rem}}@media print{.report-layout{display:block}.report-layout main{display:block}.chapter-index{display:none!important}body{max-width:none}}"""
+STYLE += """.print-source{display:block;font-weight:400;font-size:8pt;overflow-wrap:anywhere;white-space:pre-wrap}@media print{header{padding:.5rem .7rem;margin:0 0 .5rem}header p{margin:.3rem 0;font-size:9pt}header h1{font-size:19pt}article{padding:.5rem;margin:.4rem 0;border-radius:0}.record-detail>.record-title,.generic-record>.record-title,.source-wrapper>.record-title{display:none!important}[data-print-short]{break-inside:avoid;page-break-inside:avoid}.print-record-heading th{background:#e7edf3!important}.sheet .print-record-heading th{border:1px solid #bac9d5}.sheet{margin:.4rem 0 .8rem}.sheet tr{break-inside:avoid}.sheet tr.long-value,.sheet td{break-inside:auto}.sheet .field-key{font-size:8pt}body.enhanced:not(.technical) .sheet .field-path{display:none!important}.sheet .group{break-after:avoid}}"""
+STYLE += """.matrix-heading th{background:#e7edf3;color:#183b56}.compact[data-complete-matrix] table{table-layout:auto;font-size:.85rem}.compact[data-complete-matrix] col.matrix-ordinal{width:2rem}.compact[data-complete-matrix] td code{overflow-wrap:anywhere;white-space:pre-wrap}.compact[data-complete-matrix] tbody th{font-weight:400;white-space:nowrap}@media print{body:not(.print-details) article:has(>.compact[data-complete-matrix])>.structured{display:none!important}body:not(.print-details) article>.compact[data-complete-matrix]{display:block!important}.compact[data-complete-matrix] .table-scroll{overflow:visible}.compact[data-complete-matrix] thead{display:table-header-group}.compact[data-complete-matrix] tr{break-inside:avoid}.compact[data-complete-matrix] code{font-size:8pt}.compact[data-complete-matrix] td,.compact[data-complete-matrix] th{padding:.22rem}.compact[data-complete-matrix] thead th{background:#e7edf3!important}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -314,7 +330,7 @@ const ja=document.documentElement.lang==='ja', L=ja?{
 }:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
 let active=null;
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
-""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}scope();}
+""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=cards[Number(e.dataset.fileLink)-1].hidden;document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();}
 function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
 function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,'raw');b.textContent=L.browse;c.querySelector('.view-fallback').hidden=false;}
 // Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
@@ -381,13 +397,36 @@ function startLazy(c,b){
   choose(c,'lazy');b.textContent=L.raw;c.querySelector('.view-fallback').hidden=true;
  }catch(_){closeLazy();failed();}
 }
+function setupRecords(c){
+ const list=c.querySelector('.record-list');if(!list)return;
+ const rows=[...list.querySelectorAll('tbody tr')],details=[...c.querySelectorAll('.record-detail')],nav=list.querySelector('.record-nav');
+ const input=nav.querySelector('input'),prev=nav.querySelector('[data-prev]'),next=nav.querySelector('[data-next]'),status=nav.querySelector('[role=status]');
+ let selected=0,offset=0,matches=rows.map((_,i)=>i);
+ function show(i){selected=i;details.forEach((d,j)=>d.hidden=j!==i);rows.forEach((r,j)=>{const a=r.querySelector('a');if(j===i)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});}
+ function page(){const visible=new Set(matches.slice(offset,offset+25));rows.forEach((r,i)=>r.hidden=!visible.has(i));prev.disabled=offset===0;next.disabled=offset+25>=matches.length;
+ status.textContent=matches.length?(offset+1)+'–'+Math.min(offset+25,matches.length)+' / '+matches.length:(ja?'該当なし':'No matches');}
+ // Search contract: only explicit model-backed record term regions.
+ // Do not derive search scope from CSS classes, print headers or controls.
+ const terms=details.map(d=>[...d.querySelectorAll('[data-record-term]')].map(t=>t.textContent.toLowerCase()));
+ function find(){const term=input.value.toLowerCase();matches=rows.map((_,i)=>i).filter(i=>!term||terms[i].some(t=>t.includes(term)));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
+ function restoreHash(){const i=details.findIndex(d=>'#'+d.id===location.hash);if(i<0)return;if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();}
+ // Screen selection is local state, not browser navigation. The href
+ // remains usable for copied links, new tabs, and no-JS documents.
+ for(const [i,r] of rows.entries())r.querySelector('a').addEventListener('click',e=>{
+  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();show(i);details[i].scrollIntoView({block:'start'});
+ });
+ input.addEventListener('input',find);prev.onclick=()=>{offset=Math.max(0,offset-25);page()};next.onclick=()=>{offset+=25;page()};
+ nav.hidden=false;show(0);page();restoreHash();
+}
 for(const c of cards){
+ setupRecords(c);
  const controls=c.querySelector('.view-controls');
  if(controls){controls.hidden=false;for(const b of controls.querySelectorAll('button'))b.addEventListener('click',()=>choose(c,b.dataset.view));choose(c,'parameters');}
  const lazy=c.querySelector('button[data-lazy]');if(lazy){lazy.hidden=false;lazy.addEventListener('click',()=>startLazy(c,lazy));}
 }
 function showRaw(b){const c=b.parentElement;if(active&&active.c===c)closeLazy();choose(c,'raw');}
-document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
+document.body.classList.add('enhanced');document.querySelector('#print-details').addEventListener('change',e=>document.body.classList.toggle('print-details',e.target.checked));document.querySelector('#technical').addEventListener('change',e=>document.body.classList.toggle('technical',e.target.checked));document.querySelector('#reset').addEventListener('click',()=>{q.value='';filters.forEach(f=>f.value='');apply();q.focus()});document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
 """ + COPY_SCRIPT + "})();"
 
 
@@ -395,10 +434,177 @@ class ViewLimit(ValueError):
     pass
 
 
-def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES):
-    """Generate a bounded, shape-based hierarchy and optional homogeneous scalar table."""
+# Presentation definitions are optional; they never determine identity,
+# collection completeness, or which source values are retained.
+@dataclass(frozen=True)
+class ResourcePresentation:
+    en: str
+    ja: str
+    identifier: str
+    record_path: tuple
+    overview: tuple
+
+    def __post_init__(self):
+        path = self.record_path
+        if path != (None,) and not (len(path) == 3 and path[0] is None
+                                   and isinstance(path[1], str) and path[1]
+                                   and path[2] is None):
+            raise ValueError("Unsupported presentation record path")
+
+    def label(self, lang):
+        return self.ja if lang == "ja" else self.en
+
+    @property
+    def wrapper_key(self):
+        # Supported source adapters: root object array, or root array of
+        # wrapper objects with a single named child object array.
+        return self.record_path[1] if len(self.record_path) == 3 else None
+
+
+RESOURCE_PRESENTATIONS = {
+    ("ec2", "describe_vpcs"): ResourcePresentation("VPC", "VPC", "VpcId", (None,), ("CidrBlock", "State")),
+    ("ec2", "describe_subnets"): ResourcePresentation("Subnet", "サブネット", "SubnetId", (None,), ("CidrBlock", "AvailabilityZone")),
+    ("ec2", "describe_security_groups"): ResourcePresentation("Security group", "セキュリティグループ", "GroupId", (None,), ("GroupName", "VpcId")),
+    ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size")),
+    ("ec2", "describe_instances"): ResourcePresentation("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None), ("InstanceType", "PrivateIpAddress")),
+    ("rds", "describe_db_instances"): ResourcePresentation("DB instance", "DBインスタンス", "DBInstanceIdentifier", (None,), ("Engine", "DBInstanceClass")),
+    ("s3", "list_buckets"): ResourcePresentation("Bucket", "バケット", "Name", (None,), ("CreationDate",)),
+    ("iam", "list_roles"): ResourcePresentation("IAM role", "IAMロール", "RoleName", (None,), ("Path",)),
+    ("lambda", "list_functions"): ResourcePresentation("Lambda function", "Lambda関数", "FunctionName", (None,), ("Runtime", "MemorySize")),
+}
+
+
+def presentation(entry):
+    return RESOURCE_PRESENTATIONS.get((entry.service, entry.operation)) if entry is not None else None
+
+
+SERVICE_LABELS = {"ec2": "Amazon EC2 / VPC", "rds": "Amazon RDS",
+                  "s3": "Amazon S3", "iam": "AWS IAM", "lambda": "AWS Lambda"}
+FIELD_JA = {"VpcId": "VPC ID", "CidrBlock": "CIDRブロック", "State": "状態",
+            "SubnetId": "サブネットID", "AvailabilityZone": "アベイラビリティゾーン",
+            "InstanceId": "インスタンスID", "InstanceType": "インスタンスタイプ",
+            "PrivateIpAddress": "プライベートIP", "PublicIpAddress": "パブリックIP",
+            "GroupId": "セキュリティグループID", "GroupName": "グループ名",
+            "DBInstanceIdentifier": "DBインスタンス識別子", "Engine": "エンジン",
+            "DBInstanceClass": "DBインスタンスクラス", "AllocatedStorage": "割当ストレージ",
+            "MultiAZ": "マルチAZ", "StorageEncrypted": "ストレージ暗号化",
+            "PubliclyAccessible": "パブリックアクセス", "BackupRetentionPeriod": "バックアップ保持期間",
+            "RoleName": "ロール名", "FunctionName": "関数名", "Runtime": "ランタイム",
+            "MemorySize": "メモリサイズ", "Timeout": "タイムアウト", "Name": "名前",
+            "VolumeId": "ボリュームID", "VolumeType": "ボリュームタイプ", "Encrypted": "暗号化", "Size": "サイズ", "CreationDate": "作成日時", "Path": "パス"}
+
+
+def complete_matrix(value, maximum=MAX_RECORDS):
+    if not isinstance(value, list) or not 2 <= len(value) <= maximum:
+        return False
+    if not all(isinstance(row, dict) and row for row in value):
+        return False
+    keys = list(value[0])
+    return (len(keys) <= 6 and all(len(json_string(k)) <= 80 for k in keys)
+            and all(set(row) == set(keys) and all(
+                not isinstance(v, (list, dict)) and len(pretty(v)) <= 80
+                for v in row.values()) for row in value))
+
+
+@dataclass(frozen=True)
+class ObservedRecord:
+    # Exact source path is authoritative; ordinal is presentation only.
+    path: tuple
+    value: dict
+
+
+@dataclass(frozen=True)
+class RecordPlan:
+    records: tuple
+    overview: tuple
+    wrapper_key: object = None
+
+
+def plan_records(value, entry):
+    """Bounded, transient source references; no HTML or inferred identities."""
+    if entry is None:
+        return None
+    rule = presentation(entry)
+    if rule is None:
+        if complete_matrix(value, MAX_RECORDS) and len(value) >= 10:
+            return RecordPlan(tuple(ObservedRecord((i,), v) for i, v in enumerate(value)),
+                              tuple(value[0])[:2])
+        return None
+    if not isinstance(value, list) or not value or not all(isinstance(v, dict) for v in value):
+        return None
+    key = rule.wrapper_key
+    if key is not None:
+        if not all(isinstance(v.get(key), list) and all(isinstance(x, dict) for x in v[key]) for v in value):
+            return None
+        count = sum(len(v[key]) for v in value)
+        if not 1 <= count <= MAX_RECORDS:
+            return None
+        records = tuple(ObservedRecord((i, key, j), x)
+                        for i, v in enumerate(value) for j, x in enumerate(v[key]))
+    else:
+        if len(value) > MAX_RECORDS:
+            return None
+        records = tuple(ObservedRecord((i,), v) for i, v in enumerate(value))
+    return RecordPlan(records, rule.overview, key)
+
+
+def container(value):
+    return isinstance(value, (dict, list)) and bool(value)
+
+
+def parameter_nodes(value, path=()):
+    """Preorder traversal, preserving original keys, order, types and paths."""
+    yield path, value
+    if container(value):
+        for key, child in (value.items() if isinstance(value, dict) else enumerate(value)):
+            yield from parameter_nodes(child, path + (key,))
+
+
+def field_path(path):
+    # Explicit, unambiguous JSON bracket notation; keys and indexes differ.
+    return "$" + "".join("[" + (json_string(k) if isinstance(k, str) else str(k)) + "]" for k in path)
+
+
+def resource_rule(entry, path):
+    rule = presentation(entry)
+    if rule and len(path) == len(rule.record_path) and all(
+            isinstance(k, int) if expected is None else k == expected
+            for k, expected in zip(path, rule.record_path)):
+        return rule
+    return None
+
+
+def parameter_label(entry, path, lang, root, localized=True):
+    key = path[-1] if path else None
+    label = root if key is None else (key if isinstance(key, str) else f"[{key}]")
+    if isinstance(key, str) and (not key or key != key.strip() or any(ord(ch) < 32 for ch in key)):
+        label = json_string(key)
+    if localized and lang == "ja" and isinstance(key, str) and resource_rule(entry, path[:-1]):
+        label = FIELD_JA.get(key, label)
+    return label
+
+
+def observed_heading(entry, value, path, lang, ordinal=None):
+    rule = resource_rule(entry, path)
+    ordinal = ordinal if ordinal is not None else (path[-1] + 1 if path and isinstance(path[-1], int) else None)
+    label = rule.label(lang) if rule and isinstance(value, dict) else ("レコード" if lang == "ja" else "Record")
+    label += f" {ordinal}" if ordinal is not None else ""
+    ident = value.get(rule.identifier) if rule and isinstance(value, dict) else None
+    if isinstance(ident, str) and ident and len(ident) <= 120:
+        label += " · " + json_string(ident)
+    return label
+
+
+_UNPLANNED = object()
+
+
+def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0, record_plan=_UNPLANNED):
+    """Complete document-first sheets with exact paths and bounded optional table."""
     _, _, _, _, _, obj, arr, root, _ = VIEW_LABELS[lang]
     fragments, nodes, size = [], 0, 0
+    ja = lang == "ja"
+    settings = "設定項目" if ja else "Parameter"
+    setting_value = "設定値" if ja else "Value"
 
     def emit(fragment):
         nonlocal size
@@ -413,56 +619,170 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         if nodes > node_limit:
             raise ViewLimit()
 
-    def container(v):
-        return isinstance(v, (dict, list)) and bool(v)
-
     def literal(v):
         return esc(pretty(v))
 
-    def members(v):
-        emit('<dl class="params">')
-        for key, child in (v.items() if isinstance(v, dict) else enumerate(v)):
-            label = json_string(key) if isinstance(key, str) else f"[{key}]"
-            emit(f'<dt><code>{esc(label)}</code></dt><dd>')
-            visit(child)
-            emit('</dd>')
-        emit('</dl>')
+    def path_markup(path):
+        return f'<small class="field-path"><code>{esc(field_path(path))}</code></small>'
 
-    def visit(v):
+    def record_heading(v, path, ordinal=None):
+        return esc(observed_heading(entry, v, path, lang, ordinal))
+
+    base_path = ()
+
+    def table_start(heading=None, path=(), searchable=False):
+        emit('<table class="sheet"><thead>')
+        if heading:
+            source = (entry.path + " · " if entry is not None else "") + field_path(path)
+            emit(f'<tr class="print-record-heading"><th colspan="2">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
+        search = ' data-record-term' if searchable else ""
+        emit(f'<tr><th scope="col">{settings}</th><th scope="col">{setting_value}</th></tr></thead><tbody{search}>')
+
+    def table_end():
+        emit('</tbody></table>')
+    def short_attr(v):
+        # Small, ordinary records should stay together on paper; large text
+        # and complex records may span pages with their repeating header.
+        text, n = pretty(v, with_node_count=True, count_limit=24)
+        return ' data-print-short' if n <= 24 and len(text) <= 1500 else ""
+
+
+    def members(v, path):
+        for child_path, child in parameter_nodes(v, path):
+            if child_path != path:
+                visit(child, child_path)
+
+    def visit(v, path):
         charge()
+        key = path[-1] if path else None
+        label = parameter_label(entry, path, lang, root, localized=not container(v))
         if container(v):
             kind = obj if isinstance(v, dict) else arr
-            emit(f'<details><summary>{kind} · {len(v)}</summary>')
-            members(v)
-            emit('</details>')
+            relative = path[len(base_path):]
+            context = field_path(relative)[1:] if len(relative) > 1 else str(label)
+            emit(f'<tr class="group"><th colspan="2"><span class="display-label">{esc(context)}</span> · {kind} ({len(v)}){path_markup(path)}</th></tr>')
         else:
-            emit(f'<code class="literal">{literal(v)}</code>')
+            original = (f'<small class="field-key">{esc(key)}</small>' if isinstance(key, str) and label != key else "")
+            rendered = literal(v)
+            long_attr = ' class="long-value"' if len(rendered) > 800 else ""
+            emit(f'<tr{long_attr}><th scope="row"><span class="display-label">{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal">{rendered}</code></td></tr>')
 
     emit('<section class="structured" data-view-panel="parameters">')
-    if container(value):
+    plan = plan_records(value, entry) if record_plan is _UNPLANNED else record_plan
+    records = plan.records if plan else ()
+    if records:
+        fields = plan.overview
+        wrapper_key = plan.wrapper_key
+        emit(f'<div class="record-list"><h3>{("取得レコード一覧" if ja else "Observed records")} · {len(records)}</h3>')
+        emit(f'<p class="record-count">{("一覧内検索は各レコードの設定項目・値が対象。取得元は全体検索で確認。印刷は選択中の入力ファイル全体。" if ja else "List search covers record fields and values; use report search for provenance. Print includes all records of selected input files.")}</p>')
+        emit(f'<div class="record-nav" hidden><label>{("一覧内検索" if ja else "Search records")}<input type="search"></label><button type="button" data-prev>{("前へ" if ja else "Previous")}</button><span role="status"></span><button type="button" data-next>{("次へ" if ja else "Next")}</button></div>')
+        emit(f'<table><thead><tr><th scope="col">{("識別子・レコード" if ja else "Identifier / record")}</th>')
+        for key in fields:
+            emit(f'<th scope="col">{esc(FIELD_JA.get(key, key) if ja and presentation(entry) is not None else key)}</th>')
+        emit('</tr></thead><tbody>')
+        for i, observed in enumerate(records):
+            v, path = observed.value, observed.path
+            charge()
+            emit(f'<tr><th scope="row"><a href="#record-{article_id}-{i}">{record_heading(v, path, i+1)}</a></th>')
+            for key in fields:
+                if key not in v:
+                    cell = "キーなし" if ja else "Not present"
+                elif isinstance(v[key], (dict, list)) or len(pretty(v[key])) > 120:
+                    cell = "詳細参照" if ja else "See detail"
+                else:
+                    cell = literal(v[key])
+                emit(f'<td>{cell}</td>')
+            emit('</tr>')
+        emit('</tbody></table></div>')
+        charge()  # root list
+        if wrapper_key is not None:
+            for i, wrapper in enumerate(value):
+                charge()  # wrapper object
+                charge()  # Instances list, including empty
+                # Preserve every other wrapper field; no duplicate instances.
+                base_path = (i,)
+                wrapper_class = "source-wrapper technical-wrapper" if len(wrapper) == 1 and wrapper[wrapper_key] else "source-wrapper"
+                wrapper_heading = f'{("取得元レコード" if ja else "Source record")} {i+1}'
+                emit(f'<section class="{wrapper_class}"><h3 class="record-title">{wrapper_heading}{path_markup((i,))}</h3>')
+                table_start(wrapper_heading, (i,))
+                emit(f'<tr class="group"><th colspan="2">{esc(wrapper_key)} · {arr} ({len(wrapper[wrapper_key])}){path_markup((i,wrapper_key))}</th></tr>')
+                for key, child in wrapper.items():
+                    if key != wrapper_key:
+                        for child_path, node in parameter_nodes(child, (i, key)):
+                            visit(node, child_path)
+                table_end()
+                emit('</section>')
+        for i, observed in enumerate(records):
+            v, path = observed.value, observed.path
+            heading = record_heading(v, path, i+1)
+            emit(f'<section class="record-detail" id="record-{article_id}-{i}"{short_attr(v)}><h3 class="record-title" data-record-term>{heading}{path_markup(path)}</h3>')
+            base_path = path
+            table_start(heading, path, searchable=True)
+            if container(v):
+                charge()
+                members(v, path)
+            else:
+                visit(v, path)
+            table_end()
+            emit('</section>')
+    elif isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
         charge()
-        members(value)
+        # One bordered sheet per observed root record, no hidden wrapper.
+        for i, v in enumerate(value):
+            path = (i,)
+            heading = record_heading(v, path)
+            emit(f'<section class="generic-record"{short_attr(v)}><h3 class="record-title">{heading}{path_markup(path)}</h3>')
+            base_path = path
+            table_start(heading, path)
+            if container(v):
+                charge()
+                members(v, path)
+            else:
+                visit(v, path)
+            table_end()
+            emit('</section>')
     else:
-        emit(f'<dl class="params"><dt>{root}</dt><dd>')
-        visit(value)
-        emit('</dd></dl>')
+        table_start()
+        if container(value):
+            charge()
+            members(value, ())
+        else:
+            visit(value, ())
+        table_end()
     emit('</section>')
     # A table is optional. Its eligibility is structural, never service-specific.
     table = False
-    if isinstance(value, list) and 2 <= len(value) <= 30 and all(isinstance(x, dict) and x for x in value):
+    if complete_matrix(value, MAX_RECORDS if records else 30):
         keys = list(value[0])
-        table = (len(keys) <= 6 and all(len(json_string(k)) <= 80 for k in keys)
-                 and all(set(row) == set(keys) and all(not isinstance(v, (list, dict)) and len(pretty(v)) <= 80 for v in row.values()) for row in value))
+        table = True
         if table:
             checkpoint = len(fragments), nodes, size
             try:
-                emit('<section class="compact" data-view-panel="table" hidden><div class="table-scroll"><table><thead><tr>')
+                dense = bool(records and len(value) >= 10)
+                attr = ' data-complete-matrix' if dense else ""
+                emit(f'<section class="compact" data-view-panel="table"{attr} hidden><div class="table-scroll"><table>')
+                if dense:
+                    emit('<colgroup><col class="matrix-ordinal">' + '<col>' * len(keys) + '</colgroup>')
+                emit('<thead>')
+                if dense:
+                    caption = ("全設定項目一覧" if ja else "Complete parameter matrix")
+                    source = entry.path if entry else ""
+                    emit(f'<tr class="matrix-heading"><th colspan="{len(keys)+1}">{caption} · {len(value)}<small class="print-source">{esc(source)}</small></th></tr>')
+                emit('<tr>')
+                if dense:
+                    charge()
+                    emit('<th scope="col">#</th>')
                 for key in keys:
                     charge()
-                    emit(f'<th scope="col"><code>{esc(json_string(key))}</code></th>')
+                    label = (FIELD_JA.get(key) if dense and ja and entry and presentation(entry) is not None else None)
+                    friendly = f'<span class="display-label">{esc(label)}</span><br>' if label and label != key else ""
+                    emit(f'<th scope="col">{friendly}<code>{esc(json_string(key))}</code></th>')
                 emit('</tr></thead><tbody>')
-                for row in value:
+                for i, row in enumerate(value, 1):
                     emit('<tr>')
+                    if dense:
+                        charge()
+                        emit(f'<th scope="row">{i}</th>')
                     for key in keys:
                         charge()
                         emit(f'<td><code>{literal(row[key])}</code></td>')
@@ -495,6 +815,7 @@ def _render(entries, root_name, lang, allow_structured):
     size = 0
     view_nodes = view_bytes = 0
     parameters, compact, raw_label, fallback, print_note, _, _, _, view_label = VIEW_LABELS[lang]
+    copy = "元のJSONをコピー／選択" if lang == "ja" else "Copy / select source JSON"
     if metadata_only(entries):
         warning += (" Only metadata paths observed; no API result files. Coverage is unknown."
                     if lang == "en" else " メタデータのパスのみ確認。API結果ファイルはありません。収集範囲は不明です。")
@@ -510,37 +831,81 @@ def _render(entries, root_name, lang, allow_structured):
     for fragment in [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
            f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
            f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{STYLE}</style></head><body>',
-           f'<header><h1>{esc(title)}</h1><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
+           f'<header><h1>{esc(title)}</h1><p class="document-subtitle">{("構成パラメータシート" if lang == "ja" else "Configuration parameter sheets")}</p><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
            f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
-           f'<p class="print-note">{esc(print_note)}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(entries)) + "/" + str(len(entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
+           f'<p class="print-note">{esc(print_note)}</p><p class="muted">{("検索・絞り込みは入力ファイル単位。コピーは元のJSON全体。" if lang == "ja" else "Report search and filters select input files. Copy uses the complete source JSON.")}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(entries)) + "/" + str(len(entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
         append(fragment)
     for key, label in (("account", account), ("region", region), ("service", service), ("operation", "API")):
         append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
         for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
             append(f'<option value="{esc(val)}">{esc(unknown if val == "~unknown" else val)}</option>')
         append('</select></label>')
-    append('</div></header>')
+    append(f'<label><input id="technical" type="checkbox">{("技術情報を表示" if lang == "ja" else "Show technical paths")}</label><label><input id="print-details" type="checkbox">{("印刷は個別設定表" if lang == "ja" else "Print individual sheets")}</label><button id="reset" type="button">{("絞り込み解除" if lang == "ja" else "Reset filters")}</button></div></header>')
+    append(f'<p id="no-results" class="no-results" role="status" hidden>{("一致する入力ファイルがありません。" if lang == "ja" else "No matching input files.")}</p>')
     if not entries:
         append(f'<p>{esc(empty)}</p>')
+    chapters = []
+    previous = None
     for e in entries:
+        key = (e.account, e.region, e.stamp, e.service, e.metadata)
+        if key != previous:
+            group_title = (meta if e.metadata else SERVICE_LABELS.get(e.service, e.service or invalid))
+            chapter_title = f'{account}: {e.account or unknown} · {("収集リージョン" if lang == "ja" else "Scan region")}: {e.region or unknown} · {group_title}'
+            chapters.append((chapter_title, []))
+            previous = key
+        chapters[-1][1].append(e)
+    if chapters:
+        index_label = "構成目次" if lang == "ja" else "Contents"
+        append(f'<div class="report-layout"><nav id="contents" class="chapter-index" aria-label="{index_label}"><strong>{index_label}</strong><ul>')
+        file_ids = {id(e): n for n, e in enumerate(entries, 1)}
+        for i, (chapter_title, group) in enumerate(chapters, 1):
+            append(f'<li data-chapter-link="{i}"><a href="#chapter-{i}">{esc(chapter_title)}</a>')
+            if len(group) > 1:
+                append(f'<details><summary>{len(group)} {("入力ファイル" if lang == "ja" else "input files")}</summary><ul>')
+                for e in group:
+                    n = file_ids[id(e)]
+                    rule = presentation(e)
+                    label = (rule.label(lang) + " · " if rule else "") + (e.operation or e.path)
+                    append(f'<li data-file-link="{n}"><a href="#file-{n}">{esc(label)}</a></li>')
+                append('</ul></details>')
+            append('</li>')
+        append('</ul></nav><main>')
+    chapter_for = {id(e): (i, chapter_title, e is group[0])
+                   for i, (chapter_title, group) in enumerate(chapters, 1) for e in group}
+    for article_id, e in enumerate(entries, 1):
+        i, chapter_title, first = chapter_for[id(e)]
+        if first:
+            append(f'<h2 class="chapter" id="chapter-{i}" data-chapter-heading="{i}">{i}. {esc(chapter_title)}</h2>')
         attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
         heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
-        append(f'<article {attrs} class="{"error" if e.error else ""}"><h2>{esc(heading)}</h2>')
+        rule = presentation(e)
+        if rule:
+            heading = rule.label(lang) + " · " + heading
+        append(f'<article id="file-{article_id}" {attrs} data-chapter="{i}" class="{"error" if e.error else ""}"><h2 aria-level="3">{esc(heading)}</h2>')
         append(f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
         if e.error:
             append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
         else:
             view = None
+            record_api = e.record_shape
+            per_nodes = max(MAX_VIEW_NODES, MAX_RECORD_NODES) if record_api else MAX_VIEW_NODES
+            per_bytes = max(MAX_VIEW_BYTES, MAX_RECORD_BYTES) if record_api else MAX_VIEW_BYTES
             if (allow_structured
-                    and e.view_nodes <= min(MAX_VIEW_NODES, MAX_VIEW_TOTAL_NODES - view_nodes)
+                    and e.view_nodes <= min(per_nodes, MAX_VIEW_TOTAL_NODES - view_nodes)
                     and len(e.value.encode("utf-8")) <= MAX_VIEW_SOURCE
                     and view_nodes < MAX_VIEW_TOTAL_NODES and view_bytes < MAX_VIEW_TOTAL_BYTES):
                 try:
-                    view = structured(parse(e.value.encode("utf-8")), lang,
-                                      min(MAX_VIEW_NODES, MAX_VIEW_TOTAL_NODES - view_nodes),
-                                      min(MAX_VIEW_BYTES, MAX_VIEW_TOTAL_BYTES - view_bytes))
+                    value = parse(e.value.encode("utf-8"))
+                    plan = plan_records(value, e)
+                    if not plan:
+                        per_nodes, per_bytes = MAX_VIEW_NODES, MAX_VIEW_BYTES
+                    view = structured(value, lang,
+                                      min(per_nodes, MAX_VIEW_TOTAL_NODES - view_nodes),
+                                      min(per_bytes, MAX_VIEW_TOTAL_BYTES - view_bytes), entry=e, article_id=article_id, record_plan=plan)
                 except ViewLimit:
                     pass
+                finally:
+                    value = plan = None
             if view:
                 markup, count, length, table = view
                 view_nodes += count
@@ -556,6 +921,8 @@ def _render(entries, root_name, lang, allow_structured):
                     append(f'<button type="button" data-lazy hidden>{esc(lazy_label)}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
             append(f'<button type="button" data-copy hidden>{esc(copy)}</button><pre class="raw" data-view-panel="raw">{esc(e.value)}</pre>')
         append('</article>')
+    if chapters:
+        append('</main></div>')
     append(f'<script>{SCRIPT}</script></body></html>')
     return "\n".join(out)
 

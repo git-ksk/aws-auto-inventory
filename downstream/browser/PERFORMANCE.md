@@ -2,9 +2,9 @@
 
 Before executing the benchmark, set this representative target: 1,000 distinct API result files, 20 records per file (20,000 fictional records), spread over 2 regions. These are records, not a claimed count of real AWS resources. The fixture contains nested JSON, tags, Japanese text and varying settings. Use a temporary directory; never upload the generated inventory.
 
-Local benchmark gates on the development Mac (headless browsers): generation <= 15 s, output <= 40 MiB, browser file:// load <= 20 s, search and reset <= 3 s each, Python peak RSS <= 512 MiB where measurable. Require exact file/card counts and exact search match count. Record actual input/output bytes, generation, open/search/reset duration, Python peak RSS, browser version, OS and machine memory. Browser RSS is not measured by this harness. Do not treat these targets as universal hardware guarantees or maximum supported snapshot size. CI runs browser functional tests; performance is a separate reproducible local acceptance run, to avoid variable hosted runner timing.
+Shared benchmark gates (headless browsers): generation <= 15 s, output <= 40 MiB, browser file:// load <= 20 s, search and reset <= 3 s each, Python peak RSS <= 512 MiB where measurable. Require exact file/card counts and exact search match count. Record actual input/output bytes, generation, open/search/reset duration, Python peak RSS, browser version, OS and machine memory. Browser RSS is not measured by this harness. Do not treat these targets as universal hardware guarantees or maximum supported snapshot size. Starting with 0.2.4, the existing Downstream CI runs both performance fixtures after browser functional tests using the same pinned installation and unchanged gates. GitHub-hosted timing varies; failures require investigation and are not silently retried or relaxed. Historical Mac measurements remain evidence for that host only.
 
-Run from downstream/browser after npm ci and installing the pinned Chromium and WebKit engines: npm run benchmark.
+The canonical CI entry point is npm run ci from downstream/browser after npm ci and installing both pinned browsers. Individual npm run benchmark and npm run benchmark -- --structured invocations remain available for targeted diagnosis; default to hosted CI for heavy runs.
 
 ## First measured run (2026-12-12)
 

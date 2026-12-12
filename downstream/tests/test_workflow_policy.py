@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Regression tests for the structural workflow-policy checker."""
+import json
 import shutil
 import subprocess
 import tempfile
@@ -31,10 +32,10 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("downstream-ci.yml", "    runs-on: ubuntu-24.04", "    permissions: write-all\n    runs-on: ubuntu-24.04"),
             ("downstream-ci.yml", "      - name: Run downstream unit tests\n", "      - name: Run downstream unit tests\n        if: false\n"),
             ("downstream-ci.yml", "    timeout-minutes: 30", "    continue-on-error: true\n    timeout-minutes: 30"),
-            ("downstream-ci.yml", "      - name: Run offline browser E2E\n", "      - name: Run offline browser E2E\n        continue-on-error: true\n"),
+            ("downstream-ci.yml", "      - name: Run offline browser E2E and performance gates\n", "      - name: Run offline browser E2E and performance gates\n        continue-on-error: true\n"),
             ("downstream-ci.yml", "runs-on: ubuntu-24.04", "runs-on: self-hosted"),
             ("downstream-ci.yml", "  pull_request:\n    branches: [main]", "  pull_request:\n    branches: [other]"),
-            ("downstream-ci.yml", "run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 57", "run: echo skipped"),
+            ("downstream-ci.yml", "run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 65", "run: echo skipped"),
             ("downstream-ci.yml", "  workflow-policy:", "  renamed-policy:"),
             ("downstream-ci.yml", "      - name: Audit locked test dependencies (fail closed)\n", "      - name: Audit locked test dependencies (fail closed)\n        if: false\n"),
             ("downstream-ci.yml", "      - name: Build and verify standalone distribution\n", "      - name: Build and verify standalone distribution\n        if: false\n"),
@@ -55,6 +56,14 @@ class WorkflowPolicyTests(unittest.TestCase):
                 file.write_text(original.replace(old, new, 1), encoding="utf-8")
                 result = self.check(root)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
+
+    def test_canonical_browser_suite_includes_both_performance_fixtures(self):
+        scripts = json.loads((ROOT / "downstream/browser/package.json").read_text(encoding="utf-8"))["scripts"]
+        self.assertEqual(scripts["test"], "node test-report.mjs")
+        self.assertEqual(scripts["benchmark"], "node benchmark.mjs")
+        self.assertEqual(scripts["ci"], "npm test && npm run benchmark && npm run benchmark -- --structured")
+        workflow = (ROOT / ".github/workflows/downstream-ci.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count("run: env -u REPORT_BROWSER npm run ci"), 1)
 
     def test_reject_unreviewed_workflow(self):
         with tempfile.TemporaryDirectory() as tmp:

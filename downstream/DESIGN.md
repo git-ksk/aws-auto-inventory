@@ -42,3 +42,32 @@ The presentation layer remains shape-based rather than AWS-service-based. For 0.
 Environment/resource comparison is a later milestone, not part of 0.2.0. The user explicitly selects the compared inputs and correspondence; display parameter paths vertically and selected inputs horizontally. Do not infer environment labels or resource identity, silently align unrelated array members, combine snapshots by default or equate missing scan output with deletion. Comparison design must explicitly address path identity, missingness and array order.
 
 These are approved product directions, not yet implemented features. Detailed acceptance criteria and scope are to be established per milestone; see ROADMAP.md.
+
+
+## Shared presentation model (0.2.4)
+
+Keep the standalone single-file Python distribution, but separate internal responsibilities.
+The canonical parser and source entry retain all JSON types, numeric lexemes, source
+paths and existing input constraints. A transient `RecordPlan` contains ordered
+`ObservedRecord` references with exact tuple paths and optional overview columns.
+It is never a persistent copy of the parsed tree or an inferred resource identity.
+The shared preorder `parameter_nodes` traversal feeds presentation without changing
+the input. The same paths and typed values are available to future comparison
+and masking work, but neither feature is implemented by this refactor.
+
+Optional `ResourcePresentation` definitions centralize bilingual resource names,
+observed identifier keys, supported record path and overview fields. The two
+supported adapters are root arrays of objects and root wrapper arrays with a
+single named object-array field. Wrapper siblings and empty wrappers retain their
+original data. Unknown inputs still use generic rendering; a new adapter shape
+needs explicit validation rather than guessed identity. A shared field-label map
+is presentation-only and exact source keys remain visible. Adding an operation
+with either supported shape requires only one registry entry and regression fixtures.
+
+HTML is a bounded projection of these models. Record search consumes explicitly
+marked `data-record-term` regions generated from record headings and parameter
+rows, independent of styling classes, print-only source headers and controls.
+Do not duplicate full records in a search index: that would consume the same
+derived byte budget and prematurely force JSON fallback. Keep canonical JSON
+copy and global file/provenance search unchanged. No runtime dependencies,
+new workflow or package layout change.
