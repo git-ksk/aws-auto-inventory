@@ -135,10 +135,27 @@ try {
           }
           assert.equal(await volumes.locator('.record-nav input').inputValue(),'000');
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
+          assert.match(await volumes.locator('.record-detail:visible').innerText(),/000/);
+          if(kind==='organization'){
+            const other=page.locator('article[data-operation=describe_volumes]').last();
+            assert.equal(await other.locator('.record-nav input').inputValue(),'');
+            assert.equal(await other.locator('.record-list tbody tr:visible').count(),25);
+            // The account ID occurs in the print-only provenance header, not
+            // the volume's settings; it must not match every record.
+            const account=await volumes.getAttribute('data-account');
+            await volumes.locator('.record-nav input').fill(account);
+            assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),0);
+            assert.equal(await volumes.locator('.record-detail:visible').count(),0);
+            await page.locator('#q').fill(account);
+            assert.ok(await volumes.isVisible());
+            assert.equal(await other.isVisible(),false);
+            await page.locator('#q').fill('');
+          }
           await volumes.locator('.record-nav input').fill('');
+          while(await volumes.locator('[data-prev]').isEnabled())await volumes.locator('[data-prev]').click();
           await volumes.locator('[data-next]').click();
           await volumes.locator('[data-next]').click();
-          // Reproduce the CI race deterministically: click and search within one
+          // Verify selection and search in the same event turn: click and search within one
           // event turn, then drain navigation events before checking the result.
           await volumes.evaluate(c=>{
             const links=[...c.querySelectorAll('.record-list tbody a')];

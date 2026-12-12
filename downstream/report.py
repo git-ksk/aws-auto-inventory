@@ -405,7 +405,11 @@ function setupRecords(c){
  function show(i){selected=i;details.forEach((d,j)=>d.hidden=j!==i);rows.forEach((r,j)=>{const a=r.querySelector('a');if(j===i)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});}
  function page(){const visible=new Set(matches.slice(offset,offset+25));rows.forEach((r,i)=>r.hidden=!visible.has(i));prev.disabled=offset===0;next.disabled=offset+25>=matches.length;
  status.textContent=matches.length?(offset+1)+'–'+Math.min(offset+25,matches.length)+' / '+matches.length:(ja?'該当なし':'No matches');}
- function find(){const term=input.value.toLowerCase();matches=rows.map((r,i)=>i).filter(i=>!term||rows[i].textContent.toLowerCase().includes(term)||details[i].textContent.toLowerCase().includes(term));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
+ // The repeating print header contains file-level provenance, not record
+ // parameters. Searching it would match every record in an Organizations
+ // file on account-ID digits. Keep the list search scoped to record content.
+ const terms=details.map(d=>[d.querySelector('.record-title').textContent,d.querySelector('.sheet tbody').textContent].map(t=>t.toLowerCase()));
+ function find(){const term=input.value.toLowerCase();matches=rows.map((_,i)=>i).filter(i=>!term||terms[i].some(t=>t.includes(term)));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
  function restoreHash(){const i=details.findIndex(d=>'#'+d.id===location.hash);if(i<0)return;if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();}
  // Screen selection is local state, not browser navigation. The href
  // remains usable for copied links, new tabs, and no-JS documents.
@@ -619,7 +623,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         fields = OVERVIEW_FIELDS.get((entry.service, entry.operation), tuple(records[0][0])[:2])
         nested = (entry.service, entry.operation) == ("ec2", "describe_instances")
         emit(f'<div class="record-list"><h3>{("取得レコード一覧" if ja else "Observed records")} · {len(records)}</h3>')
-        emit(f'<p class="record-count">{("一覧内検索・ページ切替は画面のみ。印刷は選択中の入力ファイル全体。" if ja else "List search and pagination are screen-only. Print includes all records of selected input files.")}</p>')
+        emit(f'<p class="record-count">{("一覧内検索は各レコードの設定項目・値が対象。取得元は全体検索で確認。印刷は選択中の入力ファイル全体。" if ja else "List search covers record fields and values; use report search for provenance. Print includes all records of selected input files.")}</p>')
         emit(f'<div class="record-nav" hidden><label>{("一覧内検索" if ja else "Search records")}<input type="search"></label><button type="button" data-prev>{("前へ" if ja else "Previous")}</button><span role="status"></span><button type="button" data-next>{("次へ" if ja else "Next")}</button></div>')
         emit(f'<table><thead><tr><th scope="col">{("識別子・レコード" if ja else "Identifier / record")}</th>')
         for key in fields:

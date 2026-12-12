@@ -37,3 +37,5 @@ Additional acceptance: prove a 24x5 and 30x6 array retains its tree if the table
 ### Density and selection remediation (0.2.4 candidate)
 
 Eligible root arrays of 10–250 homogeneous nonempty scalar objects (up to six keys, formatted keys/cells up to 80 characters) may use the same bounded record-list presentation for unknown APIs; headings are ordinals only. A complete optional matrix contains every key and literal value and a source/row ordinal, with no inferred values. If it fits the existing derived budget, print defaults to that matrix; the individual-sheet checkbox restores full detailed print. For heterogeneous or nested results, or if the matrix is over budget, print remains complete sheets or explicit raw fallback. Ordinary list selection no longer changes the document URL; initial deep links remain available and no-JS anchors retain their natural behavior.
+
+List search is record-scoped: repeated print headers (including Organizations account IDs and source file paths) are excluded. Global report search remains the way to find provenance. This prevents account-ID fragments from matching every record in a file.
