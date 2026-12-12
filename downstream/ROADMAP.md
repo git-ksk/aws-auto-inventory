@@ -75,25 +75,25 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 
 ### 0.2.2 — Path safety, input coverage and report reliability
 
-Plan three PRs in order against the released renderer. The [0.2.2 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1) tracks nine issues. Verify each PR with synthetic regressions before proceeding.
+Three stacked implementation PRs completed against the released renderer: #28, #29 and #30. All nine issues have passing scoped independent review and stage CI; integrated release acceptance and approval remain pending. The [0.2.2 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1) tracks nine issues. Verify each PR with synthetic regressions before proceeding.
 
 #### 1. Filesystem safety and compatibility (highest priority)
 
-- [ ] [#15](https://github.com/git-ksk/aws-auto-inventory/issues/15) Verify resolved paths and preserve ordinary aliases such as macOS /tmp. Keep output exclusive, private on POSIX and outside the input tree. Test the stable-input assumption and document residual risks. Limit changes to demonstrated problems.
+- [x] [#15](https://github.com/git-ksk/aws-auto-inventory/issues/15) Verify resolved paths and preserve ordinary aliases such as macOS /tmp. Keep output exclusive, private on POSIX and outside the input tree. Test the stable-input assumption and document residual risks. Limit changes to demonstrated problems.
 
 #### 2. Input coverage and parsing efficiency
 
-- [ ] [#22](https://github.com/git-ksk/aws-auto-inventory/issues/22) High priority. Count mixed-case JSON extensions and diagnose unsupported spellings with the original path. Preserve file limits and ignore non-JSON logs.
-- [ ] [#23](https://github.com/git-ksk/aws-auto-inventory/issues/23) High priority. Indicate when Organizations metadata is the only input. Distinguish this from invalid results and valid empty arrays, including in print and without JavaScript. Preserve exit semantics unless separately approved. Do not infer a failed scan or absent resources.
-- [ ] [#27](https://github.com/git-ksk/aws-auto-inventory/issues/27) Skip the second parse when a tree cannot fit the node budget. Test 256 and 257 nodes, remaining report capacity and later eligible files. Preserve canonical HTML and lazy browsing. Measure parse counts, time and peak memory without retaining every parsed input.
+- [x] [#22](https://github.com/git-ksk/aws-auto-inventory/issues/22) High priority. Count mixed-case JSON extensions and diagnose unsupported spellings with the original path. Preserve file limits and ignore non-JSON logs.
+- [x] [#23](https://github.com/git-ksk/aws-auto-inventory/issues/23) High priority. Indicate when Organizations metadata is the only input. Distinguish this from invalid results and valid empty arrays, including in print and without JavaScript. Preserve exit semantics unless separately approved. Do not infer a failed scan or absent resources.
+- [x] [#27](https://github.com/git-ksk/aws-auto-inventory/issues/27) Skip the second parse when a tree cannot fit the node budget. Test 256 and 257 nodes, remaining report capacity and later eligible files. Preserve canonical HTML and lazy browsing. Measure parse counts, time and peak memory without retaining every parsed input.
 
 #### 3. Print, copy, search, on-demand browsing and narrow screens
 
-- [ ] [#18](https://github.com/git-ksk/aws-auto-inventory/issues/18) High priority. Keep distinct search whitespace visible in printed scope, including scoped compact output.
-- [ ] [#19](https://github.com/git-ksk/aws-auto-inventory/issues/19) High priority. Distinguish clipboard success from manual selection after retries and delayed responses. Keep the action accessible.
-- [ ] [#21](https://github.com/git-ksk/aws-auto-inventory/issues/21) Medium priority. Match stable report data and diagnostics in compact search. Copying must leave the filtered and printed subset unchanged.
-- [ ] [#25](https://github.com/git-ksk/aws-auto-inventory/issues/25) Medium priority. Preserve the current page and expanded branches when another file exceeds the index limit. Test a failed switch followed by a valid switch, retaining one active tree and all display limits.
-- [ ] [#20](https://github.com/git-ksk/aws-auto-inventory/issues/20) Medium priority. Bound indentation for deep prebuilt and on-demand views on narrow screens. If this requires a redesign, review scope and record any deferral before release.
+- [x] [#18](https://github.com/git-ksk/aws-auto-inventory/issues/18) High priority. Keep distinct search whitespace visible in printed scope, including scoped compact output.
+- [x] [#19](https://github.com/git-ksk/aws-auto-inventory/issues/19) High priority. Distinguish clipboard success from manual selection after retries and delayed responses. Keep the action accessible.
+- [x] [#21](https://github.com/git-ksk/aws-auto-inventory/issues/21) Medium priority. Match stable report data and diagnostics in compact search. Copying must leave the filtered and printed subset unchanged.
+- [x] [#25](https://github.com/git-ksk/aws-auto-inventory/issues/25) Medium priority. Preserve the current page and expanded branches when another file exceeds the index limit. Test a failed switch followed by a valid switch, retaining one active tree and all display limits.
+- [x] [#20](https://github.com/git-ksk/aws-auto-inventory/issues/20) Medium priority. Bound indentation for deep prebuilt and on-demand views on narrow screens. If this requires a redesign, review scope and record any deferral before release.
 
 #### Release checks
 
