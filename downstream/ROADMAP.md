@@ -136,7 +136,7 @@ Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [m
 - [x] Implement six profiles and deterministic fictional fixtures; no inferred topology.
 - [x] AWS semantic contract across all six APIs; official-source review, directional and path-scoped vocabulary, exact missingness and future-field tests; apply the same gate to later profiles.
 - [x] Functional, capacity, security and compatibility gates on exact fd1eccce (CI 48945313937); independent limited re-review ACCEPT, all five original findings closed. Same-input task comparison (48/48 per version) and sampled PC/mobile/actual A4 review complete; mixed-service baseline comparison recorded in ACCEPTANCE.md. Some redundant labels and whitespace remain as non-blocking polish.
-- [ ] Final documentation-candidate CI, explicit release approval, merge, verified standalone ZIP and public synthetic demo update; no new workflow or runtime dependency.
+- [x] Final documentation-candidate CI (48946106926), explicit release approval, merge #40, verified [standalone ZIP](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.5) and [public synthetic demo](https://git-ksk.github.io/aws-auto-inventory/); no new workflow or runtime dependency.
 
 After 0.2.5, integrate the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
 
