@@ -55,6 +55,7 @@ class Entry:
     value: object = None
     error: str = ""
     metadata: bool = False
+    view_nodes: int = 0
 
 
 def pairs(items):
@@ -112,9 +113,9 @@ def json_string(value):
     return json.dumps(value, ensure_ascii=False).encode("utf-8", "backslashreplace").decode("utf-8")
 
 
-def pretty(value):
-    """Bound formatting expansion while preserving numeric lexemes and JSON types."""
-    pieces, size = [], 0
+def pretty(value, *, with_node_count=False):
+    """Bound formatting expansion and optionally count values for view eligibility."""
+    pieces, size, nodes = [], 0, 0
 
     def emit(text):
         nonlocal size
@@ -124,6 +125,9 @@ def pretty(value):
         pieces.append(text)
 
     def visit(item, depth):
+        nonlocal nodes
+        if with_node_count and nodes <= MAX_VIEW_NODES:
+            nodes += 1
         if depth > MAX_DEPTH:
             raise ValueError("JSON nesting limit exceeded")
         if isinstance(item, Number):
@@ -151,7 +155,8 @@ def pretty(value):
             raise ValueError("Unsupported JSON value")
 
     visit(value, 0)
-    return "".join(pieces)
+    text = "".join(pieces)
+    return (text, nodes) if with_node_count else text
 
 
 def classify(root_name, parts):
@@ -218,12 +223,14 @@ def read_snapshot(root):
                 if not child.is_file(follow_symlinks=False):
                     raise InvalidSnapshot("Non-regular input file")
                 p = Path(child.path)
-                if p.suffix != ".json":
+                if p.suffix.lower() != ".json":
                     continue  # Logs are not parsed; documented limitation.
                 count += 1
                 if count > MAX_FILES:
                     raise InvalidSnapshot("Snapshot file count limit exceeded")
                 e = classify(root.name, p.relative_to(root).parts)
+                if p.suffix != ".json":
+                    e.error = "Unsupported JSON extension spelling; expected .json"
                 if e.stamp and e.account:
                     account_stamps.setdefault(e.account, set()).add(e.stamp)
                 if not e.error:
@@ -236,7 +243,7 @@ def read_snapshot(root):
                         if len(raw) > MAX_FILE:
                             e.error = "Input file byte limit exceeded"
                         else:
-                            e.value = pretty(parse(raw))
+                            e.value, e.view_nodes = pretty(parse(raw), with_node_count=True)
                             rendered += len(esc(e.value))
                             if rendered > MAX_RENDERED:
                                 raise InvalidSnapshot("Snapshot rendered size limit exceeded")
@@ -467,6 +474,10 @@ def sha(text):
     return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
 
 
+def metadata_only(entries):
+    return bool(entries) and all(e.metadata for e in entries)
+
+
 def _render(entries, root_name, lang, allow_structured):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
@@ -475,6 +486,9 @@ def _render(entries, root_name, lang, allow_structured):
     size = 0
     view_nodes = view_bytes = 0
     parameters, compact, raw_label, fallback, print_note, _, _, _, view_label = VIEW_LABELS[lang]
+    if metadata_only(entries):
+        warning += (" Only metadata paths observed; no API result files. Coverage is unknown."
+                    if lang == "en" else " メタデータのパスのみ確認。API結果ファイルはありません。収集範囲は不明です。")
 
     def append(fragment):
         nonlocal size
@@ -508,7 +522,9 @@ def _render(entries, root_name, lang, allow_structured):
             append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
         else:
             view = None
-            if (allow_structured and len(e.value.encode("utf-8")) <= MAX_VIEW_SOURCE
+            if (allow_structured
+                    and e.view_nodes <= min(MAX_VIEW_NODES, MAX_VIEW_TOTAL_NODES - view_nodes)
+                    and len(e.value.encode("utf-8")) <= MAX_VIEW_SOURCE
                     and view_nodes < MAX_VIEW_TOTAL_NODES and view_bytes < MAX_VIEW_TOTAL_BYTES):
                 try:
                     view = structured(parse(e.value.encode("utf-8")), lang,
@@ -555,6 +571,11 @@ def render_compact(entries, root_name, lang, with_scope=False):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
     warning = ("Raw-only (cap); print may be filtered. Missing output proves neither absence nor success. Logs unparsed. Private."
                if lang == "en" else "容量上限でJSONのみ。印刷は絞込後。出力なしは不存在・成功を意味しません。ログ未解析。非公開で管理してください。")
+    if metadata_only(entries):
+        # Replace, rather than append to, the compact warning to retain the
+        # legacy byte boundary even when only organization metadata exists.
+        warning = ("Metadata paths only; no API files. Raw-only; print may filter. Coverage unknown. Logs unparsed. Private."
+                   if lang == "en" else "メタデータのみ・API結果なし。JSONのみ。印刷は絞込後。収集範囲不明。ログ未解析。非公開。")
     script = COMPACT_SCOPE_SCRIPT if with_scope else COMPACT_SCRIPT
     style = COMPACT_STYLE + ".print-scope{overflow-wrap:anywhere}" if with_scope else COMPACT_STYLE
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "

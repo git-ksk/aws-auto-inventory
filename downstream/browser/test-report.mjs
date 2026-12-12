@@ -40,12 +40,38 @@ try {
   execFileSync('python3',[join(repo,'downstream/report.py'),lazyRoot,'-o',lazyReport,'--lang','en']);
   const compactReport=join(temp,'compact.html');
   execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,"ja",with_scope=True),encoding="utf-8")',join(repo,'downstream/report.py'),snapshot,compactReport]);
+  const metadataRoot=join(temp,'organization-2026-01-03T12-00');
+  mkdirSync(metadataRoot);
+  writeFileSync(join(metadataRoot,'accounts.json'),JSON.stringify([{id:'000000000001'}]));
+  const metadataReports={};
+  for(const lang of ['en','ja']){
+    for(const mode of ['normal','compact','legacy']){
+      const report=join(temp,`metadata-${lang}-${mode}.html`);
+      metadataReports[`${lang}-${mode}`]=report;
+      if(mode==='normal')execFileSync('python3',[join(repo,'downstream/report.py'),metadataRoot,'-o',report,'--lang',lang]);
+      else execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,sys.argv[4],with_scope=sys.argv[5]=="compact"),encoding="utf-8")',join(repo,'downstream/report.py'),metadataRoot,report,lang,mode]);
+    }
+  }
   const engines = {chromium,webkit};
   const selected = process.env.REPORT_BROWSER;
   if (selected && !Object.hasOwn(engines,selected)) throw Error('Unsupported REPORT_BROWSER');
   for (const [name, engine] of Object.entries(engines).filter(([name])=>!selected||name===selected)) {
     const browser = await engine.launch({headless:true,timeout:30000});
     try {
+      const metadataContext=await browser.newContext({offline:true,javaScriptEnabled:false});
+      try {
+        const page=await metadataContext.newPage();
+        for(const [key,report] of Object.entries(metadataReports)){
+          await page.goto(pathToFileURL(report).href);
+          const notice=key.startsWith('ja')?/メタデータ(?:のパス)?のみ/:/(?:Only metadata paths observed|Metadata paths only)/;
+          assert.match(await page.locator('header').innerText(),notice);
+          assert.deepEqual(JSON.parse(await page.locator('pre').textContent()),[{id:'000000000001'}]);
+          await page.emulateMedia({media:'print'});
+          assert.match(await page.locator('header').innerText(),notice);
+          assert.equal(await page.locator('pre').isVisible(),true);
+          await page.emulateMedia({media:'screen'});
+        }
+      } finally {await metadataContext.close();}
       for (const lang of ['en','ja']) {
         const context = await browser.newContext({offline:true});
         try {

@@ -91,6 +91,54 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(len(self.extract().values), 5)
         self.assertIn('data-account="000000000002"', self.output.read_text())
 
+    def test_mixed_case_json_candidates_are_diagnosed(self):
+        org = self.parent / "organization-2026-01-01T13-00"
+        org.mkdir()
+        for root, prefix in ((self.root, "us-east-1/"),
+                             (org, "000000000001/2026-01-01T13-01/us-east-1/")):
+            with self.subTest(root=root):
+                self.write(prefix + "ec2-get_a.JSON", '"UNSUPPORTED"', root)
+                self.write(prefix + "ec2-get_b.JsOn", "true", root)
+                self.write(prefix + "ignored.LOG", "not JSON", root)
+                entries = report.read_snapshot(root)
+                self.assertEqual(len(entries), 2)
+                self.assertTrue(all("extension spelling" in e.error for e in entries))
+                output = self.parent / (root.name + ".html")
+                self.assertEqual(report.generate(root, output, "en"), 2)
+                self.assertIn("ec2-get_a.JSON", output.read_text())
+                self.assertIn("Diagnostics: 2", output.read_text())
+                self.write(prefix + "ec2-get_c.json", "[]", root)
+                self.assertEqual(len(report.read_snapshot(root)), 3)
+                with patch.object(report, "MAX_FILES", 2):
+                    with self.assertRaisesRegex(report.InvalidSnapshot, "file count limit"):
+                        report.read_snapshot(root)
+
+    def test_metadata_only_coverage_and_exit_contract(self):
+        org = self.parent / "organization-2026-01-01T13-00"
+        org.mkdir()
+        self.write("accounts.json", '[{"id":"000000000001"}]', org)
+        entries = report.read_snapshot(org)
+        for lang, notice, short in (
+                ("en", "Only metadata paths observed", "Metadata paths only"),
+                ("ja", "メタデータのパスのみ確認", "メタデータのみ")):
+            with self.subTest(lang=lang):
+                output = self.parent / ("metadata-" + lang + ".html")
+                self.assertEqual(report.generate(org, output, lang), 0)
+                self.assertIn(notice, output.read_text())
+                self.assertEqual(self.extract(output).values, [entries[0].value])
+                for scoped in (False, True):
+                    doc = report.render_compact(entries, org.name, lang, with_scope=scoped)
+                    self.assertIn(short, doc)
+                    with patch.object(report, "metadata_only", return_value=False):
+                        prior = report.render_compact(entries, org.name, lang, with_scope=scoped)
+                    self.assertLessEqual(len(doc.encode()), len(prior.encode()))
+        result = self.write("000000000001/2026-01-01T13-01/us-east-1/ec2-get_a.json", "invalid", org)
+        self.assertEqual(report.generate(org, self.parent / "invalid-api.html", "en"), 2)
+        self.assertNotIn("Only metadata paths observed", (self.parent / "invalid-api.html").read_text())
+        result.write_text("[]")
+        self.assertEqual(report.generate(org, self.parent / "empty-api.html", "en"), 0)
+        self.assertNotIn("Only metadata paths observed", (self.parent / "empty-api.html").read_text())
+
     def test_invalid_and_unknown_are_visible(self):
         self.write("us-east-1/ec2-get_a.json", '{"a":1,"a":2}')
         self.write("us-east-1/ec2-get_b.json", '{"x":NaN}')
@@ -394,6 +442,32 @@ class StructuredViewTests(unittest.TestCase):
                 parser.feed(doc)
                 self.assertEqual(len(parser.values), 2)
                 self.assertEqual(report.parse(parser.values[0].encode()), report.parse(raw.encode()))
+
+    def test_precount_skips_impossible_trees_and_preserves_later_eligible_entries(self):
+        import json
+        for name, count in (("a", 256), ("b", 255), ("c", 2), ("d", 1)):
+            self.write(f"us-east-1/{name}-get_result.json", json.dumps([0] * count))
+        entries = report.read_snapshot(self.root)
+        self.assertEqual([e.view_nodes for e in entries], [257, 256, 3, 2])
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", 258), patch.object(report, "parse", wraps=report.parse) as parsed:
+            doc = report.render(entries, self.root.name, "en")
+            self.assertEqual(parsed.call_count, 2)
+            self.assertEqual([c.args[0] for c in parsed.call_args_list],
+                             [entries[1].value.encode(), entries[3].value.encode()])
+        cards = doc.split("</article>")
+        self.assertIn("data-lazy hidden", cards[0])
+        self.assertIn('class="structured"', cards[1])
+        self.assertIn("data-lazy hidden", cards[2])
+        self.assertIn('class="structured"', cards[3])
+        parser = Extract()
+        parser.feed(doc)
+        self.assertEqual(parser.values, [e.value for e in entries])
+        # The earlier implementation tried all eligible byte-sized entries.
+        # Eligibility pre-count must not change the resulting markup.
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", 258):
+            for e in entries:
+                e.view_nodes = 0
+            self.assertEqual(doc, report.render(entries, self.root.name, "en"))
 
     def test_aggregate_budget_order_and_exact_boundary(self):
         raw = '{"a":1}'
