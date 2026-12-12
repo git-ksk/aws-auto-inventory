@@ -109,6 +109,17 @@ try {
           const volumes=page.locator('article[data-operation=describe_volumes]').first();
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),25);
           assert.equal(await volumes.locator('.record-detail').count(),65);
+          const matrix=volumes.locator('.compact[data-complete-matrix]');
+          const canonical=JSON.parse(await volumes.locator('pre').textContent());
+          const fields=await matrix.locator('thead tr:last-child th code').allTextContents();
+          assert.deepEqual(fields.map(JSON.parse),Object.keys(canonical[0]));
+          const actualRows=await matrix.locator('tbody tr').evaluateAll(rows=>rows.map(row=>({
+            ordinal:row.querySelector('th').textContent,
+            values:[...row.querySelectorAll('td code')].map(cell=>cell.textContent)
+          })));
+          assert.deepEqual(actualRows,canonical.map((record,i)=>({
+            ordinal:String(i+1),values:Object.keys(canonical[0]).map(k=>JSON.stringify(record[k]))
+          })));
           assert.equal(await volumes.locator('.record-detail:visible').count(),1);
           assert.equal(await volumes.locator('pre').isVisible(),false);
           await volumes.locator('[data-next]').click();
@@ -468,7 +479,22 @@ try {
           const pdf = await page.pdf({format:'A4'});
           assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
           assert.ok(pdf.length>1000);
-          console.log('PASS chromium native clipboard and PDF generation');
+          // Actual Chromium print output for the public 65-volume fixture.
+          // Chromium's pinned PDF writer emits uncompressed Page dictionaries;
+          // count those only, not the Pages tree or arbitrary text.
+          const pageCount=pdf=>[...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length;
+          await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
+          await page.locator('[data-filter=operation]').selectOption('describe_volumes');
+          const volumes=page.locator('article[data-operation=describe_volumes]').first();
+          await volumes.locator('.record-nav input').fill('064');
+          const options={format:'A4',printBackground:true,margin:{top:'12mm',bottom:'12mm',left:'10mm',right:'10mm'}};
+          const dense=await page.pdf(options);
+          await page.locator('#print-details').check();
+          const details=await page.pdf(options);
+          const densePages=pageCount(dense),detailPages=pageCount(details);
+          assert.ok(densePages>0&&detailPages>0,'PDF page dictionaries not found');
+          assert.ok(densePages<detailPages,'complete matrix should be denser than individual sheets');
+          console.log('PASS chromium native clipboard and PDF generation; A4 matrix/detail pages',densePages,detailPages);
         } finally { await actual.close(); }
       }
       const nojs = await browser.newContext({javaScriptEnabled:false,offline:true});
@@ -482,7 +508,12 @@ try {
         await page.goto(pathToFileURL(lazyReport).href);
         assert.equal(await page.locator('button[data-lazy]:visible').count(),0);
         assert.equal(await page.locator('pre:visible').count(),5);
-        console.log('PASS',name,'no JavaScript');
+        await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
+        const volumes=page.locator('article[data-operation=describe_volumes]').first();
+        assert.equal(await volumes.locator('.record-detail:visible').count(),65);
+        assert.ok(await volumes.locator('pre').isVisible());
+        assert.equal(await volumes.locator('.record-nav').isVisible(),false);
+        console.log('PASS',name,'no JavaScript, all 65 records and canonical raw');
       } finally { await nojs.close(); }
     } finally { await browser.close(); }
   }
