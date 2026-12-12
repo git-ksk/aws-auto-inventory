@@ -133,3 +133,26 @@ The main CI 48954273048 initially failed at Microsoft apt HTTP 403 during
 runner dependency preparation, not in tests. Identical workflow rerun
 attempt 2 passed; no gate or installation bypass. No live AWS, CloudShell
 or physical-printer certification. Visual scope is sampled.
+
+### First table refinement: VPC and subnet
+
+Preserve the exact released profile in the reserved allocation; optional
+design sections must own exactly the same keys and use validated shared
+table definitions. Split subnet placement, address and assignment;
+VPC address and captured DNS/DHCP sections. Use bilingual exact-path
+CIDR and association-state labels (never confuse association state with
+resource state). Do not infer missing DNS settings or reachability.
+When a nested table's selected columns cover every leaf of a nonempty
+ancestor, retain its structural evidence once in the related cell's
+technical detail rather than presenting an artificial extra-settings
+column. Preserve genuine residuals and their structural context.
+Repeated original-key labels and identical nested titles are visible in
+technical mode and without JS, indexed for search and retained in the
+same DOM; no value or unknown field is hidden by this rule.
+
+AWS field references checked for this stage:
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Vpc.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Subnet.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_VpcCidrBlockAssociation.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_VpcIpv6CidrBlockAssociation.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_SubnetIpv6CidrBlockAssociation.html

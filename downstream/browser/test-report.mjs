@@ -187,6 +187,30 @@ try {
           assert.equal(await vpc.locator('h2').first().getAttribute('data-resource-kind'),'vpc');
           assert.ok((await vpc.locator('.provenance').innerText()).includes('ec2 / describe_vpcs'));
           assert.ok((await vpc.locator('.record-detail').first().innerText()).includes('10.0.0.0/16'));
+          const subnet=page.locator('article[data-operation=describe_subnets]').first();
+          for(const [card,headings,values] of [
+            [vpc,lang==='ja'?['基本構成','アドレス設計','取得済みDNS・DHCP設定','タグ','その他の取得済み設定']:
+                ['Basic configuration','Address design','Observed DNS and DHCP settings','Tags','Other observed settings'],
+              ['10.0.0.0/16','10.1.0.0/16','2001:db8::/56','associated','dopt-fictional']],
+            [subnet,lang==='ja'?['配置','アドレス設計','IP割当']:['Placement','Address design','IP assignment'],
+              ['240','2001:db8:0:1::/64','true','false']]
+          ]){
+            assert.equal(await card.locator('[data-design-refined]').count(),1);
+            const detail=card.locator('.record-detail:visible');
+            assert.deepEqual(await detail.locator('.profile-section').allTextContents(),headings);
+            const visibleText=await detail.innerText();
+            for(const v of values)assert.ok(visibleText.includes(v),'missing design setting '+v);
+            assert.ok(await detail.locator('.technical-key').count()>0);
+            assert.equal(await detail.locator('.technical-key:visible').count(),0);
+            for(const table of await detail.locator('.nested-sheet').all()){
+              const heads=await table.locator('thead tr.column-heading').innerText();
+              assert.ok(!heads.includes(lang==='ja'?'その他・追加設定':'Other observed fields'));
+            }
+            await page.locator('#technical').check();
+            assert.ok(await detail.locator('.technical-key:visible').count()>0);
+            await page.locator('#technical').uncheck();
+          }
+
           assert.ok(await page.locator('.chapter-index').isVisible());
           assert.ok(await page.locator('.chapter:visible').count()>1);
           assert.ok(await page.locator('.design-scope').count()>0);

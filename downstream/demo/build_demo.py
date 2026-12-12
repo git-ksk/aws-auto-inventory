@@ -25,11 +25,25 @@ def sample(label):
     return {
         "ec2-describe_vpcs.json": {"Vpcs": [{"VpcId": "vpc-fictional-" + label,
             "CidrBlock": "10.0.0.0/16", "State": "available", "InstanceTenancy": "default",
-            "IsDefault": False, "Tags": tags, "FutureSetting": {"Observed": True}}]},
+            "IsDefault": False, "DhcpOptionsId": "dopt-fictional-" + label,
+            "CidrBlockAssociationSet": [
+                {"AssociationId": "vpc-cidr-assoc-fictional-" + label + "-1", "CidrBlock": "10.0.0.0/16",
+                 "CidrBlockState": {"State": "associated"}},
+                {"AssociationId": "vpc-cidr-assoc-fictional-" + label + "-2", "CidrBlock": "10.1.0.0/16",
+                 "CidrBlockState": {"State": "associated"}}],
+            "Ipv6CidrBlockAssociationSet": [
+                {"AssociationId": "vpc-cidr-assoc-fictional-v6-" + label, "Ipv6CidrBlock": "2001:db8::/56",
+                 "Ipv6CidrBlockState": {"State": "associated"}}],
+            "Tags": tags, "FutureSetting": {"Observed": True}}]},
         "ec2-describe_subnets.json": [
             {"SubnetId": "subnet-fictional-" + label + "-" + str(i),
              "VpcId": "vpc-fictional-" + label, "CidrBlock": "10.0." + str(i) + ".0/24",
-             "AvailabilityZone": "ap-northeast-1" + az, "MapPublicIpOnLaunch": False, "Ipv6CidrBlockAssociationSet": []}
+             "AvailabilityZone": "ap-northeast-1" + az, "AvailabilityZoneId": "apne1-az" + str(i),
+             "AvailableIpAddressCount": 240, "Ipv6Native": False,
+             "MapPublicIpOnLaunch": False, "AssignIpv6AddressOnCreation": i == 1,
+             "Ipv6CidrBlockAssociationSet": [
+                 {"AssociationId": "subnet-cidr-assoc-fictional-" + label + "-" + str(i),
+                  "Ipv6CidrBlock": "2001:db8:0:1::/64", "Ipv6CidrBlockState": {"State": "associated"}}] if i == 1 else []}
             for i, az in ((1, "a"), (2, "c"))],
         "ec2-describe_instances.json": {"Reservations": [{"ReservationId": "r-fictional-" + label, "Instances": [
             {"InstanceId": "i-fictional-" + label, "InstanceType": "t3.micro",

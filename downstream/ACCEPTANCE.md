@@ -316,3 +316,26 @@ than requiring filename display order. Focused 54/54 both Python versions,
 demo 4/4, workflow policy and JS syntax PASS. Hosted exact-head CI,
 independent scoped review and actual visual/task/PDF acceptance pending.
 No release.
+
+### 0.2.6 first table refinement candidate
+
+Navigation remediation fbda9f1 and test-only 63256ec both passed hosted
+CI (48980196978, 48980367560). Independent Astra Medium re-review closed
+both original P2 findings; test subsequently waits for hashchange.
+VPC/subnet optional design sections preserve original ownership and
+released allocation; association state, address/placement/assignment
+and captured DHCP separated. Exact emitted leaf mapping tested against
+both views, including unknowns, malformed/empty arrays, null/false,
+lexical numbers and hostile values. Structural-only table ancestors
+remain once in related technical cells; actual extra leaves remain in
+residual columns. Focused 55/55 Python 3.14 and 3.9, demo 4/4, workflow
+policy and JS syntax pass.
+
+Initial same-input local visual task 156 (Resource Guard/Pueue heavy)
+passed 16/16 resource tasks per version (2 kinds x 2 languages x 2 engines
+x 2 widths), no horizontal overflow; actual Japanese VPC screenshot
+showed residual-column scaffolding and duplicated tag title. Corrected
+both without losing leaves; final comparison job 160 is queued behind
+other approved heavy work and is not yet evidence. Exact candidate full
+CI, independent review, route/SG and EC2/EBS, final full task/print
+acceptance pending. No release.

@@ -329,6 +329,10 @@ STYLE += """ .nested-sheet{table-layout:auto}.nested-sheet th:first-child{width:
 @media screen and (max-width:700px){.nested-scroll{overflow:visible}.nested-sheet{min-width:0;display:block}.nested-sheet thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.nested-sheet tbody,.nested-sheet tbody tr{display:block;width:100%}.nested-sheet tbody tr{border:1px solid #bac9d5;border-radius:.3rem;margin:.5rem 0;padding:.3rem;background:white}.nested-sheet tbody th,.nested-sheet tbody td{display:block;width:100%!important;min-width:0;border:0;padding:.3rem .4rem}.nested-sheet tbody th{background:#e7edf3}.nested-sheet tbody td+td{border-top:1px solid #e3e8ee}.nested-sheet td:before{content:attr(data-label);display:block;font-weight:600;color:#294765;font-size:.82rem;margin-bottom:.15rem}.nested-sheet td:empty{display:none}.nested-sheet .literal{font-size:13px}}
 @media print{.nested-sheet{table-layout:auto}.nested-sheet .wide-column{width:33%}.nested-sheet tr[data-print-rule-short]{break-inside:avoid;page-break-inside:avoid}.nested-sheet .field-key{font-size:7pt}.nested-sheet .cell-group{font-size:7.5pt}.nested-sheet .cell-value{margin:.05rem 0 .12rem}.nested-sheet .cell-value .display-label{font-size:7.5pt}.nested-sheet .depth-1{margin-left:.15rem}.nested-sheet .depth-2{margin-left:.3rem}.nested-sheet .depth-3{margin-left:.5rem}.nested-sheet .print-record-heading th{width:auto}.nested-title{margin:.3rem 0 .15rem}.profile-section{margin:.5rem 0 .2rem}.profile-notice{padding:.2rem .4rem}}"""
 STYLE += """ .design-scope>span{display:block;font-size:.82rem;font-weight:600;color:#294765;overflow-wrap:anywhere}.chapter-index .design-scope>ul{padding-left:.5rem}.design-scope [data-chapter-link]>a{font-weight:650}.design-kinds{list-style:none}.design-kinds>li>a{font-weight:600}.design-records{list-style:none;border-left:1px solid #b8c8d6}.design-records a,.nav-limit{font-size:.78rem}.nav-limit{display:block}.design-records a{padding:.12rem 0}"""
+# Hide duplicate API spellings only when a verified friendly label exists.
+# The raw key is still in the same DOM, searchable, printable in technical
+# mode, and visible without JavaScript.
+STYLE += """body.enhanced:not(.technical) [data-design-refined] .technical-key{display:none}[data-design-refined] .profile-section{margin-top:.65rem}[data-design-refined] .sheet{margin-bottom:.7rem}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -609,6 +613,7 @@ class ResourcePresentation:
     profile: object = None
     legacy: bool = True
     design: object = None
+    design_sections: tuple = ()
 
     def __post_init__(self):
         if self.profile is not None and not isinstance(self.profile, ServiceProfile):
@@ -616,6 +621,14 @@ class ResourcePresentation:
         if self.design is not None and (
                 not isinstance(self.design, DesignKind) or self.profile is None):
             raise ValueError("Design kind requires a service profile")
+        if self.design_sections:
+            if self.design is None:
+                raise ValueError("Design sections require a design kind")
+            alternative = ServiceProfile(self.profile.envelope_key, self.design_sections)
+            old_keys = {k for sec in self.profile.sections for k in sec.keys}
+            new_keys = {k for sec in alternative.sections for k in sec.keys}
+            if new_keys != old_keys:
+                raise ValueError("Design sections must preserve owned keys")
         path = self.record_path
         if path != (None,) and not (len(path) == 3 and path[0] is None
                                    and isinstance(path[1], str) and path[1]
@@ -672,14 +685,27 @@ RESOURCE_PRESENTATIONS = {
                      table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")))),
             section("dns", "Observed DNS settings", "取得済みDNS設定", "EnableDnsSupport EnableDnsHostnames"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("network", "vpc", 1)),
+        )), design=DesignKind("network", "vpc", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "VpcId State InstanceTenancy IsDefault OwnerId"),
+            section("addressing", "Address design", "アドレス設計", "CidrBlock CidrBlockAssociationSet Ipv6CidrBlockAssociationSet",
+                    (table("CidrBlockAssociationSet", "CidrBlock", "AssociationId", ("CidrBlockState", "State")),
+                     table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")))),
+            section("dns", "Observed DNS and DHCP settings", "取得済みDNS・DHCP設定", "DhcpOptionsId EnableDnsSupport EnableDnsHostnames"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_subnets"): ResourcePresentation("Subnet", "サブネット", "SubnetId", (None,), ("CidrBlock", "AvailabilityZone"),
         ServiceProfile("Subnets", (
             section("identity", "Identity and placement", "基本情報・配置", "SubnetId VpcId OwnerId State AvailabilityZone AvailabilityZoneId DefaultForAz"),
             section("addressing", "IP allocation", "IP割当", "CidrBlock AvailableIpAddressCount MapPublicIpOnLaunch AssignIpv6AddressOnCreation Ipv6Native Ipv6CidrBlockAssociationSet",
                     (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("network", "subnet", 2)),
+        )), design=DesignKind("network", "subnet", 2), design_sections=(
+            section("identity", "Placement", "配置", "SubnetId VpcId AvailabilityZone AvailabilityZoneId State DefaultForAz OwnerId"),
+            section("addressing", "Address design", "アドレス設計", "CidrBlock AvailableIpAddressCount Ipv6Native Ipv6CidrBlockAssociationSet",
+                    (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
+            section("assignment", "IP assignment", "IP割当", "MapPublicIpOnLaunch AssignIpv6AddressOnCreation"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_security_groups"): ResourcePresentation("Security group", "セキュリティグループ", "GroupId", (None,), ("GroupName", "VpcId"),
         ServiceProfile("SecurityGroups", (
             section("identity", "Identity", "基本情報", "GroupId GroupName VpcId OwnerId Description"),
@@ -848,6 +874,43 @@ def semantic_field(entry, relative, lang):
     if lang == "ja" and path and path in KNOWN_SERVICE_PATHS.get((entry.service, entry.operation), ()):
         return SERVICE_FIELD_JA.get(path[-1])
     return None
+
+
+DESIGN_FIELD_LABELS = {
+    ("ec2", "describe_vpcs"): {
+        ("VpcId",): ("VPC ID", "VPC ID"),
+        ("State",): ("VPC state", "VPC状態"),
+        ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+        ("DhcpOptionsId",): ("DHCP options set ID", "DHCPオプションセットID"),
+        ("EnableDnsSupport",): ("DNS resolution", "DNS解決"),
+        ("EnableDnsHostnames",): ("DNS hostnames", "DNSホスト名"),
+        ("CidrBlockAssociationSet",): ("IPv4 CIDR associations", "IPv4 CIDR関連付け"),
+        ("CidrBlockAssociationSet", None, "CidrBlock"): ("IPv4 CIDR", "IPv4 CIDR"),
+        ("CidrBlockAssociationSet", None, "AssociationId"): ("Association ID", "関連付けID"),
+        ("CidrBlockAssociationSet", None, "CidrBlockState", "State"): ("Association state", "関連付け状態"),
+    },
+    ("ec2", "describe_subnets"): {
+        ("SubnetId",): ("Subnet ID", "サブネットID"),
+        ("VpcId",): ("VPC ID", "VPC ID"),
+        ("State",): ("Subnet state", "サブネット状態"),
+        ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+        ("AvailabilityZone",): ("Availability Zone", "アベイラビリティゾーン"),
+        ("AvailabilityZoneId",): ("Availability Zone ID", "アベイラビリティゾーンID"),
+    },
+}
+for _api in (("ec2", "describe_vpcs"), ("ec2", "describe_subnets")):
+    DESIGN_FIELD_LABELS[_api].update({
+        ("Ipv6CidrBlockAssociationSet",): ("IPv6 CIDR associations", "IPv6 CIDR関連付け"),
+        ("Ipv6CidrBlockAssociationSet", None, "Ipv6CidrBlock"): ("IPv6 CIDR", "IPv6 CIDR"),
+        ("Ipv6CidrBlockAssociationSet", None, "AssociationId"): ("Association ID", "関連付けID"),
+        ("Ipv6CidrBlockAssociationSet", None, "Ipv6CidrBlockState", "State"): ("Association state", "関連付け状態"),
+    })
+
+
+def design_field(entry, relative, lang):
+    path = tuple(None if isinstance(k, int) else k for k in relative)
+    labels = DESIGN_FIELD_LABELS.get((entry.service, entry.operation), {}).get(path)
+    return labels[lang == "ja"] if labels else semantic_field(entry, relative, lang)
 
 
 def complete_matrix(value, maximum=MAX_RECORDS):
@@ -1171,6 +1234,12 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         return f'<small class="field-path"><code>{esc(field_path(path))}</code></small>'
 
     profile_rule = presentation(entry, service_aware=True) if capture else None
+    refined = bool(design_document and profile_rule and profile_rule.design_sections)
+    profile = (ServiceProfile(profile_rule.profile.envelope_key, profile_rule.design_sections)
+               if refined else profile_rule.profile if profile_rule else None)
+
+    def field_label(relative):
+        return design_field(entry, relative, lang) if refined else semantic_field(entry, relative, lang)
 
     def record_heading(v, path, ordinal=None):
         if not profile_rule:
@@ -1189,7 +1258,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         return esc(label)
 
     base_path = ()
-    owned_keys = frozenset(k for sec in profile_rule.profile.sections for k in sec.keys) if profile_rule else frozenset()
+    owned_keys = frozenset(k for sec in profile.sections for k in sec.keys) if profile else frozenset()
 
     def table_start(heading=None, path=(), searchable=False):
         emit('<table class="sheet"><thead>')
@@ -1222,7 +1291,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         if capture and isinstance(key, str) and not container(v) and base_path:
             relative = path[len(base_path):]
             if relative and relative[0] in owned_keys:
-                label = semantic_field(entry, relative, lang) or label
+                label = field_label(relative) or label
         if container(v):
             kind = obj if isinstance(v, dict) else arr
             relative = path[len(base_path):]
@@ -1235,16 +1304,41 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                 label_markup = f'<span class="display-label"{term}>{esc(context)}</span>'
             emit(f'<tr class="group"><th colspan="2">{label_markup} · {kind} ({len(v)}){path_markup(path)}</th></tr>')
         else:
-            original = (f'<small class="field-key"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
+            key_class = "field-key technical-key" if refined and base_path and field_label(path[len(base_path):]) else "field-key"
+            original = (f'<small class="{key_class}"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
             rendered = literal(v)
             long_attr = ' class="long-value"' if len(rendered) > 800 else ""
             emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{value_term}>{rendered}</code></td></tr>')
 
-    def section_table(node, spec, heading, record_path, planned):
+    def section_table(node, spec, heading, record_path, planned, section_label):
         columns, rows = planned
+        if refined:
+            # A nonempty ancestor whose entire subtree is already covered
+            # by selected columns is structural evidence, not an additional
+            # setting. Keep it once in the first related cell's technical
+            # detail; ancestors of real residual fields stay in the residual
+            # column. No values or paths are discarded.
+            regrouped = []
+            for row_path, groups, residuals in rows:
+                cells = [list(group) for group in groups]
+                rest = []
+                for item in residuals:
+                    related = next((i for i, group in enumerate(groups)
+                                    if any(child.path[:len(item.path)] == item.path
+                                           for child in group)), None)
+                    if (item.structural and related is not None
+                            and not any(not other.structural and
+                                        other.path[:len(item.path)] == item.path
+                                        for other in residuals)):
+                        cells[related].append(item)
+                    else:
+                        rest.append(item)
+                regrouped.append((row_path, tuple(tuple(group) for group in cells), tuple(rest)))
+            rows = tuple(regrouped)
         charge()  # array root
-        title = semantic_field(entry, (spec.key,), lang) or spec.key
-        emit(f'<h5 class="nested-title"><span class="display-label" data-record-term>{esc(title)}</span>{path_markup(node.path)}</h5>')
+        title = field_label((spec.key,)) or spec.key
+        redundant = " technical-key" if refined and title == section_label else ""
+        emit(f'<h5 class="nested-title{redundant}"><span class="display-label" data-record-term>{esc(title)}</span>{path_markup(node.path)}</h5>')
         for column in columns:
             if isinstance(column, ColumnGroup) and column.note:
                 emit(f'<p class="record-count">{esc(column.note[1 if ja else 0])}</p>')
@@ -1257,7 +1351,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             if isinstance(column, ColumnGroup):
                 labels.append((column.label(lang), ""))
             else:
-                label = semantic_field(entry, (spec.key, None, *column), lang) or column[-1]
+                label = field_label((spec.key, None, *column)) or column[-1]
                 labels.append((label, column[-1]))
         emit('<div class="table-scroll nested-scroll"><table class="nested-sheet" role="table">')
         source = (entry.path + " · " if entry is not None else "") + field_path(record_path)
@@ -1265,7 +1359,8 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit('<tr role="row" class="column-heading"><th scope="col" role="columnheader">#</th>')
         for column, (label, original) in zip(columns, labels):
             charge()
-            technical = f'<small class="field-key" data-record-term>{esc(original)}</small>' if original and label != original else ""
+            key_class = "field-key technical-key" if refined else "field-key"
+            technical = f'<small class="{key_class}" data-record-term>{esc(original)}</small>' if original and label != original else ""
             # Wider cells for multi-path columns that can contain whole subtrees.
             cls = ' class="wide-column"' if isinstance(column, ColumnGroup) and len(column.paths)>2 else ""
             emit(f'<th scope="col" role="columnheader"{cls}><span class="display-label" data-record-term>{esc(label)}</span>{technical}</th>')
@@ -1273,7 +1368,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             emit(f'<th scope="col" role="columnheader" class="wide-column">{rest_label}</th>')
         emit('</tr></thead><tbody role="rowgroup">')
 
-        def cell(item, relative):
+        def cell(item, relative, technical_structure=False):
             items = ((item.path, item.value),) if item.structural else parameter_nodes(item.value, item.path)
             for path, v in items:
                 charge()
@@ -1289,11 +1384,12 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                 key_term = ' data-record-term' if isinstance(key, str) and context else ""
                 if item.structural or container(v):
                     kind = obj if isinstance(v, dict) else arr
-                    meaning = semantic_field(entry, path[len(record_path):], lang)
+                    meaning = field_label(path[len(record_path):])
                     display = f"{meaning} · {context}" if meaning and context and meaning != context else context
-                    emit(f'<div class="cell-group depth-{depth}"><span class="display-label"{key_term}>{esc(display)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
+                    technical = " technical-key" if technical_structure else ""
+                    emit(f'<div class="cell-group depth-{depth}{technical}"><span class="display-label"{key_term}>{esc(display)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
                 else:
-                    meaning = semantic_field(entry, path[len(record_path):], lang) if rel else None
+                    meaning = field_label(path[len(record_path):]) if rel else None
                     # Keep original key visible beside any exact-path label.
                     sublabel = f'<span class="display-label" data-record-term>{esc(meaning)}</span>' if meaning else ""
                     if context:
@@ -1318,7 +1414,9 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     emit(f'<span class="missing">{missing}</span>')
                 else:
                     for item in group:
-                        cell(item, path if isinstance(column, ColumnGroup) else item.path)
+                        moved = refined and item.structural
+                        cell(item, path if isinstance(column, ColumnGroup) or moved else item.path,
+                             technical_structure=moved)
                 emit('</td>')
             if has_rest:
                 emit(f'<td role="cell" data-label="{esc(rest_label)}">')
@@ -1329,7 +1427,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit('</tbody></table></div>')
         return True
 
-    emit('<section class="structured" data-view-panel="parameters"'+(' data-service-aware' if capture else '')+'>')
+    emit('<section class="structured" data-view-panel="parameters"'+(' data-service-aware' if capture else '')+(' data-design-refined' if refined else '')+'>')
     if capture:
         emit(f'<p class="profile-notice">{("サービス別設定表 · 取得済み項目のみ" if ja else "Service-aware sheets · observed settings only")}</p>')
     plan = capture.records if capture else (plan_records(value, entry) if record_plan is _UNPLANNED else record_plan)
@@ -1342,7 +1440,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit(f'<div class="record-nav" hidden><label>{("一覧内検索" if ja else "Search records")}<input type="search"></label><button type="button" data-prev>{("前へ" if ja else "Previous")}</button><span role="status"></span><button type="button" data-next>{("次へ" if ja else "Next")}</button></div>')
         emit(f'<table><thead><tr><th scope="col">{("識別子・レコード" if ja else "Identifier / record")}</th>')
         for key in fields:
-            emit(f'<th scope="col">{esc((semantic_field(entry, (key,), lang) or key) if capture else (legacy_field_label(entry, key, key) if ja and presentation(entry) is not None else key))}</th>')
+            emit(f'<th scope="col">{esc((field_label((key,)) or key) if capture else (legacy_field_label(entry, key, key) if ja and presentation(entry) is not None else key))}</th>')
         emit('</tr></thead><tbody>')
         for i, observed in enumerate(records):
             v, path = observed.value, observed.path
@@ -1400,7 +1498,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             base_path = path
             if capture:
                 charge()
-                for section_plan in service_sections(observed, profile_rule.profile):
+                for section_plan in service_sections(observed, profile):
                     spec = section_plan.spec
                     label = spec.label(lang) if spec else ("その他の取得済み設定" if ja else "Other observed settings")
                     emit(f'<h4 class="profile-section display-label" data-record-term>{esc(label)}</h4>')
@@ -1413,7 +1511,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                             if open_sheet:
                                 table_end()
                                 open_sheet = False
-                            section_table(node, table_spec, heading, path, nested)
+                            section_table(node, table_spec, heading, path, nested, label)
                         else:
                             if not open_sheet:
                                 table_start(heading, path, searchable=True)
