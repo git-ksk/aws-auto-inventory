@@ -75,22 +75,24 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 
 ### 0.2.2 — Path safety, input coverage and report reliability
 
-Plan three PRs in order against the released renderer. The [0.2.2 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1) tracks all seven issues. Verify each PR with synthetic regressions before proceeding.
+Plan three PRs in order against the released renderer. The [0.2.2 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1) tracks nine issues. Verify each PR with synthetic regressions before proceeding.
 
 #### 1. Filesystem safety and compatibility (highest priority)
 
 - [ ] [#15](https://github.com/git-ksk/aws-auto-inventory/issues/15) Verify resolved paths and preserve ordinary aliases such as macOS /tmp. Keep output exclusive, private on POSIX and outside the input tree. Test the stable-input assumption and document residual risks. Limit changes to demonstrated problems.
 
-#### 2. Input coverage (high priority)
+#### 2. Input coverage and parsing efficiency
 
-- [ ] [#22](https://github.com/git-ksk/aws-auto-inventory/issues/22) Count mixed-case JSON extensions and diagnose unsupported spellings with the original path. Preserve file limits and ignore non-JSON logs.
-- [ ] [#23](https://github.com/git-ksk/aws-auto-inventory/issues/23) Indicate when Organizations metadata is the only input. Distinguish this from invalid results and valid empty arrays, including in print and without JavaScript. Preserve exit semantics unless separately approved. Do not infer a failed scan or absent resources.
+- [ ] [#22](https://github.com/git-ksk/aws-auto-inventory/issues/22) High priority. Count mixed-case JSON extensions and diagnose unsupported spellings with the original path. Preserve file limits and ignore non-JSON logs.
+- [ ] [#23](https://github.com/git-ksk/aws-auto-inventory/issues/23) High priority. Indicate when Organizations metadata is the only input. Distinguish this from invalid results and valid empty arrays, including in print and without JavaScript. Preserve exit semantics unless separately approved. Do not infer a failed scan or absent resources.
+- [ ] [#27](https://github.com/git-ksk/aws-auto-inventory/issues/27) Skip the second parse when a tree cannot fit the node budget. Test 256 and 257 nodes, remaining report capacity and later eligible files. Preserve canonical HTML and lazy browsing. Measure parse counts, time and peak memory without retaining every parsed input.
 
-#### 3. Print, copy, search and narrow screens
+#### 3. Print, copy, search, on-demand browsing and narrow screens
 
 - [ ] [#18](https://github.com/git-ksk/aws-auto-inventory/issues/18) High priority. Keep distinct search whitespace visible in printed scope, including scoped compact output.
 - [ ] [#19](https://github.com/git-ksk/aws-auto-inventory/issues/19) High priority. Distinguish clipboard success from manual selection after retries and delayed responses. Keep the action accessible.
 - [ ] [#21](https://github.com/git-ksk/aws-auto-inventory/issues/21) Medium priority. Match stable report data and diagnostics in compact search. Copying must leave the filtered and printed subset unchanged.
+- [ ] [#25](https://github.com/git-ksk/aws-auto-inventory/issues/25) Medium priority. Preserve the current page and expanded branches when another file exceeds the index limit. Test a failed switch followed by a valid switch, retaining one active tree and all display limits.
 - [ ] [#20](https://github.com/git-ksk/aws-auto-inventory/issues/20) Medium priority. Bound indentation for deep prebuilt and on-demand views on narrow screens. If this requires a redesign, review scope and record any deferral before release.
 
 #### Release checks
@@ -100,12 +102,14 @@ Plan three PRs in order against the released renderer. The [0.2.2 milestone](htt
 
 ### 0.3.0 — Explicitly selected comparison views
 
-Tracked by [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16), [PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12), [milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2). Initial implementation is on the PR, not main.
+The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2) tracks three open issues for [comparison PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12).
 
 - [x] Initial explicit source/subtree comparison, user-labeled columns and parameter paths. Preserve typed/lexical equality, array order, missing vs null/empty, unavailable sources and complete source JSON. No guessed identity or deletion.
 - [x] Integrated 0.2.1; initial independent static review identified common path-safety findings (moved to #15) and comparison-source provenance clarity (#16). Integrated CI passed at aa2a02f; independent acceptance remains pending.
-- [ ] Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
-- [ ] Incorporate the accepted 0.2.2 changes/disposition, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
+- [ ] [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16) Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
+- [ ] [#24](https://github.com/git-ksk/aws-auto-inventory/issues/24) High priority. Keep each column visibly linked to its source even when labels differ only in whitespace. Preserve the original labels and verify both languages on screen and in print without JavaScript.
+- [ ] [#26](https://github.com/git-ksk/aws-auto-inventory/issues/26) Read and parse each identical validated source once per comparison. Resolve pointers independently and preserve column order, diagnostics, source visibility, path checks and per-column byte accounting. Measure reads, parses, time and peak memory for repeated and distinct sources.
+- [ ] Incorporate the accepted 0.2.2 changes, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
 
 ### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
