@@ -959,6 +959,56 @@ class StructuredViewTests(unittest.TestCase):
             self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
                 for path,x in report.parameter_nodes(v) if not report.container(x)})
 
+    def test_route_sg_design_sheets_exact_coverage(self):
+        import re
+        fixtures = (
+            ("describe_route_tables", b'{"RouteTables":[{"RouteTableId":"rtb-x","VpcId":"vpc-x","Associations":[{"RouteTableAssociationId":"assoc-x","SubnetId":"subnet-x","GatewayId":"igw-x","Main":false,"AssociationState":{"State":"associated","StatusMessage":"keep"},"PublicIpv4Pool":"pool-x"},{"Main":true},{"GatewayId":null}],"Routes":[{"DestinationCidrBlock":"0.0.0.0/0","NatGatewayId":"nat-x","TransitGatewayId":"tgw-x","State":"blackhole","Origin":"CreateRoute","FutureTarget":"keep"},{"DestinationIpv6CidrBlock":"2001:db8::/32","EgressOnlyInternetGatewayId":"eigw-x","State":null},{"DestinationPrefixListId":"pl-x","IpAddress":"192.0.2.1","Origin":"Advertisement"},{"GatewayId":"local"}],"PropagatingVgws":[{"GatewayId":"vgw-x"}],"Tags":[],"Unknown":{"State":false}}],"NextToken":"keep"}',
+             ["Basic configuration","Associations","Routes","Route propagation","Tags","Other observed settings"],
+             ["基本構成","関連付け","経路一覧","ルート伝播","タグ","その他の取得済み設定"]),
+            ("describe_security_groups", b'{"SecurityGroups":[{"GroupId":"sg-x","GroupName":"example","IpPermissions":[{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"IpRanges":[{"CidrIp":"10.0.0.0/8","Description":"<img src=x>"},{"CidrIp":"192.0.2.0/24","Description":"second"}],"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}],"UserIdGroupPairs":[{"GroupId":"sg-y","UserId":"000000000001","VpcId":"vpc-y","Description":"ref"}],"PrefixListIds":[{"PrefixListId":"pl-x"}],"Future":{"Description":"neutral","x":1.00}},{"IpProtocol":"icmp","FromPort":8,"ToPort":0},{"IpProtocol":"-1","FromPort":null},{"IpProtocol":"47"}],"IpPermissionsEgress":[{"IpProtocol":"udp","FromPort":53,"ToPort":53,"IpRanges":[{"CidrIp":"192.0.2.0/24","Description":"egress"}]},{"IpProtocol":"future","UserIdGroupPairs":[null]}],"Tags":[],"Unknown":false}],"NextToken":"keep"}',
+             ["Basic configuration","Inbound rules","Outbound rules","Tags","Other observed settings"],
+             ["基本構成","インバウンドルール","アウトバウンドルール","タグ","その他の取得済み設定"]),
+        )
+        for op,raw,en,ja in fixtures:
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            capture=report.service_capture(v,entry)
+            expected={report.field_path(path):report.pretty(x) for path,x in report.parameter_nodes(v) if not report.container(x)}
+            for lang,headings in (("en",en),("ja",ja)):
+                for refined in (False,True):
+                    m=report.structured(v,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                        entry=entry,capture=capture,design_document=refined)[0]
+                    parsed=LeafExtract();parsed.feed(m)
+                    self.assertEqual(parsed.leaves,expected)
+                    self.assertNotIn("img",parsed.tags)
+                    if not refined:
+                        continue
+                    self.assertIn("data-design-refined",m)
+                    self.assertEqual(re.findall(r'<h4 class="profile-section display-label" data-record-term>(.*?)</h4>',m),headings)
+                    keys=("Routes","Associations","PropagatingVgws","NatGatewayId","DestinationCidrBlock") if op=="describe_route_tables" else ("IpPermissions","IpPermissionsEgress","IpProtocol","IpRanges","CidrIp","UserIdGroupPairs")
+                    for key in keys:
+                        self.assertRegex(m,r'data-record-term>'+key+r'</')
+                    if op=="describe_route_tables":
+                        self.assertIn("Next hop IP address" if lang=="en" else "ネクストホップIPアドレス",m)
+                        self.assertIn("PublicIpv4Pool",m)
+                    else:
+                        inbound,outbound=m.split('<h5 class="nested-title')[1:3]
+                        self.assertIn("Source" if lang=="en" else "通信元",inbound)
+                        self.assertIn("Destination" if lang=="en" else "通信先",outbound)
+                        self.assertIn("second",inbound)
+                        self.assertNotIn("second",outbound)
+                        self.assertIn("egress",outbound)
+                        self.assertNotIn("egress",inbound)
+        for op,raw in (("describe_route_tables",b'[{"RouteTableId":"r","Routes":[null,{"State":false}]}]'),
+                       ("describe_security_groups",b'[{"GroupId":"g","IpPermissions":[null,{"FromPort":null}],"IpPermissionsEgress":[]}]')):
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            m=report.structured(v,"ja",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                entry=entry,capture=report.service_capture(v,entry))[0]
+            parsed=LeafExtract();parsed.feed(m)
+            self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
+                for path,x in report.parameter_nodes(v) if not report.container(x)})
+
     def test_service_budget_reserves_later_legacy_files(self):
         self.write("ap-northeast-1/ec2-describe_vpcs.json",
                    '[{"VpcId":"vpc-x","Tags":[{"Key":"Name","Value":"example"}],"CidrBlock":"10.0.0.0/16"}]')
@@ -989,8 +1039,8 @@ class StructuredViewTests(unittest.TestCase):
         sg = '[{"GroupId":"sg-x","IpPermissions":[{"IpProtocol":"icmp","FromPort":8,"ToPort":0,"IpRanges":[{"CidrIp":"10.0.0.0/8"}]},{"IpProtocol":"icmpv6","FromPort":-1,"ToPort":-1,"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}]}],"IpPermissionsEgress":[{"IpProtocol":"-1","PrefixListIds":[{"PrefixListId":"pl-x"}]},{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"UserIdGroupPairs":[{"GroupId":"sg-y"}]},{"IpProtocol":"udp","FromPort":53,"ToPort":53},{"IpProtocol":"47"},{"IpProtocol":"future-protocol"}]}]'
         for lang in ("ja", "en"):
             text = markup("describe_security_groups", sg, lang)
-            inbound = text.split('class="nested-title"')[1]
-            outbound = text.split('class="nested-title"')[2]
+            inbound = text.split('<h5 class="nested-title')[1]
+            outbound = text.split('<h5 class="nested-title')[2]
             self.assertIn("通信元" if lang == "ja" else ">Source<", inbound)
             self.assertNotIn("通信先" if lang == "ja" else ">Destination<", inbound)
             self.assertIn("通信先" if lang == "ja" else ">Destination<", outbound)

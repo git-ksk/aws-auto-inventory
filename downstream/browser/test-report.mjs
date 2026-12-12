@@ -253,8 +253,23 @@ try {
           assert.ok(outboundHeaders.includes(lang==='ja'?'通信先':'Destination'));
           assert.ok(!outboundHeaders.includes(lang==='ja'?'通信元':'Source'));
           assert.ok(inboundHeaders.includes('ICMP'));
-          const routeHeaders=await rt.locator('.nested-sheet').first().locator('thead tr:last-child').innerText();
+          const routeTable=rt.locator('.nested-sheet').filter({has:page.locator('thead .column-heading th').filter({hasText:lang==='ja'?'ターゲット':'Target'})});
+          assert.equal(await routeTable.count(),1);
+          const routeHeaders=await routeTable.locator('thead tr:last-child').innerText();
           for(const label of (lang==='ja'?['宛先','ターゲット','ルート状態']:['Destination','Target','Route state']))assert.ok(routeHeaders.includes(label));
+          assert.deepEqual(await rt.locator('.record-detail:visible .profile-section').allTextContents(),
+            lang==='ja'?['基本構成','関連付け','経路一覧','ルート伝播','タグ']:['Basic configuration','Associations','Routes','Route propagation','Tags']);
+          assert.ok((await rt.locator('.record-detail:visible').innerText()).includes('vgw-fictional'));
+          for(const [card,keys] of [[rt,['Routes','Associations','PropagatingVgws','NatGatewayId','DestinationCidrBlock']],
+                                   [sg,['IpPermissions','IpPermissionsEgress','IpProtocol','IpRanges','CidrIp','UserIdGroupPairs']]]){
+            assert.equal(await card.locator('[data-design-refined]').count(),1);
+            for(const key of keys){
+              await card.locator('.record-nav input').fill(key);
+              assert.ok(await card.locator('.record-list tbody tr:visible').count()>0,key);
+            }
+            await card.locator('.record-nav input').fill('');
+          }
+
           assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('GiB'));
           assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('MiB/s'));
           assert.ok((await volumeDetail.locator('.source-wrapper').innerText()).includes('fictional-continuation'));

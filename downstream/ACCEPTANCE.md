@@ -339,3 +339,23 @@ both without losing leaves; final comparison job 160 is queued behind
 other approved heavy work and is not yet evidence. Exact candidate full
 CI, independent review, route/SG and EC2/EBS, final full task/print
 acceptance pending. No release.
+
+### Route/SG refinement candidate
+
+VPC/subnet review found a missing original-key search term, fixed in
+70b8e57; limited Astra re-review CLOSED and exact CI 48986947546 PASS.
+Visual task 160 finished 2026-12-13 00:22 JST with 16/16 checks per version
+and no horizontal overflow on the preceding appearance candidate
+(before the hidden technical-key search fix). Japanese Chromium VPC
+height 1204→1078 desktop, 1743→1528 mobile; subnet 807→755 and 1014→919.
+Not final all-resource visual acceptance.
+
+Route/SG optional sections and exact vocabulary implemented. Preserve
+raw typed literals/paths in old/new actual markup, including malformed
+arrays, conflicting target/association variants, peer descriptions,
+unknown residuals, and source keys. Existing direction assertions
+retained; updated test selectors for redundant technical titles and
+association-first ordering. 56/56 focused tests in Python 3.14 and 3.9,
+demo 4/4, policy and JS syntax PASS. Guarded same-input visual task 165
+and exact hosted CI, independent scoped review pending. EC2/EBS not yet
+refined. No merge or publication.

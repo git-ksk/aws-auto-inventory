@@ -156,3 +156,24 @@ AWS field references checked for this stage:
 - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_VpcCidrBlockAssociation.html
 - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_VpcIpv6CidrBlockAssociation.html
 - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_SubnetIpv6CidrBlockAssociation.html
+
+### Second table refinement: route tables and security groups
+
+Use the same optional sections and exact-path field vocabulary. Separate
+association, routes, and observed VGW propagation; show the actual
+association destination variants, Main flag, association state and ID
+without inferring implicit associations. Route destination/target variants
+remain distinct and may coexist; keep raw state and creation origin.
+No effective reachability inference. Inbound and outbound use separate
+source/destination columns; retain protocol and port/ICMP explanations,
+peer array boundaries, individual descriptions, account and VPC IDs,
+unknown fields and malformed values. Duplicate friendly/original keys
+are condensed only with exact-path vocabulary; raw keys remain searchable
+and visible in technical mode/no-JS. No flattened cross-product.
+
+Field references:
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Route.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RouteTable.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RouteTableAssociation.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_IpPermission.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_UserIdGroupPair.html

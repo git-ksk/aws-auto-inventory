@@ -714,7 +714,14 @@ RESOURCE_PRESENTATIONS = {
             section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
                     (table("IpPermissionsEgress", RULE_PROTOCOL, RULE_PORTS, column_group("Destination", "通信先", *PEER_KEYS)),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("security", "security-group", 1)),
+        )), design=DesignKind("security", "security-group", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "GroupName GroupId VpcId Description OwnerId"),
+            section("ingress", "Inbound rules", "インバウンドルール", "IpPermissions",
+                    (table("IpPermissions", RULE_PROTOCOL, RULE_PORTS, column_group("Source", "通信元", *PEER_KEYS)),)),
+            section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
+                    (table("IpPermissionsEgress", RULE_PROTOCOL, RULE_PORTS, column_group("Destination", "通信先", *PEER_KEYS)),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size"),
         ServiceProfile("Volumes", (
             section("identity", "Identity and placement", "基本情報・配置", "VolumeId State AvailabilityZone CreateTime SnapshotId"),
@@ -750,7 +757,18 @@ RESOURCE_PRESENTATIONS = {
             section("associations", "Associations", "関連付け", "Associations PropagatingVgws",
                     (table("Associations", "RouteTableAssociationId", "SubnetId", "GatewayId", "Main", ("AssociationState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), legacy=False, design=DesignKind("network", "route-table", 3)),
+        )), legacy=False, design=DesignKind("network", "route-table", 3), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "RouteTableId VpcId OwnerId"),
+            section("associations", "Associations", "関連付け", "Associations",
+                    (table("Associations",
+                           column_group("Associated subnet / gateway", "関連付け先（サブネット／ゲートウェイ）", "SubnetId", "GatewayId"),
+                           "Main", ("AssociationState", "State"), "RouteTableAssociationId"),)),
+            section("routes", "Routes", "経路一覧", "Routes",
+                    (table("Routes", ROUTE_DESTINATIONS, ROUTE_TARGETS, "State", "Origin"),)),
+            section("propagation", "Route propagation", "ルート伝播", "PropagatingVgws",
+                    (table("PropagatingVgws", "GatewayId"),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
 }
 
 
@@ -898,6 +916,59 @@ DESIGN_FIELD_LABELS = {
         ("AvailabilityZoneId",): ("Availability Zone ID", "アベイラビリティゾーンID"),
     },
 }
+DESIGN_FIELD_LABELS[("ec2", "describe_route_tables")] = {
+    ("RouteTableId",): ("Route table ID", "ルートテーブルID"),
+    ("VpcId",): ("VPC ID", "VPC ID"),
+    ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+    ("Routes",): ("Routes", "経路一覧"),
+    ("Associations",): ("Associations", "関連付け"),
+    ("Associations", None, "SubnetId"): ("Subnet ID", "サブネットID"),
+    ("Associations", None, "GatewayId"): ("Gateway ID", "ゲートウェイID"),
+    ("Associations", None, "RouteTableAssociationId"): ("Association ID", "関連付けID"),
+    ("Associations", None, "AssociationState", "State"): ("Association state", "関連付け状態"),
+    ("PropagatingVgws",): ("Propagating virtual private gateways", "伝播元仮想プライベートゲートウェイ"),
+    ("PropagatingVgws", None, "GatewayId"): ("Gateway ID", "ゲートウェイID"),
+    **{("Routes", None, key): labels for key, labels in {
+        "DestinationCidrBlock": ("IPv4 CIDR", "IPv4 CIDR"),
+        "DestinationIpv6CidrBlock": ("IPv6 CIDR", "IPv6 CIDR"),
+        "DestinationPrefixListId": ("Prefix list ID", "プレフィックスリストID"),
+        "GatewayId": ("Gateway ID / local", "ゲートウェイID／local"),
+        "NatGatewayId": ("NAT gateway ID", "NATゲートウェイID"),
+        "TransitGatewayId": ("Transit gateway ID", "トランジットゲートウェイID"),
+        "NetworkInterfaceId": ("Network interface ID", "ネットワークインターフェースID"),
+        "VpcPeeringConnectionId": ("VPC peering connection ID", "VPCピアリング接続ID"),
+        "EgressOnlyInternetGatewayId": ("Egress-only internet gateway ID", "Egress-onlyインターネットゲートウェイID"),
+        "InstanceId": ("NAT instance ID", "NATインスタンスID"),
+        "CarrierGatewayId": ("Carrier gateway ID", "キャリアゲートウェイID"),
+        "LocalGatewayId": ("Local gateway ID", "ローカルゲートウェイID"),
+        "CoreNetworkArn": ("Core network ARN", "コアネットワークARN"),
+        "IpAddress": ("Next hop IP address", "ネクストホップIPアドレス"),
+        "OdbNetworkArn": ("ODB network ARN", "ODBネットワークARN"),
+    }.items()},
+}
+DESIGN_FIELD_LABELS[("ec2", "describe_security_groups")] = {
+    ("GroupId",): ("Security group ID", "セキュリティグループID"),
+    ("GroupName",): ("Group name", "グループ名"),
+    ("VpcId",): ("VPC ID", "VPC ID"),
+    ("Description",): ("Group description", "グループの説明"),
+    ("OwnerId",): ("Owner account ID", "所有者アカウントID"),
+    ("IpPermissions",): ("Inbound rules", "インバウンドルール"),
+    ("IpPermissionsEgress",): ("Outbound rules", "アウトバウンドルール"),
+}
+for _direction in ("IpPermissions", "IpPermissionsEgress"):
+    _sg = DESIGN_FIELD_LABELS[("ec2", "describe_security_groups")]
+    _sg[(_direction, None, "IpProtocol")] = ("Protocol", "プロトコル")
+    for _family, _key, _labels in (
+        ("IpRanges", "CidrIp", ("IPv4 CIDR", "IPv4 CIDR")),
+        ("Ipv6Ranges", "CidrIpv6", ("IPv6 CIDR", "IPv6 CIDR")),
+        ("UserIdGroupPairs", "GroupId", ("Security group ID", "セキュリティグループID")),
+        ("PrefixListIds", "PrefixListId", ("Prefix list ID", "プレフィックスリストID")),
+    ):
+        _sg[(_direction, None, _family, None, _key)] = _labels
+        _sg[(_direction, None, _family, None, "Description")] = ("Description", "説明")
+    _sg[(_direction, None, "UserIdGroupPairs", None, "UserId")] = ("Referenced account ID", "参照先アカウントID")
+    _sg[(_direction, None, "UserIdGroupPairs", None, "VpcId")] = ("Referenced VPC ID", "参照先VPC ID")
+
 for _api in (("ec2", "describe_vpcs"), ("ec2", "describe_subnets")):
     DESIGN_FIELD_LABELS[_api].update({
         ("Ipv6CidrBlockAssociationSet",): ("IPv6 CIDR associations", "IPv6 CIDR関連付け"),
@@ -1370,7 +1441,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             emit(f'<th scope="col" role="columnheader" class="wide-column">{rest_label}</th>')
         emit('</tr></thead><tbody role="rowgroup">')
 
-        def cell(item, relative, technical_structure=False):
+        def cell(item, relative, technical_structure=False, column_label=None):
             items = ((item.path, item.value),) if item.structural else parameter_nodes(item.value, item.path)
             for path, v in items:
                 charge()
@@ -1389,13 +1460,21 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     meaning = field_label(path[len(record_path):])
                     display = f"{meaning} · {context}" if meaning and context and meaning != context else context
                     technical = " technical-key" if technical_structure else ""
-                    emit(f'<div class="cell-group depth-{depth}{technical}"><span class="display-label"{key_term}>{esc(display)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
+                    raw_key = ""
+                    if refined and meaning and context and meaning != context and not technical_structure:
+                        display = meaning
+                        raw_key = f'<small class="field-key technical-key"{key_term}>{esc(context)}</small>'
+                    emit(f'<div class="cell-group depth-{depth}{technical}"><span class="display-label"{key_term}>{esc(display)}</span>{raw_key} · {kind} ({len(v)}){path_markup(path)}</div>')
                 else:
                     meaning = field_label(path[len(record_path):]) if rel else None
                     # Keep original key visible beside any exact-path label.
-                    sublabel = f'<span class="display-label" data-record-term>{esc(meaning)}</span>' if meaning else ""
+                    label_class = "display-label technical-key" if refined and meaning == column_label else "display-label"
+                    sublabel = f'<span class="{label_class}" data-record-term>{esc(meaning)}</span>' if meaning else ""
                     if context:
-                        sublabel += f'<span class="display-label"{key_term}>{esc(context)}</span>'
+                        if refined and meaning and meaning != context:
+                            sublabel += f'<small class="field-key technical-key"{key_term}>{esc(context)}</small>'
+                        elif not refined or not meaning:
+                            sublabel += f'<span class="display-label"{key_term}>{esc(context)}</span>'
                     emit(f'<div class="cell-value depth-{depth}">{sublabel}{path_markup(path)}<code class="literal" data-record-term>{literal(v)}</code></div>')
 
         for i, (path, cells, residuals) in enumerate(rows, 1):
@@ -1418,7 +1497,8 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     for item in group:
                         moved = refined and item.structural
                         cell(item, path if isinstance(column, ColumnGroup) or moved else item.path,
-                             technical_structure=moved)
+                             technical_structure=moved,
+                             column_label=label if isinstance(column, ColumnGroup) and len(column.paths)==1 and not container(item.value) else None)
                 emit('</td>')
             if has_rest:
                 emit(f'<td role="cell" data-label="{esc(rest_label)}">')
