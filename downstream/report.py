@@ -730,7 +730,17 @@ RESOURCE_PRESENTATIONS = {
             section("attachments", "Attachments", "アタッチメント", "Attachments",
                     (table("Attachments", "InstanceId", "Device", "State", "DeleteOnTermination", "AttachTime"),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("storage", "volume", 1)),
+        )), design=DesignKind("storage", "volume", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "VolumeId VolumeType Size AvailabilityZone State CreateTime SnapshotId"),
+            section("performance", "Performance", "性能", "Iops Throughput"),
+            section("encryption", "Encryption", "暗号化", "Encrypted KmsKeyId"),
+            section("attachments", "Attachments", "アタッチ先", "MultiAttachEnabled Attachments",
+                    (table("Attachments",
+                           column_group("Attached resource", "アタッチ先リソース", "InstanceId", "AssociatedResource", "InstanceOwningService"),
+                           "Device", column_group("Attachment details", "アタッチ情報", "State", "AttachTime", "EbsCardIndex"),
+                           "DeleteOnTermination"),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("ec2", "describe_instances"): ResourcePresentation("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None), ("InstanceType", "PrivateIpAddress"),
         ServiceProfile("Reservations", (
             section("identity", "Identity and compute", "基本情報・コンピュート", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
@@ -742,7 +752,22 @@ RESOURCE_PRESENTATIONS = {
                     (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
             section("operations", "Operations", "運用設定", "Monitoring HibernationOptions InstanceLifecycle"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("compute", "instance", 1)),
+        )), design=DesignKind("compute", "instance", 1), design_sections=(
+            section("identity", "Basic configuration", "基本構成", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
+            section("network", "Network", "ネットワーク", "VpcId SubnetId PrivateIpAddress PublicIpAddress PrivateDnsName PublicDnsName NetworkInterfaces",
+                    (table("NetworkInterfaces",
+                           column_group("Network interface", "ネットワークインターフェース", "NetworkInterfaceId", "Status"),
+                           column_group("Placement", "配置", "VpcId", "SubnetId"),
+                           column_group("IP addresses", "IPアドレス", "PrivateIpAddress", ("Association", "PublicIp"), "PrivateIpAddresses", "Ipv6Addresses"),
+                           column_group("Security groups", "セキュリティグループ", "Groups")),)),
+            section("storage", "Storage", "ストレージ", "RootDeviceName RootDeviceType EbsOptimized BlockDeviceMappings",
+                    (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
+            section("security", "Security and IAM", "セキュリティ・IAM設定", "SecurityGroups KeyName IamInstanceProfile",
+                    (table("SecurityGroups", "GroupId", "GroupName"),)),
+            section("metadata", "Instance metadata (IMDS)", "インスタンスメタデータ（IMDS）", "MetadataOptions"),
+            section("operations", "Operations", "運用設定", "Monitoring HibernationOptions InstanceLifecycle"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )),
     ("rds", "describe_db_instances"): ResourcePresentation("DB instance", "DBインスタンス", "DBInstanceIdentifier", (None,), ("Engine", "DBInstanceClass")),
     ("s3", "list_buckets"): ResourcePresentation("Bucket", "バケット", "Name", (None,), ("CreationDate",)),
     ("iam", "list_roles"): ResourcePresentation("IAM role", "IAMロール", "RoleName", (None,), ("Path",)),
@@ -976,6 +1001,95 @@ for _api in (("ec2", "describe_vpcs"), ("ec2", "describe_subnets")):
         ("Ipv6CidrBlockAssociationSet", None, "AssociationId"): ("Association ID", "関連付けID"),
         ("Ipv6CidrBlockAssociationSet", None, "Ipv6CidrBlockState", "State"): ("Association state", "関連付け状態"),
     })
+
+
+DESIGN_FIELD_LABELS[("ec2", "describe_instances")] = {
+    ("InstanceId",): ("Instance ID", "インスタンスID"),
+    ("InstanceType",): ("Instance type", "インスタンスタイプ"),
+    ("State",): ("Instance state", "インスタンス状態"),
+    ("State", "Code"): ("Instance state code", "インスタンス状態コード"),
+    ("ImageId",): ("AMI ID", "AMI ID"),
+    ("Architecture",): ("Architecture", "アーキテクチャ"),
+    ("Platform",): ("Platform", "プラットフォーム"),
+    ("PlatformDetails",): ("Platform details", "プラットフォーム詳細"),
+    ("LaunchTime",): ("Launch time", "起動日時"),
+    ("Placement",): ("Placement", "配置"),
+    ("Placement", "AvailabilityZone"): ("Availability Zone", "アベイラビリティゾーン"),
+    ("Placement", "AvailabilityZoneId"): ("Availability Zone ID", "アベイラビリティゾーンID"),
+    ("Placement", "Tenancy"): ("Tenancy", "テナンシー"),
+    ("Placement", "GroupName"): ("Placement group name", "プレイスメントグループ名"),
+    ("CpuOptions",): ("CPU options", "CPUオプション"),
+    ("CpuOptions", "CoreCount"): ("CPU cores", "CPUコア数"),
+    ("CpuOptions", "ThreadsPerCore"): ("Threads per core", "コアあたりスレッド数"),
+    ("VpcId",): ("VPC ID", "VPC ID"),
+    ("SubnetId",): ("Subnet ID", "サブネットID"),
+    ("PrivateIpAddress",): ("Private IPv4 address", "プライベートIPv4アドレス"),
+    ("PublicIpAddress",): ("Public IPv4 address", "パブリックIPv4アドレス"),
+    ("PrivateDnsName",): ("Private DNS name", "プライベートDNS名"),
+    ("PublicDnsName",): ("Public DNS name", "パブリックDNS名"),
+    ("NetworkInterfaces",): ("Network interfaces", "ネットワークインターフェース"),
+    ("RootDeviceName",): ("Root device name", "ルートデバイス名"),
+    ("RootDeviceType",): ("Root device type", "ルートデバイスタイプ"),
+    ("EbsOptimized",): ("EBS optimized", "EBS最適化"),
+    ("BlockDeviceMappings",): ("Block device mappings", "ブロックデバイスマッピング"),
+    ("BlockDeviceMappings", None, "DeviceName"): ("Device name", "デバイス名"),
+    ("BlockDeviceMappings", None, "Ebs", "VolumeId"): ("EBS volume ID", "EBSボリュームID"),
+    ("BlockDeviceMappings", None, "Ebs", "Status"): ("Volume attachment state", "ボリュームアタッチ状態"),
+    ("SecurityGroups",): ("Instance security groups", "インスタンスのセキュリティグループ"),
+    ("SecurityGroups", None, "GroupId"): ("Security group ID", "セキュリティグループID"),
+    ("SecurityGroups", None, "GroupName"): ("Group name", "グループ名"),
+    ("KeyName",): ("Key pair name", "キーペア名"),
+    ("IamInstanceProfile",): ("IAM instance profile", "IAMインスタンスプロファイル"),
+    ("IamInstanceProfile", "Id"): ("Instance profile ID", "インスタンスプロファイルID"),
+    ("MetadataOptions",): ("IMDS options", "IMDS設定"),
+    ("MetadataOptions", "HttpPutResponseHopLimit"): ("IMDS response hop limit", "IMDS応答ホップ制限"),
+    ("MetadataOptions", "HttpProtocolIpv6"): ("IMDS IPv6 endpoint", "IMDS IPv6エンドポイント"),
+    ("MetadataOptions", "InstanceMetadataTags"): ("Tags accessible via IMDS", "IMDSからのタグ参照"),
+    ("Monitoring",): ("Monitoring", "モニタリング"),
+    ("HibernationOptions",): ("Hibernation options", "休止設定"),
+    ("HibernationOptions", "Configured"): ("Hibernation configured", "休止設定済み"),
+    ("InstanceLifecycle",): ("Instance lifecycle", "インスタンスライフサイクル"),
+}
+DESIGN_FIELD_LABELS[("ec2", "describe_instances")].update({
+    ("NetworkInterfaces", None, *path): labels for path, labels in {
+        ("NetworkInterfaceId",): ("Network interface ID", "ネットワークインターフェースID"),
+        ("Status",): ("Interface state", "インターフェース状態"),
+        ("VpcId",): ("VPC ID", "VPC ID"),
+        ("SubnetId",): ("Subnet ID", "サブネットID"),
+        ("PrivateIpAddress",): ("Private IPv4 address", "プライベートIPv4アドレス"),
+        ("Association", "PublicIp"): ("Associated public IPv4 address", "関連付け済みパブリックIPv4アドレス"),
+        ("PrivateIpAddresses",): ("Private IPv4 addresses", "プライベートIPv4アドレス一覧"),
+        ("PrivateIpAddresses", None, "PrivateIpAddress"): ("Private IPv4 address", "プライベートIPv4アドレス"),
+        ("PrivateIpAddresses", None, "Primary"): ("Primary address", "プライマリアドレス"),
+        ("PrivateIpAddresses", None, "Association", "PublicIp"): ("Associated public IPv4 address", "関連付け済みパブリックIPv4アドレス"),
+        ("Ipv6Addresses",): ("IPv6 addresses", "IPv6アドレス一覧"),
+        ("Ipv6Addresses", None, "Ipv6Address"): ("IPv6 address", "IPv6アドレス"),
+        ("Groups",): ("Interface security groups", "インターフェースのセキュリティグループ"),
+        ("Groups", None, "GroupId"): ("Security group ID", "セキュリティグループID"),
+        ("Groups", None, "GroupName"): ("Group name", "グループ名"),
+        ("Attachment", "DeviceIndex"): ("Device index", "デバイスインデックス"),
+        ("Attachment", "Status"): ("Interface attachment state", "インターフェースアタッチ状態"),
+    }.items()
+})
+DESIGN_FIELD_LABELS[("ec2", "describe_volumes")] = {
+    ("VolumeId",): ("Volume ID", "ボリュームID"),
+    ("VolumeType",): ("Volume type", "ボリュームタイプ"),
+    ("AvailabilityZone",): ("Availability Zone", "アベイラビリティゾーン"),
+    ("State",): ("Volume state", "ボリューム状態"),
+    ("CreateTime",): ("Creation time", "作成日時"),
+    ("SnapshotId",): ("Source snapshot ID", "作成元スナップショットID"),
+    ("KmsKeyId",): ("KMS key ARN", "KMSキーARN"),
+    ("Attachments",): ("Volume attachments", "ボリュームアタッチ情報"),
+    **{("Attachments", None, key): labels for key, labels in {
+        "InstanceId": ("Instance ID", "インスタンスID"),
+        "AssociatedResource": ("AWS-managed resource ARN", "AWS管理リソースARN"),
+        "InstanceOwningService": ("Owning service principal", "所有サービスプリンシパル"),
+        "Device": ("Device name", "デバイス名"),
+        "State": ("Volume attachment state", "ボリュームアタッチ状態"),
+        "AttachTime": ("Attachment initiation time", "アタッチ開始日時"),
+        "EbsCardIndex": ("EBS card index", "EBSカードインデックス"),
+    }.items()},
+}
 
 
 def design_field(entry, relative, lang):
@@ -1373,6 +1487,12 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                             f'<span class="display-label">{esc(context)}</span><small class="field-key"{term}>{esc(key)}</small>')
             if term and context == key:
                 label_markup = f'<span class="display-label"{term}>{esc(context)}</span>'
+            meaning = field_label(relative) if refined and base_path and isinstance(key, str) else None
+            if meaning and meaning != context:
+                label_markup = (f'<span class="display-label"{term}>{esc(meaning)}</span>'
+                                f'<small class="field-key technical-key"{term}>{esc(key)}</small>')
+                if context != key:
+                    label_markup += f'<small class="field-key technical-key">{esc(context)}</small>'
             emit(f'<tr class="group"><th colspan="2">{label_markup} · {kind} ({len(v)}){path_markup(path)}</th></tr>')
         else:
             key_class = "field-key technical-key" if refined and base_path and field_label(path[len(base_path):]) else "field-key"

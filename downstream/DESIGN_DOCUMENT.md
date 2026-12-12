@@ -177,3 +177,28 @@ Field references:
 - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RouteTableAssociation.html
 - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_IpPermission.html
 - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_UserIdGroupPair.html
+
+### Third table refinement: EC2 and EBS
+
+EC2 presents basic configuration, network, storage, security/IAM, IMDS,
+operations and tags. ENI tables group interface identity/state, placement,
+observed addresses and per-interface security groups without joining
+records or merging array members. Keep interface vs volume attachment
+state and deletion-on-termination distinct. IAM profile ID/ARN are not
+inferred roles; IMDS change state, token requirement and endpoint values
+remain distinct, with no inferred effective settings. EBS separates basic
+configuration (type, GiB, zone/state), performance (IOPS, MiB/s), encryption
+and attachment. Attachment targets may include instance IDs or observed
+AWS-managed resource ARN/service principal, including null instance/device;
+do not infer ownership, defaults, permissions or effective state.
+Known object labels are exact-path only; original keys remain searchable
+and technical paths available. Existing reservation and matrix fallback
+are unchanged. No new collection or runtime dependencies.
+
+Field references:
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Instance.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_InstanceNetworkInterface.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_InstanceMetadataOptionsResponse.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_EbsInstanceBlockDevice.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Volume.html
+- https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_VolumeAttachment.html

@@ -150,7 +150,7 @@ Deepen six existing profiles; retain 0.2.5 and generic fallback contracts.
 - [x] Freeze hierarchy, bounded navigation, resource identity/Name policy, table contracts, scope and objective acceptance.
 - [x] Implement declarative document taxonomy and shared resource-first headings; exact shape/heading regressions pass locally, hosted integrated CI pending.
 - [x] Integrate account/region/domain/resource-kind navigation and direct record links with transactional budget and generic fallback. Astra limited re-review closed both findings; exact hosted CI 48980367560 passed.
-- [ ] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance. VPC/subnet scoped review and exact CI passed (70b8e57); visual job 160 passed on the preceding appearance candidate. Route/SG refinement implemented, focused tests passed; scoped review and exact CI pending.
+- [ ] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance. VPC/subnet scoped review and exact CI passed (70b8e57); visual job 160 passed on the preceding appearance candidate. Route/SG scoped review and exact CI passed (ee77be2); guarded visual pending. EC2/EBS refinement implemented and focused tests passed; scoped review and exact CI pending.
 - [ ] Compare same-input 0.2.5 task results, screenshots, A4 PDF and performance; existing full CI and independent review.
 - [ ] Explicit merge/release approval, archive/demo publication and cleanup. Integrate accepted base into PR #12 afterwards.
 

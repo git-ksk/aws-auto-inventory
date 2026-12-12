@@ -285,6 +285,26 @@ try {
             await card.locator('.record-nav input').fill('');
           }
 
+          for(const [card,headings,keys,values] of [
+            [ec2,lang==='ja'?['基本構成','ネットワーク','ストレージ','セキュリティ・IAM設定','インスタンスメタデータ（IMDS）','運用設定','タグ']:
+              ['Basic configuration','Network','Storage','Security and IAM','Instance metadata (IMDS)','Operations','Tags'],
+              ['MetadataOptions','HttpPutResponseHopLimit','IamInstanceProfile','NetworkInterfaces','PrivateIpAddresses','Groups','DeleteOnTermination'],
+              ['profile-fictional','required','applied','10.0.1.10','example-private']],
+            [volumeDetail,lang==='ja'?['基本構成','性能','暗号化','アタッチ先']:['Basic configuration','Performance','Encryption','Attachments'],
+              ['Attachments','DeleteOnTermination','Iops','Throughput'],['30','3000','125','/dev/sdf','false']]
+          ]){
+            assert.equal(await card.locator('[data-design-refined]').count(),1);
+            const detail=card.locator('.record-detail:visible');
+            const actual=await detail.locator('.profile-section').allTextContents();
+            assert.deepEqual(actual.slice(0,headings.length),headings);
+            const visible=await detail.innerText();
+            for(const value of values)assert.ok(visible.includes(value),value);
+            for(const key of keys){
+              await card.locator('.record-nav input').fill(key);
+              assert.ok(await card.locator('.record-list tbody tr:visible').count()>0,key);
+            }
+            await card.locator('.record-nav input').fill('');
+          }
           assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('GiB'));
           assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('MiB/s'));
           assert.ok((await volumeDetail.locator('.source-wrapper').innerText()).includes('fictional-continuation'));

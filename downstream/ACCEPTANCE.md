@@ -367,3 +367,16 @@ description pairing. Added browser assertion of two distinct IPv4 peers
 in one permission: exact paths, literal order, and shared source cell.
 This is test-only; candidate runtime unchanged. Latest CI and guarded
 visual task 165 pending. No final acceptance or publication.
+
+### EC2/EBS refinement candidate
+
+Route/SG test-only follow-up ee77be2 exact CI 49002298342 PASS; visual
+task 165 still queued at start of this work. EC2/EBS optional design
+sections and exact-path vocabulary implemented, preserving old profiles
+and all emitted typed leaves in both views. Added fixtures for distinct
+ENI/instance SG and deletion settings, IMDS change state and original
+search terms, managed volume attachments with null instance/device,
+malformed arrays and unknown residuals. Focused 57/57 Python 3.14 and
+3.9, demo 4/4, JS syntax and workflow policy PASS. Hosted exact-head CI,
+independent scoped review, all-six final same-input visual/task/print
+acceptance pending. No merge or release.

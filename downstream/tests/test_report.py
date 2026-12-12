@@ -1009,6 +1009,55 @@ class StructuredViewTests(unittest.TestCase):
             self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
                 for path,x in report.parameter_nodes(v) if not report.container(x)})
 
+    def test_ec2_ebs_refined_design_sheets_exact_coverage(self):
+        import re
+        fixtures = (
+            ("describe_instances", b'{"Reservations":[{"ReservationId":"r-x","Instances":[{"InstanceId":"i-x","InstanceType":"t3.micro","State":{"Name":"running","Code":16},"Placement":{"AvailabilityZone":"us-east-1a","Tenancy":"default"},"CpuOptions":{"CoreCount":1,"ThreadsPerCore":2},"VpcId":"vpc-x","SubnetId":"subnet-x","PrivateIpAddress":"10.0.0.1","PublicIpAddress":null,"NetworkInterfaces":[{"NetworkInterfaceId":"eni-x","Status":"in-use","SubnetId":"subnet-x","VpcId":"vpc-x","PrivateIpAddress":"10.0.0.1","Association":{"PublicIp":"192.0.2.1","Other":null},"PrivateIpAddresses":[{"PrivateIpAddress":"10.0.0.1","Primary":true},{"PrivateIpAddress":"10.0.0.2","Primary":false}],"Ipv6Addresses":[{"Ipv6Address":"2001:db8::1"}],"Groups":[{"GroupId":"sg-eni","GroupName":"eni-group"}],"Attachment":{"DeleteOnTermination":true,"Status":"attached"}},{"NetworkInterfaceId":"eni-y","PrivateIpAddresses":[]}],"BlockDeviceMappings":[{"DeviceName":"/dev/x","Ebs":{"VolumeId":"vol-x","Status":"attached","DeleteOnTermination":false}},{"DeviceName":"/dev/y","Ebs":null}],"SecurityGroups":[{"GroupId":"sg-instance","GroupName":"instance-group"}],"IamInstanceProfile":{"Arn":"arn:aws:iam::000000000001:instance-profile/example","Id":"profile-x"},"MetadataOptions":{"HttpTokens":"required","State":"pending","HttpPutResponseHopLimit":2,"InstanceMetadataTags":"disabled","Future":false},"Monitoring":{"State":"disabled"},"Tags":[],"Unknown":{"State":"neutral","Size":1.00}}]}],"NextToken":"keep"}',
+             ["Basic configuration","Network","Storage","Security and IAM","Instance metadata (IMDS)","Operations","Tags","Other observed settings"],
+             ["基本構成","ネットワーク","ストレージ","セキュリティ・IAM設定","インスタンスメタデータ（IMDS）","運用設定","タグ","その他の取得済み設定"]),
+            ("describe_volumes", b'{"Volumes":[{"VolumeId":"vol-x","VolumeType":"gp3","Size":30,"AvailabilityZone":"us-east-1a","State":"in-use","Iops":3000,"Throughput":125,"Encrypted":true,"KmsKeyId":"arn:aws:kms:us-east-1:000000000001:key/example","MultiAttachEnabled":false,"Attachments":[{"InstanceId":"i-x","Device":"/dev/x","State":"attached","DeleteOnTermination":false,"AttachTime":"2026-01-01T00:00:00Z"},{"InstanceId":null,"Device":null,"AssociatedResource":"arn:aws:example:us-east-1:000000000001:resource/example","InstanceOwningService":"example.amazonaws.com","State":"attaching","EbsCardIndex":0,"Future":{} }],"Tags":[],"Unknown":{"Size":1.00,"State":null}}],"NextToken":"keep"}',
+             ["Basic configuration","Performance","Encryption","Attachments","Tags","Other observed settings"],
+             ["基本構成","性能","暗号化","アタッチ先","タグ","その他の取得済み設定"]),
+        )
+        for op,raw,en,ja in fixtures:
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            capture=report.service_capture(v,entry)
+            expected={report.field_path(path):report.pretty(x) for path,x in report.parameter_nodes(v) if not report.container(x)}
+            for lang,headings in (("en",en),("ja",ja)):
+                for refined in (False,True):
+                    m=report.structured(v,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                        entry=entry,capture=capture,design_document=refined)[0]
+                    parsed=LeafExtract();parsed.feed(m)
+                    self.assertEqual(parsed.leaves,expected)
+                    if not refined:
+                        self.assertNotIn("data-design-refined",m)
+                        continue
+                    self.assertIn("data-design-refined",m)
+                    self.assertEqual(re.findall(r'<h4 class="profile-section display-label" data-record-term>(.*?)</h4>',m),headings)
+                    keys=("MetadataOptions","HttpTokens","HttpPutResponseHopLimit","IamInstanceProfile","NetworkInterfaces","PrivateIpAddresses","Groups","BlockDeviceMappings","DeleteOnTermination") if op=="describe_instances" else ("Attachments","AssociatedResource","InstanceOwningService","KmsKeyId","Iops","Throughput","DeleteOnTermination")
+                    for key in keys:
+                        self.assertRegex(m,r'data-record-term>'+key+r'</')
+                    if op=="describe_instances":
+                        self.assertIn("IMDS応答ホップ制限" if lang=="ja" else "IMDS response hop limit",m)
+                        self.assertIn("インスタンス終了時にネットワークインターフェース削除" if lang=="ja" else "Delete network interface on instance termination",m)
+                        self.assertIn("インスタンス終了時にボリューム削除" if lang=="ja" else "Delete volume on instance termination",m)
+                    else:
+                        self.assertIn("AWS管理リソースARN" if lang=="ja" else "AWS-managed resource ARN",m)
+                        self.assertIn("GiB",m)
+                        self.assertIn("MiB/s",m)
+        # Unknown shapes retain typed values without inventing a linked
+        # instance, volume, IAM role or an effective security setting.
+        for op,raw in (("describe_instances",b'[{"Instances":[{"InstanceId":"i","NetworkInterfaces":[null,{"Groups":false}],"MetadataOptions":null,"IamInstanceProfile":{} }]}]'),
+                       ("describe_volumes",b'[{"VolumeId":"v","Attachments":[null,{"InstanceId":null}],"Encrypted":false}]')):
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            v=report.parse(raw)
+            m=report.structured(v,"ja",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                entry=entry,capture=report.service_capture(v,entry))[0]
+            parsed=LeafExtract();parsed.feed(m)
+            self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
+                for path,x in report.parameter_nodes(v) if not report.container(x)})
+
     def test_service_budget_reserves_later_legacy_files(self):
         self.write("ap-northeast-1/ec2-describe_vpcs.json",
                    '[{"VpcId":"vpc-x","Tags":[{"Key":"Name","Value":"example"}],"CidrBlock":"10.0.0.0/16"}]')
