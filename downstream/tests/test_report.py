@@ -91,6 +91,56 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(len(self.extract().values), 5)
         self.assertIn('data-account="000000000002"', self.output.read_text())
 
+    def test_mixed_case_json_candidates_are_diagnosed(self):
+        org = self.parent / "organization-2026-01-01T13-00"
+        org.mkdir()
+        for root, prefix in ((self.root, "us-east-1/"),
+                             (org, "000000000001/2026-01-01T13-01/us-east-1/")):
+            with self.subTest(root=root):
+                self.write(prefix + "ec2-get_a.JSON", '"UNSUPPORTED"', root)
+                self.write(prefix + "ec2-get_b.JsOn", "true", root)
+                self.write(prefix + "ignored.LOG", "not JSON", root)
+                entries = report.read_snapshot(root)
+                self.assertEqual(len(entries), 2)
+                self.assertTrue(all("extension spelling" in e.error for e in entries))
+                output = self.parent / (root.name + ".html")
+                self.assertEqual(report.generate(root, output, "en"), 2)
+                self.assertIn("ec2-get_a.JSON", output.read_text())
+                self.assertIn("Diagnostics: 2", output.read_text())
+                self.write(prefix + "ec2-get_c.json", "[]", root)
+                self.assertEqual(len(report.read_snapshot(root)), 3)
+                with patch.object(report, "MAX_FILES", 2):
+                    with self.assertRaisesRegex(report.InvalidSnapshot, "file count limit"):
+                        report.read_snapshot(root)
+
+    def test_metadata_only_coverage_and_exit_contract(self):
+        org = self.parent / "organization-2026-01-01T13-00"
+        org.mkdir()
+        self.write("accounts.json", '[{"id":"000000000001"}]', org)
+        entries = report.read_snapshot(org)
+        for lang, notice, short in (
+                ("en", "Only metadata paths observed", "Metadata paths only"),
+                ("ja", "メタデータのパスのみ確認", "メタデータのみ")):
+            with self.subTest(lang=lang):
+                output = self.parent / ("metadata-" + lang + ".html")
+                self.assertEqual(report.generate(org, output, lang), 0)
+                self.assertIn(notice, output.read_text())
+                self.assertEqual(self.extract(output).values, [entries[0].value])
+                for scoped in (False, True):
+                    doc = report.render_compact(entries, org.name, lang, with_scope=scoped)
+                    self.assertIn(short, doc)
+                    self.assertIn("Raw cap" if lang == "en" else "容量上限", doc)
+                    self.assertIn("Missing≠absence/success" if lang == "en" else "出力なし≠不存在・成功", doc)
+                    with patch.object(report, "metadata_only", return_value=False):
+                        prior = report.render_compact(entries, org.name, lang, with_scope=scoped)
+                    self.assertLessEqual(len(doc.encode()), len(prior.encode()))
+        result = self.write("000000000001/2026-01-01T13-01/us-east-1/ec2-get_a.json", "invalid", org)
+        self.assertEqual(report.generate(org, self.parent / "invalid-api.html", "en"), 2)
+        self.assertNotIn("Only metadata paths observed", (self.parent / "invalid-api.html").read_text())
+        result.write_text("[]")
+        self.assertEqual(report.generate(org, self.parent / "empty-api.html", "en"), 0)
+        self.assertNotIn("Only metadata paths observed", (self.parent / "empty-api.html").read_text())
+
     def test_invalid_and_unknown_are_visible(self):
         self.write("us-east-1/ec2-get_a.json", '{"a":1,"a":2}')
         self.write("us-east-1/ec2-get_b.json", '{"x":NaN}')
@@ -125,6 +175,107 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(report.InvalidSnapshot):
             report.generate(self.root, self.output, "en")
         self.assertFalse(self.output.exists())
+
+    def test_stable_directory_aliases_and_output_boundary(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        real_parent = self.parent.resolve()
+        src_alias = real_parent / "source-alias"
+        src_alias.symlink_to(real_parent, target_is_directory=True)
+        dest_dir = real_parent / "destination"
+        dest_dir.mkdir()
+        dest_alias = real_parent / "destination-alias"
+        dest_alias.symlink_to(dest_dir, target_is_directory=True)
+        output = dest_alias / "report.html"
+        self.assertEqual(report.generate(src_alias / self.root.name, output, "en"), 0)
+        self.assertTrue((dest_dir / output.name).is_file())
+        self.assertEqual(output.stat().st_mode & 0o077, 0)
+        original = output.read_bytes()
+        with self.assertRaises(FileExistsError):
+            report.generate(self.root, output, "en")
+        self.assertEqual(output.read_bytes(), original)
+        inside_alias = real_parent / "inside-alias"
+        inside_alias.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(self.root, inside_alias / "report.html", "en")
+        self.assertFalse((self.root / "report.html").exists())
+
+    def test_preserve_explicit_timestamp_directory_selection(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        child = self.root / "subdirectory"
+        child.mkdir()
+        with self.assertRaisesRegex(report.InvalidSnapshot, "exactly one timestamp"):
+            report.generate(child / "..", self.output, "en")
+        result = subprocess.run(
+            [sys.executable, str(MODULE), ".", "-o", str(self.output)],
+            cwd=self.root, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"exactly one timestamp", result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(report.generate(self.root, self.output, "en"), 0)
+        self.assertIn(self.root.name, self.output.read_text())
+
+    def test_directory_identity_not_only_path_spelling(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        real = self.root.resolve()
+        # Exercise the identity check on every CI filesystem, even when
+        # alternate letter case is not an alias on that platform.
+        apparent = self.parent.resolve() / "other"
+        apparent.mkdir()
+        actual_samefile = Path.samefile
+
+        def same_directory(path, other):
+            if path == apparent and other == real:
+                return True
+            return actual_samefile(path, other)
+
+        with patch.object(Path, "samefile", same_directory):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate(self.root, apparent / "report.html", "en")
+        self.assertFalse((apparent / "report.html").exists())
+        # Real alternate-case alias on case-insensitive volumes.
+        alternate = real.with_name(real.name.lower())
+        if alternate.is_dir() and alternate.samefile(real):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate(self.root, alternate / "report.html", "en")
+            self.assertFalse((real / "report.html").exists())
+
+    def test_retargeted_output_alias_fails_before_write(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        target = self.parent / "destination"
+        target.mkdir()
+        alias = self.parent / "alias"
+        alias.symlink_to(target, target_is_directory=True)
+        original = report.render
+
+        def retarget(*args):
+            doc = original(*args)
+            alias.unlink()
+            alias.symlink_to(self.root, target_is_directory=True)
+            return doc
+
+        with patch.object(report, "render", side_effect=retarget):
+            with self.assertRaisesRegex(report.InvalidSnapshot, "directory changed"):
+                report.generate(self.root, alias / "report.html", "en")
+        self.assertFalse((self.root / "report.html").exists())
+        self.assertFalse((target / "report.html").exists())
+
+    def test_output_leaf_symlink_not_followed_even_after_render(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        target = self.parent / "target.html"
+        original = report.render
+
+        def insert_leaf(*args):
+            doc = original(*args)
+            self.output.symlink_to(target)
+            return doc
+
+        with patch.object(report, "render", side_effect=insert_leaf):
+            with self.assertRaises(FileExistsError):
+                report.generate(self.root, self.output, "en")
+        self.assertTrue(self.output.is_symlink())
+        self.assertFalse(target.exists())
+        with self.assertRaises(report.InvalidSnapshot):
+            report.generate(self.root, self.output, "en")
 
     def test_mixed_snapshots_rejected(self):
         org = self.parent / "organization-2026-01-01T12-00"
@@ -294,6 +445,32 @@ class StructuredViewTests(unittest.TestCase):
                 self.assertEqual(len(parser.values), 2)
                 self.assertEqual(report.parse(parser.values[0].encode()), report.parse(raw.encode()))
 
+    def test_precount_skips_impossible_trees_and_preserves_later_eligible_entries(self):
+        import json
+        for name, count in (("a", 256), ("b", 255), ("c", 2), ("d", 1)):
+            self.write(f"us-east-1/{name}-get_result.json", json.dumps([0] * count))
+        entries = report.read_snapshot(self.root)
+        self.assertEqual([e.view_nodes for e in entries], [257, 256, 3, 2])
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", 258), patch.object(report, "parse", wraps=report.parse) as parsed:
+            doc = report.render(entries, self.root.name, "en")
+            self.assertEqual(parsed.call_count, 2)
+            self.assertEqual([c.args[0] for c in parsed.call_args_list],
+                             [entries[1].value.encode(), entries[3].value.encode()])
+        cards = doc.split("</article>")
+        self.assertIn("data-lazy hidden", cards[0])
+        self.assertIn('class="structured"', cards[1])
+        self.assertIn("data-lazy hidden", cards[2])
+        self.assertIn('class="structured"', cards[3])
+        parser = Extract()
+        parser.feed(doc)
+        self.assertEqual(parser.values, [e.value for e in entries])
+        # The earlier implementation tried all eligible byte-sized entries.
+        # Eligibility pre-count must not change the resulting markup.
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", 258):
+            for e in entries:
+                e.view_nodes = 0
+            self.assertEqual(doc, report.render(entries, self.root.name, "en"))
+
     def test_aggregate_budget_order_and_exact_boundary(self):
         raw = '{"a":1}'
         self.write("us-east-1/z-get_result.json", raw)
@@ -343,6 +520,26 @@ class StructuredViewTests(unittest.TestCase):
         tree,_,_,table=report.structured(value,"en",byte_limit=len(full[:full.index('<section class="compact"')].encode()))
         self.assertFalse(table)
         self.assertNotIn('<table>',tree)
+
+    def test_compact_capacity_for_empty_diagnostic_and_valid_reports(self):
+        for kind, limits in (("empty", (3037, 3160)),
+                             ("invalid", (3452, 3570)),
+                             ("valid", (3418, 3536)),
+                             ("mixed", (3764, 3886))):
+            if kind == "invalid":
+                self.write("us-east-1/a-get_data.json", "not json")
+            elif kind == "valid":
+                self.write("us-east-1/a-get_data.json", "true")
+            elif kind == "mixed":
+                self.write("us-east-1/b-get_data.json", "not json")
+            entries = report.read_snapshot(self.root)
+            # Measured exact pre-stage-3 legacy compact byte counts at f6fe093.
+            for lang, limit in zip(("en", "ja"), limits):
+                with self.subTest(kind=kind, lang=lang):
+                    compact = report.render_compact(entries, self.root.name, lang)
+                    self.assertLessEqual(len(compact.encode()), limit)
+                    with patch.object(report, "MAX_RENDERED", limit):
+                        self.assertEqual(report.render(entries, self.root.name, lang), compact)
 
     def test_legacy_byte_boundary_and_lazy_source_cap(self):
         self.write("us-east-1/ec2-get_data.json",'{"a":"'+("x"*1000)+'"}')
