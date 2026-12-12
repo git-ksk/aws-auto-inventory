@@ -521,6 +521,26 @@ class StructuredViewTests(unittest.TestCase):
         self.assertFalse(table)
         self.assertNotIn('<table>',tree)
 
+    def test_compact_capacity_for_empty_diagnostic_and_valid_reports(self):
+        for kind, limits in (("empty", (3037, 3160)),
+                             ("invalid", (3452, 3570)),
+                             ("valid", (3418, 3536)),
+                             ("mixed", (3764, 3886))):
+            if kind == "invalid":
+                self.write("us-east-1/a-get_data.json", "not json")
+            elif kind == "valid":
+                self.write("us-east-1/a-get_data.json", "true")
+            elif kind == "mixed":
+                self.write("us-east-1/b-get_data.json", "not json")
+            entries = report.read_snapshot(self.root)
+            # Measured exact pre-stage-3 legacy compact byte counts at f6fe093.
+            for lang, limit in zip(("en", "ja"), limits):
+                with self.subTest(kind=kind, lang=lang):
+                    compact = report.render_compact(entries, self.root.name, lang)
+                    self.assertLessEqual(len(compact.encode()), limit)
+                    with patch.object(report, "MAX_RENDERED", limit):
+                        self.assertEqual(report.render(entries, self.root.name, lang), compact)
+
     def test_legacy_byte_boundary_and_lazy_source_cap(self):
         self.write("us-east-1/ec2-get_data.json",'{"a":"'+("x"*1000)+'"}')
         entries=report.read_snapshot(self.root)

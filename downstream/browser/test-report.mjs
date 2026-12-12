@@ -52,6 +52,18 @@ try {
       else execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,sys.argv[4],with_scope=sys.argv[5]=="compact"),encoding="utf-8")',join(repo,'downstream/report.py'),metadataRoot,report,lang,mode]);
     }
   }
+  const reliabilityRoot=join(temp,'2026-01-04T12-00'),reliabilityDir=join(reliabilityRoot,'us-east-1');
+  mkdirSync(reliabilityDir,{recursive:true});
+  const deep=Array.from({length:38}).reduce(v=>({nested:v}),'x'.repeat(60));
+  for(const [name,val] of Object.entries({a:'a  b',b:'a b',c:'copy コピー ✓',deep,deep_lazy:{deep,bulk:Array(300).fill(1)},page:Array.from({length:300},(_,i)=>i),overflow:Array(50000).fill(0),boundary:Array(49999).fill(0)}))
+    writeFileSync(join(reliabilityDir,'test-get_'+name+'.json'),JSON.stringify(val));
+  const reliabilityReports={};
+  for(const lang of ['en','ja'])for(const mode of ['normal','compact','legacy']){
+    const path=join(temp,`reliability-${lang}-${mode}.html`);
+    reliabilityReports[`${lang}-${mode}`]=path;
+    if(mode==='normal')execFileSync('python3',[join(repo,'downstream/report.py'),reliabilityRoot,'-o',path,'--lang',lang]);
+    else execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,sys.argv[4],with_scope=sys.argv[5]=="compact"),encoding="utf-8")',join(repo,'downstream/report.py'),reliabilityRoot,path,lang,mode]);
+  }
   const engines = {chromium,webkit};
   const selected = process.env.REPORT_BROWSER;
   if (selected && !Object.hasOwn(engines,selected)) throw Error('Unsupported REPORT_BROWSER');
@@ -154,6 +166,85 @@ try {
           console.log('PASS',name,lang,'file://, values, search, four filters, copy fallback, print, no HTTP requests');
         } finally { await context.close(); }
       }
+      const reliabilityContext=await browser.newContext({offline:true,viewport:{width:390,height:800}});
+      try{
+        const page=await reliabilityContext.newPage(),errors=[],requests=[];
+        page.on('pageerror',e=>errors.push(e.message));
+        page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
+        await page.addInitScript(()=>{
+          window.writes=[];window.pending=[];
+          Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>new Promise((resolve,reject)=>{window.writes.push(t);window.pending.push({resolve,reject});})}});
+        });
+        for(const lang of ['en','ja'])for(const mode of ['normal','compact','legacy']){
+          await page.goto(pathToFileURL(reliabilityReports[`${lang}-${mode}`]).href);
+          const card=n=>page.locator('article[data-operation=get_'+n+']'), q=page.locator('#q');
+          const label=await card('a').locator('[data-copy]').textContent();
+          const visible=()=>page.locator('article:visible').evaluateAll(es=>es.map(e=>e.dataset.operation));
+          for(const term of ['a  b','a b']){
+            await q.fill(term);
+            assert.deepEqual(await visible(),[term==='a  b'?'get_a':'get_b']);
+            await page.emulateMedia({media:'print'});
+            if(mode!=='legacy')assert.ok((await page.locator('.print-scope').innerText()).includes(JSON.stringify(term)));
+            assert.equal(await page.locator('article:visible pre').isVisible(),true);
+            await page.emulateMedia({media:'screen'});
+          }
+          await q.fill('');
+          for(const term of ['copy','コピー','✓']){
+            await q.fill(term);assert.deepEqual(await visible(),['get_c']);
+          }
+          await q.fill('');
+          await card('a').locator('[data-copy]').click();
+          await page.waitForFunction(()=>window.pending.length===1);
+          assert.equal(await card('b').locator('[data-copy]').isDisabled(),true);
+          await page.evaluate(()=>window.pending.shift().resolve());
+          await page.waitForFunction(()=>document.querySelector('article[data-operation=get_a] [data-copy]').textContent.endsWith(' ✓'));
+          await card('a').locator('[data-copy]').click();
+          await page.waitForFunction(()=>window.pending.length===1);
+          assert.equal(await card('a').locator('[data-copy]').textContent(),label);
+          await page.evaluate(()=>window.pending.shift().reject(Error('denied')));
+          await page.waitForFunction(()=>!document.querySelector('article[data-operation=get_a] [data-copy]').disabled);
+          assert.match(await card('a').locator('[data-copy]').textContent(),lang==='ja'?/手動コピー/:/copy manually/);
+          assert.equal(await page.evaluate(()=>window.getSelection().toString()),'"a  b"');
+          await card('b').locator('[data-copy]').click();
+          await page.waitForFunction(()=>window.pending.length===1);
+          assert.equal(await card('a').locator('[data-copy]').textContent(),label);
+          await page.evaluate(()=>window.pending.shift().resolve());
+          await page.waitForFunction(()=>document.querySelector('article[data-operation=get_b] [data-copy]').textContent.endsWith(' ✓'));
+          for(const term of ['copy','コピー','✓']){
+            await q.fill(term);assert.deepEqual(await visible(),['get_c']);
+          }
+          await q.fill('');
+          if(mode==='normal'){
+            const p=card('page'),overflow=card('overflow'),boundary=card('boundary');
+            await p.locator('[data-lazy]').click();
+            await p.locator('.lazy-nav button').nth(1).click();
+            await overflow.locator('[data-lazy]').click();
+            assert.equal(await p.locator('.lazy').isVisible(),true);
+            assert.equal(await p.locator('.lazy-nav [role=status]').textContent(),'51–100 / 300');
+            assert.equal(await overflow.locator('[data-lazy]').isVisible(),false);
+            await boundary.locator('[data-lazy]').click();
+            assert.equal(await boundary.locator('.lazy').isVisible(),true);
+            assert.equal(await page.locator('.lazy:visible').count(),1);
+            await boundary.locator('[data-lazy]').click();
+            await card('deep').locator('details').evaluateAll(ds=>ds.forEach(d=>d.open=true));
+            const literal=card('deep').locator('.literal').last();
+            const bounds=await literal.boundingBox();
+            assert.ok(bounds && bounds.x+bounds.width<=390,JSON.stringify(bounds));
+            const deepLazy=card('deep_lazy');
+            await deepLazy.locator('[data-lazy]').click();
+            for(let depth=0;depth<39;depth++){
+              const next=deepLazy.locator('.lazy details:not([open])').first();
+              await next.locator('summary').click();
+              await page.waitForFunction(()=>[...document.querySelectorAll('article[data-operation=get_deep_lazy] details[open]')].every(d=>d.querySelector(':scope > div').childNodes.length>0));
+            }
+            const deepValue=deepLazy.locator('.lazy code').filter({hasText:'x'.repeat(60)});
+            const lazyBounds=await deepValue.boundingBox();
+            assert.ok(lazyBounds && lazyBounds.x+lazyBounds.width<=390,JSON.stringify(lazyBounds));
+          }
+        }
+        assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+        console.log('PASS',name,'scope whitespace, copy single-flight/retry, stable search, failed lazy switch and mobile depth');
+      } finally {await reliabilityContext.close();}
       const compactContext=await browser.newContext({offline:true});
       try{
         const page=await compactContext.newPage(),errors=[],requests=[];
@@ -219,7 +310,9 @@ try {
         const tooMany=page.locator('article[data-operation=get_nodes]');
         await tooMany.locator('[data-lazy]').click();
         assert.equal(await tooMany.locator('pre').isVisible(),true);
-        assert.equal(await page.locator('.lazy:visible').count(),0);
+        assert.equal(await page.locator('.lazy:visible').count(),1);
+        assert.equal(await rows.locator('.lazy').isVisible(),true);
+        assert.equal(await tooMany.locator('[data-lazy]').isVisible(),false);
         assert.match(await tooMany.locator('.view-fallback').innerText(),/limit or parse error/);
         assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
         console.log('PASS',name,'lazy EC2 10/20/65, pagination, fidelity, single active tree, row/node limits, raw copy, print, offline');
@@ -231,7 +324,7 @@ try {
           await page.goto(pathToFileURL(reports.en).href);
           const expected = await page.locator('pre').first().textContent();
           await page.locator('article button[data-copy]').first().click();
-          await page.waitForFunction(()=>document.querySelector('article button[data-copy]').textContent==='✓');
+          await page.waitForFunction(()=>document.querySelector('article button[data-copy]').textContent.endsWith(' ✓'));
           assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),expected);
           const pdf = await page.pdf({format:'A4'});
           assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
