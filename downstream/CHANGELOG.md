@@ -2,7 +2,7 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## 0.2.5 — Candidate (not published)
+## 0.2.5 — 2026-12-12 (JST)
 
 - Add optional service-aware sections and nested tables for six EC2/VPC operations with exact full-envelope and selected-array provenance, complete residuals, observed names and raw fallback.
 - Retain legacy complete matrices and capacity; reserve legacy allocation before adding service views. Reuse bounded on-demand generic browsing rather than duplicating complete static trees.
