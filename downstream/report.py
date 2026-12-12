@@ -321,7 +321,7 @@ STYLE += """body.enhanced:not(.technical) .field-path{display:none}.record-title
 STYLE += """body.enhanced:not(.technical) .technical-wrapper{display:none}.record-title .field-path{white-space:pre-wrap}.record-title .field-path code{font-size:inherit}.record-list thead th:first-child{width:48%}.record-list td{white-space:pre-wrap}.record-list a{overflow-wrap:anywhere}.controls input[type=search]{width:min(22rem,100%)}@media print{.technical-wrapper{display:block!important}.print-record-heading th{font-size:9pt;text-align:left;white-space:pre-wrap}.record-title{break-after:avoid}.sheet{break-inside:auto}.sheet td{overflow-wrap:anywhere}}"""
 STYLE += """body{max-width:1480px}.report-layout{display:grid;grid-template-columns:minmax(13rem,20%) minmax(0,1fr);gap:1.2rem;align-items:start}.report-layout main{min-width:0}.chapter-index{position:sticky;top:.75rem;max-height:calc(100vh - 1.5rem);overflow:auto;margin:0;align-self:start}.chapter-index ul{columns:1;padding-left:1rem}.chapter-index>ul{list-style:none;padding:0}.chapter-index>ul>li{border-bottom:1px solid #d9e2ea;padding:.5rem 0}.chapter-index a{text-decoration:none;display:block;color:#264e70}.chapter-index a:hover{text-decoration:underline}.chapter-index details{margin-top:.3rem;font-size:.82rem}.chapter-index details summary{font-size:.82rem;font-weight:500}.chapter-index details a{font-size:.8rem}.chapter:first-child{margin-top:0}.report-layout article{scroll-margin-top:1rem}.chapter{scroll-margin-top:1rem}@media(max-width:900px){.report-layout{display:block}.chapter-index{position:static;max-height:15rem;margin:1rem 0}.chapter:first-child{margin-top:1rem}}@media print{.report-layout{display:block}.report-layout main{display:block}.chapter-index{display:none!important}body{max-width:none}}"""
 STYLE += """.print-source{display:block;font-weight:400;font-size:8pt;overflow-wrap:anywhere;white-space:pre-wrap}@media print{header{padding:.5rem .7rem;margin:0 0 .5rem}header p{margin:.3rem 0;font-size:9pt}header h1{font-size:19pt}article{padding:.5rem;margin:.4rem 0;border-radius:0}.record-detail>.record-title,.generic-record>.record-title,.source-wrapper>.record-title{display:none!important}[data-print-short]{break-inside:avoid;page-break-inside:avoid}.print-record-heading th{background:#e7edf3!important}.sheet .print-record-heading th{border:1px solid #bac9d5}.sheet{margin:.4rem 0 .8rem}.sheet tr{break-inside:avoid}.sheet tr.long-value,.sheet td{break-inside:auto}.sheet .field-key{font-size:8pt}body.enhanced:not(.technical) .sheet .field-path{display:none!important}.sheet .group{break-after:avoid}}"""
-STYLE += """.matrix-heading th{background:#e7edf3;color:#183b56}.compact[data-complete-matrix] table{table-layout:fixed;font-size:.85rem}.compact[data-complete-matrix] td code{overflow-wrap:anywhere;white-space:pre-wrap}.compact[data-complete-matrix] thead tr:last-child th:first-child{width:3rem}@media print{body:not(.print-details) article:has(>.compact[data-complete-matrix])>.structured{display:none!important}body:not(.print-details) article>.compact[data-complete-matrix]{display:block!important}.compact[data-complete-matrix] .table-scroll{overflow:visible}.compact[data-complete-matrix] thead{display:table-header-group}.compact[data-complete-matrix] tr{break-inside:avoid}.compact[data-complete-matrix] code{font-size:8pt}.compact[data-complete-matrix] td,.compact[data-complete-matrix] th{padding:.22rem}.compact[data-complete-matrix] thead th{background:#e7edf3!important}}"""
+STYLE += """.matrix-heading th{background:#e7edf3;color:#183b56}.compact[data-complete-matrix] table{table-layout:auto;font-size:.85rem}.compact[data-complete-matrix] col.matrix-ordinal{width:2rem}.compact[data-complete-matrix] td code{overflow-wrap:anywhere;white-space:pre-wrap}.compact[data-complete-matrix] tbody th{font-weight:400;white-space:nowrap}@media print{body:not(.print-details) article:has(>.compact[data-complete-matrix])>.structured{display:none!important}body:not(.print-details) article>.compact[data-complete-matrix]{display:block!important}.compact[data-complete-matrix] .table-scroll{overflow:visible}.compact[data-complete-matrix] thead{display:table-header-group}.compact[data-complete-matrix] tr{break-inside:avoid}.compact[data-complete-matrix] code{font-size:8pt}.compact[data-complete-matrix] td,.compact[data-complete-matrix] th{padding:.22rem}.compact[data-complete-matrix] thead th{background:#e7edf3!important}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -702,7 +702,10 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             try:
                 dense = bool(records and len(value) >= 10)
                 attr = ' data-complete-matrix' if dense else ""
-                emit(f'<section class="compact" data-view-panel="table"{attr} hidden><div class="table-scroll"><table><thead>')
+                emit(f'<section class="compact" data-view-panel="table"{attr} hidden><div class="table-scroll"><table>')
+                if dense:
+                    emit('<colgroup><col class="matrix-ordinal">' + '<col>' * len(keys) + '</colgroup>')
+                emit('<thead>')
                 if dense:
                     caption = ("全設定項目一覧" if ja else "Complete parameter matrix")
                     source = entry.path if entry else ""
@@ -713,7 +716,9 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     emit('<th scope="col">#</th>')
                 for key in keys:
                     charge()
-                    emit(f'<th scope="col"><code>{esc(json_string(key))}</code></th>')
+                    label = (FIELD_JA.get(key) if dense and ja and entry and (entry.service, entry.operation) in RESOURCE_LABELS else None)
+                    friendly = f'<span class="display-label">{esc(label)}</span><br>' if label and label != key else ""
+                    emit(f'<th scope="col">{friendly}<code>{esc(json_string(key))}</code></th>')
                 emit('</tr></thead><tbody>')
                 for i, row in enumerate(value, 1):
                     emit('<tr>')

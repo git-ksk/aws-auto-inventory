@@ -118,6 +118,10 @@ try {
           await volumes.locator('.record-list tbody tr:visible a').last().click();
           assert.match(await volumes.locator('.record-detail:visible').innerText(),/064/);
           await volumes.locator('.record-nav input').fill('000');
+          // Wait for observable search state, not a transient count immediately
+          // after browser focus/input dispatch. A lost query still fails.
+          await page.waitForFunction(c=>c.querySelector('.record-nav [role=status]').textContent==='1–1 / 1',await volumes.elementHandle());
+          assert.equal(await volumes.locator('.record-nav input').inputValue(),'000');
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
           await volumes.locator('.record-nav input').fill('');
           await volumes.locator('[data-next]').click();
