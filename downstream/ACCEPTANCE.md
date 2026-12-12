@@ -135,3 +135,5 @@ this comparison is not a universal equivalence proof. Focused renderer 41/41
 on Python 3.14 and 3.9; demo 4/4; workflow isolation and JS syntax passed.
 No local heavyweight tests. Exact amended-head full CI and independent
 acceptance remain pending.
+
+Exact refactored candidate 86103ce: hosted CI 48925378862 PASS, 65/65 downstream tests, 41/41 Python 3.9 compatibility, 2/2 Moto integrations, distribution verification, dependency audit and offline Chromium/WebKit suites. Chromium actual A4 dense/detail 3/22 pages; both performance fixtures pass unchanged gates. Baseline generation 1005 ms, 14,118,896 bytes, Python peak RSS 97,230,848 bytes; Chromium open/search/reset 2273/113/1835 ms, WebKit 1446/110/797 ms. Final visual/independent acceptance and explicit release approval remain required.
