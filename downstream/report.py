@@ -337,7 +337,7 @@ const ja=document.documentElement.lang==='ja', L=ja?{
 }:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
 let active=null;
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
-""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=document.getElementById("file-"+e.dataset.fileLink).hidden;for(const e of document.querySelectorAll(".design-scope"))e.hidden=![...e.querySelectorAll("[data-chapter-link]")].some(x=>!x.hidden);document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();}
+""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=document.getElementById("file-"+e.dataset.fileLink).hidden;for(const e of document.querySelectorAll(".design-scope"))e.hidden=![...e.querySelectorAll("[data-chapter-link]")].some(x=>!x.hidden);document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();if(pendingNavigation)navigateTarget(pendingNavigation,true);}
 function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
 function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,c.querySelector('[data-service-aware]')?'parameters':'raw');b.textContent=c.querySelector('[data-service-aware]')?(ja?'汎用設定表示':'Generic parameters'):L.browse;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=!!c.querySelector('[data-service-aware]');}
 // Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
@@ -445,19 +445,27 @@ for(const c of cards){
  if(controls){controls.hidden=false;for(const b of controls.querySelectorAll('button'))b.addEventListener('click',()=>{if(active&&active.c===c)closeLazy();choose(c,b.dataset.view)});choose(c,'parameters');}
  const lazy=c.querySelector('button[data-lazy]');if(lazy){lazy.hidden=false;lazy.addEventListener('click',()=>startLazy(c,lazy));}
 }
-function navigateRecord(id,scroll){
+// A history target can be filtered out temporarily. Restore it only
+// when it becomes visible; never change global file selection.
+let pendingNavigation=null;
+function navigateTarget(id,scroll){
+ pendingNavigation=null;
  const target=document.getElementById(id),card=target?.closest('article');
- if(!card||card.hidden||!recordNavigation.has(card.id))return;
+ if(!card||!recordNavigation.has(card.id))return;
+ const record=target.matches('.record-detail');
+ const designFile=target===card&&!!card.querySelector('[data-resource-kind]');
+ if(!record&&!designFile)return;
+ if(card.hidden){pendingNavigation=id;return;}
  if(active&&active.c===card)closeLazy();
  choose(card,'parameters');
- const selected=recordNavigation.get(card.id)(id);
+ const selected=record?recordNavigation.get(card.id)(id):card;
  if(selected&&scroll)selected.scrollIntoView({block:'start'});
 }
-for(const link of document.querySelectorAll('[data-record-link]'))link.addEventListener('click',e=>{
+for(const link of document.querySelectorAll('[data-record-link],[data-design-file-link]'))link.addEventListener('click',e=>{
  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
- navigateRecord(link.getAttribute('href').slice(1),false);
+ navigateTarget(link.getAttribute('href').slice(1),false);
 });
-window.addEventListener('hashchange',()=>navigateRecord(location.hash.slice(1),true));
+window.addEventListener('hashchange',()=>navigateTarget(location.hash.slice(1),true));
 function showRaw(b){const c=b.parentElement;if(active&&active.c===c)closeLazy();choose(c,'raw');}
 document.body.classList.add('enhanced');document.querySelector('#print-details').addEventListener('change',e=>document.body.classList.toggle('print-details',e.target.checked));document.querySelector('#technical').addEventListener('change',e=>document.body.classList.toggle('technical',e.target.checked));document.querySelector('#reset').addEventListener('click',()=>{q.value='';filters.forEach(f=>f.value='');apply();q.focus()});document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
 """ + COPY_SCRIPT + "})();"
@@ -1598,6 +1606,8 @@ class DesignNavigation:
     rule: ResourcePresentation
     links: tuple  # escaped HTML fragments; bounded complete list or empty
     count: int
+    charged_nodes: int
+    charged_bytes: int
 
 
 def design_navigation(entries, plans, lang, nodes_left, bytes_left):
@@ -1649,7 +1659,7 @@ def design_navigation(entries, plans, lang, nodes_left, bytes_left):
             nodes_left += old[1]-n
             bytes_left += old[2]-b
             plans[article_id-1] = (candidate, True, reason)
-            result[article_id] = DesignNavigation(rule, links, count)
+            result[article_id] = DesignNavigation(rule, links, count, n, b)
         except ViewLimit:
             pass
         finally:
@@ -1779,7 +1789,7 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
                 for n in group:
                     nav = design[n]
                     e = entries[n-1]
-                    append(f'<li data-file-link="{n}"><a href="#file-{n}">{esc(nav.rule.label(lang))} · {nav.count}</a>')
+                    append(f'<li data-file-link="{n}"><a data-design-file-link href="#file-{n}">{esc(nav.rule.label(lang))} · {nav.count}</a>')
                     if nav.links:
                         append('<ul class="design-records">')
                         for link in nav.links:

@@ -535,6 +535,21 @@ class StructuredViewTests(unittest.TestCase):
             self.assertIn('href="#record-6-1"',doc)
             plans,n,b=report.planned_views(entries,lang,True,True)
             baseline=[p[0] for p in plans]
+            upgraded=plans.copy()
+            nav=report.design_navigation(entries,upgraded,lang,n,b)
+            self.assertEqual(len(nav),6)
+            charged_nodes=sum(v.charged_nodes-baseline[i-1][1] for i,v in nav.items())
+            charged_bytes=sum(v.charged_bytes-baseline[i-1][2] for i,v in nav.items())
+            self.assertLessEqual(charged_nodes,n)
+            self.assertLessEqual(charged_bytes,b)
+            previous=report._render(entries,self.root.name,lang,True,True,False)
+            # Measure the actual document delta, including the wrappers,
+            # localized labels, links, headings and filter options.
+            self.assertLessEqual(len(doc.encode())-len(previous.encode()),charged_bytes)
+            exact=plans.copy()
+            bounded=report.design_navigation(entries,exact,lang,charged_nodes,charged_bytes)
+            self.assertEqual(set(bounded),set(nav))
+            self.assertEqual(sum(len(v.links) for v in bounded.values()),7)
             self.assertEqual(report.design_navigation(entries,plans,lang,0,0),{})
             self.assertEqual([p[0] for p in plans],baseline)
             with patch.object(report,"MAX_DESIGN_LINKS",1):

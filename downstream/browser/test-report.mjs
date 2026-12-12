@@ -70,6 +70,12 @@ try {
     {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
     {GroupId:'sg-literal',Description:'[0] $[0]["IpPermissions"] No recognized field Not present キーなし 該当する既知項目なし quote:"x" slash:\\path\nlinebreak',IpPermissions:[{IpProtocol:'udp',FromPort:53}]}
   ]));
+  const largeNavRoot=join(temp,'2026-01-06T12-00'),largeNavDir=join(largeNavRoot,'us-east-1');
+  mkdirSync(largeNavDir,{recursive:true});
+  writeFileSync(join(largeNavDir,'ec2-describe_vpcs.json'),JSON.stringify(
+    Array.from({length:26},(_,i)=>({VpcId:'vpc-nav-'+i,...(i%2?{State:'available'}:{IsDefault:false})}))));
+  const largeNavReport=join(temp,'large-nav.html');
+  execFileSync('python3',[join(repo,'downstream/report.py'),largeNavRoot,'-o',largeNavReport]);
   const termReports={};
   for(const lang of ['en','ja']){
     termReports[lang]=join(temp,'terms-'+lang+'.html');
@@ -122,7 +128,47 @@ try {
           assert.equal(await card.locator('.lazy').isVisible(),false);
           await page.reload();
           assert.ok(await page.locator('#'+secondId).isVisible());
+          // A hidden history target must remain pending across global
+          // filtering, without overriding the user's file selection.
+          const firstId=(await page.locator('#contents [data-record-link]').first().getAttribute('href')).slice(1);
+          await page.locator('#contents [data-record-link]').first().click();
+          await page.locator('#q').fill('no-such-file-xyz');
+          assert.equal(await card.isVisible(),false);
+          await page.goBack();
+          assert.equal(await card.isVisible(),false);
+          await page.locator('#q').fill('');
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          assert.equal(await page.locator('#'+firstId).isVisible(),false);
+          // A subsequent unrelated history target cancels the pending request.
+          await page.locator('#q').fill('no-such-file-xyz');
+          await page.evaluate(id=>{location.hash=id},firstId);
+          await page.waitForFunction(id=>location.hash==='#'+id,firstId);
+          await page.evaluate(()=>{location.hash='chapter-1'});
+          await page.waitForFunction(()=>location.hash==='#chapter-1');
+          await page.locator('#q').fill('');
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          // A kind-level link must restore its parameter list, even when
+          // no individual link is available (the same handler is used).
+          const kindLink=page.locator('#contents [data-design-file-link]').first();
+          await card.locator('[data-view=raw]').click();
+          await kindLink.focus();await page.keyboard.press('Enter');
+          assert.ok(await card.locator('.record-list').isVisible());
+          await card.locator('[data-lazy]').click();
+          await kindLink.click();
+          assert.ok(await card.locator('.record-list').isVisible());
+          assert.equal(await card.locator('.lazy').isVisible(),false);
 
+        }
+        await page.goto(pathToFileURL(largeNavReport).href);
+        const largeNav=page.locator('article');
+        assert.ok(await page.locator('#contents .nav-limit').isVisible());
+        assert.equal(await page.locator('#contents [data-record-link]').count(),0);
+        assert.equal(await largeNav.locator('.record-list tbody tr:visible').count(),25);
+        for(const mode of ['raw','lazy']){
+          await largeNav.locator(mode==='raw'?'[data-view=raw]':'[data-lazy]').click();
+          await page.locator('#contents [data-design-file-link]').click();
+          assert.ok(await largeNav.locator('.record-list').isVisible());
+          assert.equal(await largeNav.locator('.record-list tbody tr:visible').count(),25);
         }
         for(const kind of ['single','organization'])for(const lang of ['en','ja']){
           await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
