@@ -111,6 +111,17 @@ Tracked by [#33](https://github.com/git-ksk/aws-auto-inventory/issues/33) and [m
 - [x] Complete release acceptance and publication. [Release report-v0.2.3](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.3); [verified live demo](https://git-ksk.github.io/aws-auto-inventory/).
 - [ ] Carry changes into comparison branch without expanding comparison scope.
 
+### 0.2.4 — Document-first configuration parameter sheets
+
+Tracked by [#36](https://github.com/git-ksk/aws-auto-inventory/issues/36) and [milestone 4](https://github.com/git-ksk/aws-auto-inventory/milestone/4). The primary deliverable is a readable, manageable configuration reference, not a JSON browser. Comparison remains separate.
+
+- [x] Resource/record-first headings and readable parameter/value tables. Separate overview/list and detail; use optional exact API/path-based identifiers and labels without inferring identity, state, or missing fields. Preserve unknown shapes and all canonical values.
+- [x] Navigation by account, region, service, resource type and observed record; distinguish unknown account and global-service collection region. Keep navigation/filter/search usable with many resources. Search displayed friendly labels as well as canonical keys, values and provenance; make file-level selection scope explicit.
+- [x] Reduce repeated JSON paths and container scaffolding in the default view; retain exact path/key and literal type in an accessible technical detail mode. Long values, labels, arrays, empty/null/false and duplicate IDs must remain distinguishable. Clear localized no-results and reset state.
+- [x] Bounded, paginated/tabular resource lists for recognized common larger API arrays (including the 65-volume demo and nested EC2 records within the budget). Avoid making full raw JSON the routine initial display; keep explicit exceptional raw fallback and existing input/output limits, offline behavior and canonical copy.
+- [ ] Printed/PDF parameter sheets with visible source/selection scope, repeat table headers, sensible page breaks and explicit complete-raw fallback for unsupported entries. Verify actual generated PDF page layout, not only print CSS visibility; preserve no-JS data access.
+- [ ] Visual acceptance of synthetic single/Organizations examples at desktop and mobile, both languages/engines, including dense reports and unknown shapes; validate fidelity, security, resource budgets, existing performance gates and archive compatibility. Independent review and explicit release approval before regenerating public demo.
+
 ### 0.3.0 — Explicitly selected comparison views
 
 The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2) tracks three open issues for [comparison PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12).

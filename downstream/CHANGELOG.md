@@ -2,6 +2,11 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
+## 0.2.4 — Candidate (not published)
+
+- Document-first configuration parameter sheets, sticky contents, observed-record list/search/detail, optional technical paths, and localized field search.
+- Complete selected parameter-sheet printing with repeated source headings; bounded expansion for common API record lists, with existing raw fallback and canonical fidelity.
+
 ## 0.2.3 — 2026-12-12 (JST)
 
 - Add a deterministic synthetic bilingual public HTML demonstration for single-account and Organizations layouts. The standalone renderer behavior is unchanged.

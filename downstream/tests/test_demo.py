@@ -75,12 +75,14 @@ class DemoTests(unittest.TestCase):
                     self.assertIn('lang="' + lang + '"', text)
                     self.assertIn(" · " + VERSION + " · upstream ", text)
                     self.assertIn("Content-Security-Policy", text)
-                    self.assertIn("data-lazy hidden", text)
+                    self.assertIn("vol-fictional-", text)
+                    self.assertIn("class=\"record-list\"", text)
                     parser = Extract()
                     parser.feed(text)
                     self.assertEqual([json.loads(raw) for raw in parser.raw], expected)
                     self.assertEqual(parser.resources, [])
-                    self.assertEqual(parser.links, [])
+                    self.assertTrue(parser.links)
+                    self.assertTrue(all(link.startswith(("#chapter-", "#record-", "#file-")) for link in parser.links))
 
     def test_index_links_only_reviewed_destinations(self):
         site = self.root / "site"

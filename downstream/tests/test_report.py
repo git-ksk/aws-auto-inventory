@@ -407,12 +407,92 @@ class StructuredViewTests(unittest.TestCase):
         self.assertEqual(report.generate(self.root, self.output, "ja"), 0)
         doc = self.output.read_text()
         self.assertIn('class="structured"', doc)
-        self.assertIn('<details><summary>オブジェクト · 9</summary>', doc)
+        self.assertIn('オブジェクト (9)', doc)
+        self.assertIn('class="sheet"', doc)
+        self.assertIn('設定項目', doc)
+        self.assertIn('設定値', doc)
         self.assertIn('900719925474099312345', doc)
         self.assertIn('1.23e-99', doc)
         self.assertIn('>-0</code>', doc)
         self.assertNotIn('<img', doc)
         self.assertEqual(report.parse(self.extract().values[0].encode()), report.parse(raw.encode()))
+
+    def test_parameter_sheets_identifiers_labels_and_exact_paths(self):
+        self.write("ap-northeast-1/ec2-describe_vpcs.json",
+                   '[{"VpcId":"vpc-one","CidrBlock":"10.0.0.0/16","Nested":{"a/b~c":false},"x":[]},{"VpcId":"vpc-one","CidrBlock":"10.1.0.0/16"}]')
+        self.write("us-east-1/future-service-get_data.json",
+                   '[{"VpcId":"not-a-vpc","CidrBlock":"literal","a[0]":{"":null}}]')
+        entries = report.read_snapshot(self.root)
+        for lang in ("en", "ja"):
+            doc = report.render(entries, self.root.name, lang)
+            self.assertIn("VPC 1 · &quot;vpc-one&quot;", doc)
+            self.assertIn("VPC 2 · &quot;vpc-one&quot;", doc)
+            self.assertIn("レコード 1" if lang == "ja" else "Record 1", doc)
+            self.assertNotIn("VPC 1 · &quot;not-a-vpc&quot;", doc)
+            self.assertIn('$[0][&quot;Nested&quot;][&quot;a/b~c&quot;]', doc)
+            self.assertIn('$[0][&quot;a[0]&quot;][&quot;&quot;]', doc)
+            self.assertIn('>false</code>', doc)
+            self.assertIn('>null</code>', doc)
+            self.assertIn('>[]</code>', doc)
+            self.assertEqual(doc.count('class="sheet"'), 3)
+            self.assertIn('href="#chapter-1"', doc)
+            self.assertIn('href="#chapter-2"', doc)
+            parser = Extract()
+            parser.feed(doc)
+            self.assertEqual(parser.values, [e.value for e in entries])
+
+    def test_nested_observed_instance_and_unknown_shapes(self):
+        e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")
+        value = report.parse(b'[{"Instances":[{"InstanceId":"i-one","State":{"Name":"running"}},{"InstanceId":"i-two","Extra":1}],"Other":true}]')
+        sheet, nodes, size, _ = report.structured(value, "ja", entry=e)
+        self.assertIn('EC2インスタンス 1 · &quot;i-one&quot;', sheet)
+        self.assertIn('EC2インスタンス 2 · &quot;i-two&quot;', sheet)
+        self.assertIn('$[0][&quot;Instances&quot;][0][&quot;State&quot;][&quot;Name&quot;]', sheet)
+        self.assertIn('$[0][&quot;Other&quot;]', sheet)
+        self.assertIn('&quot;running&quot;</code>', sheet)
+        self.assertEqual(size, len(sheet.encode()))
+        for raw in (b'{}', b'[]', b'null', b'false', b'[{},[],"x",1]'):
+            v = report.parse(raw)
+            markup, _, _, _ = report.structured(v, "en")
+            self.assertIn('class="sheet"', markup)
+            self.assertIn('class="literal"', markup)
+
+    def test_large_recognized_record_list_and_bounded_fallback(self):
+        import json
+        data = [{"VolumeId": "vol-%03d" % i, "Size": i, "VolumeType": "gp3",
+                 "Encrypted": False, "State": "available"} for i in range(65)]
+        self.write("us-east-1/ec2-describe_volumes.json", json.dumps(data))
+        entries = report.read_snapshot(self.root)
+        self.assertEqual(entries[0].view_nodes, 391)
+        for lang in ("en", "ja"):
+            doc = report.render(entries, self.root.name, lang)
+            self.assertEqual(doc.count('class="record-detail"'), 65)
+            self.assertIn('id="record-1-64"', doc)
+            self.assertIn('href="#record-1-64"', doc)
+            self.assertNotIn("data-lazy hidden", doc)
+            parser = Extract()
+            parser.feed(doc)
+            self.assertEqual(parser.values, [entries[0].value])
+        with patch.object(report, "MAX_RECORDS", 64):
+            doc = report.render(entries, self.root.name, "en")
+            self.assertNotIn('class="record-detail"', doc)
+            self.assertIn("data-lazy hidden", doc)
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", 390):
+            self.assertIn("data-lazy hidden", report.render(entries, self.root.name, "en"))
+
+    def test_nested_records_preserve_wrappers_unique_ordinals(self):
+        value = report.parse(b'[{"Instances":[{"InstanceId":"dup","State":{"Name":"running"}}],"ReservationId":"r-one"},{"Instances":[],"OwnerId":"000000000001"},{"Instances":[{"InstanceId":"dup","State":{"Name":"stopped"}}]}]')
+        e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")
+        markup, _, _, _ = report.structured(value, "en", entry=e, article_id=7)
+        self.assertIn('EC2 instance 1 · &quot;dup&quot;', markup)
+        self.assertIn('EC2 instance 2 · &quot;dup&quot;', markup)
+        self.assertIn('id="record-7-0"', markup)
+        self.assertIn('id="record-7-1"', markup)
+        self.assertIn('ReservationId', markup)
+        self.assertIn('OwnerId', markup)
+        self.assertIn('Instances · array (0)', markup)
+        self.assertIn('$[2][&quot;Instances&quot;][0]', markup)
+        self.assertIn('&quot;stopped&quot;</code>', markup)
 
     def test_table_only_suitable_shapes(self):
         for raw, expected in [

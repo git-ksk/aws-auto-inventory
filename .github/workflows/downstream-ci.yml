@@ -23,7 +23,7 @@ jobs:
       - name: Verify workflow isolation and permissions
         run: ruby downstream/tools/check_workflows.rb
       - name: Run downstream unit tests
-        run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 57
+        run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 61
       - name: Audit locked test dependencies (fail closed)
         run: python3 downstream/tools/audit_test_dependencies.py
       - name: Build and verify standalone distribution
@@ -42,7 +42,7 @@ jobs:
           export UV_PYTHON_INSTALL_DIR="$temp/python"
           py=$("$temp/uv-x86_64-unknown-linux-gnu/uv" python find --managed-python 3.9.25)
           "$py" -c 'import sys; assert sys.version_info[:3] == (3, 9, 25)'
-          "$py" downstream/tools/run_unittest.py downstream/tests --pattern test_report.py --minimum 34
+          "$py" downstream/tools/run_unittest.py downstream/tests --pattern test_report.py --minimum 38
           "$py" downstream/tools/release_package.py verify "$RUNNER_TEMP/inventory-report.zip"
       - name: Install isolated integration dependencies
         run: |
