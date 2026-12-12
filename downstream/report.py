@@ -323,6 +323,9 @@ STYLE += """body{max-width:1480px}.report-layout{display:grid;grid-template-colu
 STYLE += """.print-source{display:block;font-weight:400;font-size:8pt;overflow-wrap:anywhere;white-space:pre-wrap}@media print{header{padding:.5rem .7rem;margin:0 0 .5rem}header p{margin:.3rem 0;font-size:9pt}header h1{font-size:19pt}article{padding:.5rem;margin:.4rem 0;border-radius:0}.record-detail>.record-title,.generic-record>.record-title,.source-wrapper>.record-title{display:none!important}[data-print-short]{break-inside:avoid;page-break-inside:avoid}.print-record-heading th{background:#e7edf3!important}.sheet .print-record-heading th{border:1px solid #bac9d5}.sheet{margin:.4rem 0 .8rem}.sheet tr{break-inside:avoid}.sheet tr.long-value,.sheet td{break-inside:auto}.sheet .field-key{font-size:8pt}body.enhanced:not(.technical) .sheet .field-path{display:none!important}.sheet .group{break-after:avoid}}"""
 STYLE += """.matrix-heading th{background:#e7edf3;color:#183b56}.compact[data-complete-matrix] table{table-layout:auto;font-size:.85rem}.compact[data-complete-matrix] col.matrix-ordinal{width:2rem}.compact[data-complete-matrix] td code{overflow-wrap:anywhere;white-space:pre-wrap}.compact[data-complete-matrix] tbody th{font-weight:400;white-space:nowrap}@media print{body:not(.print-details) article:has(>.compact[data-complete-matrix])>.structured{display:none!important}body:not(.print-details) article>.compact[data-complete-matrix]{display:block!important}.compact[data-complete-matrix] .table-scroll{overflow:visible}.compact[data-complete-matrix] thead{display:table-header-group}.compact[data-complete-matrix] tr{break-inside:avoid}.compact[data-complete-matrix] code{font-size:8pt}.compact[data-complete-matrix] td,.compact[data-complete-matrix] th{padding:.22rem}.compact[data-complete-matrix] thead th{background:#e7edf3!important}}"""
 STYLE += """ .profile-notice{font-size:.85rem;color:#35536a;border-left:3px solid #468197;padding:.35rem .6rem;background:#f0f6f8}.profile-section{margin:1.1rem 0 .3rem;color:#183b56;font-size:1rem;border-bottom:2px solid #abc0d1;padding:.3rem 0}.nested-title{margin:.7rem 0 .25rem;color:#264e70}.nested-sheet{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.83rem;margin:0 0 .8rem}.nested-sheet th,.nested-sheet td{border:1px solid #bac9d5;padding:.35rem;vertical-align:top;text-align:left;overflow-wrap:anywhere}.nested-sheet thead th{background:#294765;color:white}.nested-sheet thead .field-key{color:#e1eaf2}.nested-sheet th:first-child{width:2rem}.nested-sheet .print-record-heading th:first-child{width:auto}.cell-value{margin:.15rem 0 .35rem}.cell-value .display-label{display:block;color:#475569;font-size:.76rem}.cell-value code{display:block}.cell-group{font-size:.76rem;background:#edf2f6;padding:.2rem;margin:.2rem 0}.missing{font-size:.75rem;color:#475569}.nested-scroll{max-width:100%}@media(max-width:520px){.nested-sheet{min-width:38rem}.nested-scroll{overflow:auto}}@media print{.nested-scroll{overflow:visible!important}.nested-sheet{min-width:0!important;font-size:8pt}.nested-sheet thead{display:table-header-group}.nested-sheet thead th{background:#e7edf3!important;color:#183b56}.nested-sheet thead .field-key{color:#475569}.profile-section,.nested-title{break-after:avoid}.nested-sheet td,.nested-sheet th{padding:.2rem}.nested-sheet code{font-size:8pt}.nested-sheet tr{break-inside:auto}.profile-notice{font-size:8pt}}"""
+STYLE += """ .nested-sheet{table-layout:auto}.nested-sheet th:first-child{width:1.8rem}.nested-sheet .wide-column{width:33%}.nested-sheet .field-key{font-size:.7rem}.nested-title{font-size:.88rem}.cell-value{margin:.1rem 0 .22rem}.cell-value .display-label{font-size:.75rem}.cell-group{margin:.12rem 0;padding:.12rem .2rem;background:#edf2f6}.depth-1{margin-left:.35rem}.depth-2{margin-left:.7rem}.depth-3{margin-left:1rem}.nested-sheet tbody th{font-weight:500;background:#edf2f6}.nested-sheet code{font-size:.84rem}.nested-sheet .missing{color:#5c6774}.profile-section{margin-top:.8rem}.nested-scroll .record-count{font-size:.8rem}
+@media screen and (max-width:700px){.nested-scroll{overflow:visible}.nested-sheet{min-width:0;display:block}.nested-sheet thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.nested-sheet tbody,.nested-sheet tbody tr{display:block;width:100%}.nested-sheet tbody tr{border:1px solid #bac9d5;border-radius:.3rem;margin:.5rem 0;padding:.3rem;background:white}.nested-sheet tbody th,.nested-sheet tbody td{display:block;width:100%!important;min-width:0;border:0;padding:.3rem .4rem}.nested-sheet tbody th{background:#e7edf3}.nested-sheet tbody td+td{border-top:1px solid #e3e8ee}.nested-sheet td:before{content:attr(data-label);display:block;font-weight:600;color:#294765;font-size:.82rem;margin-bottom:.15rem}.nested-sheet td:empty{display:none}.nested-sheet .literal{font-size:13px}}
+@media print{.nested-sheet{table-layout:auto}.nested-sheet .wide-column{width:33%}.nested-sheet tr[data-print-rule-short]{break-inside:avoid;page-break-inside:avoid}.nested-sheet .field-key{font-size:7pt}.nested-sheet .cell-group{font-size:7.5pt}.nested-sheet .cell-value{margin:.05rem 0 .12rem}.nested-sheet .cell-value .display-label{font-size:7.5pt}.nested-sheet .depth-1{margin-left:.15rem}.nested-sheet .depth-2{margin-left:.3rem}.nested-sheet .depth-3{margin-left:.5rem}.nested-sheet .print-record-heading th{width:auto}.nested-title{margin:.3rem 0 .15rem}.profile-section{margin:.5rem 0 .2rem}.profile-notice{padding:.2rem .4rem}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -395,7 +398,7 @@ function startLazy(c,b){
   }
   if(root.children&&root.children.length)page(p,root.children);
   else{const dl=element('dl');dl.className='params';dl.append(...member(L.root,root));p.append(dl);}
-  choose(c,'lazy');b.textContent=L.raw;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=true;
+  choose(c,'lazy');b.textContent=c.querySelector('[data-service-aware]')?(ja?'サービス別設定表に戻る':'Return to service-aware sheets'):L.raw;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=true;
  }catch(_){closeLazy();failed();}
 }
 function setupRecords(c){
@@ -689,12 +692,12 @@ SERVICE_FIELD_JA = dict(FIELD_JA, **{
 # Exact API and record-relative path. Labels describe observed fields,
 # never infer AWS defaults or effective connectivity/compliance.
 SEMANTIC_FIELDS = {
-    "describe_vpcs": {
+    ("ec2", "describe_vpcs"): {
         ("CidrBlock",): ("Primary IPv4 CIDR", "プライマリIPv4 CIDR"),
         ("InstanceTenancy",): ("Instance tenancy", "インスタンステナンシー"),
         ("IsDefault",): ("Default VPC", "デフォルトVPC"),
     },
-    "describe_subnets": {
+    ("ec2", "describe_subnets"): {
         ("CidrBlock",): ("IPv4 CIDR", "IPv4 CIDR"),
         ("AvailableIpAddressCount",): ("Available IPv4 addresses", "利用可能IPv4アドレス数"),
         ("MapPublicIpOnLaunch",): ("Auto-assign public IPv4 at launch", "起動時パブリックIPv4自動割当"),
@@ -702,7 +705,7 @@ SEMANTIC_FIELDS = {
         ("Ipv6Native",): ("IPv6-only subnet", "IPv6専用サブネット"),
         ("DefaultForAz",): ("Default subnet for AZ", "AZのデフォルトサブネット"),
     },
-    "describe_volumes": {
+    ("ec2", "describe_volumes"): {
         ("Size",): ("Volume size (GiB)", "ボリューム容量（GiB）"),
         ("Throughput",): ("Volume throughput (MiB/s)", "スループット（MiB/s）"),
         ("Iops",): ("IOPS (operations/s)", "IOPS（操作/秒）"),
@@ -710,7 +713,7 @@ SEMANTIC_FIELDS = {
         ("MultiAttachEnabled",): ("Multi-Attach enabled", "Multi-Attach有効"),
         ("Attachments", None, "DeleteOnTermination"): ("Delete volume on instance termination", "インスタンス終了時にボリューム削除"),
     },
-    "describe_instances": {
+    ("ec2", "describe_instances"): {
         ("State", "Name"): ("Instance state", "インスタンス状態"),
         ("IamInstanceProfile", "Arn"): ("Instance profile ARN", "インスタンスプロファイルARN"),
         ("MetadataOptions", "HttpTokens"): ("IMDS token requirement", "IMDSトークン要件"),
@@ -720,7 +723,17 @@ SEMANTIC_FIELDS = {
         ("BlockDeviceMappings", None, "Ebs", "DeleteOnTermination"): ("Delete volume on instance termination", "インスタンス終了時にボリューム削除"),
         ("NetworkInterfaces", None, "Attachment", "DeleteOnTermination"): ("Delete network interface on instance termination", "インスタンス終了時にネットワークインターフェース削除"),
     },
-    "describe_route_tables": {
+    ("ec2", "describe_security_groups"): {
+        (direction, None, family): labels
+        for direction in ("IpPermissions", "IpPermissionsEgress")
+        for family, labels in (
+            ("IpRanges", ("IPv4 ranges", "IPv4範囲")),
+            ("Ipv6Ranges", ("IPv6 ranges", "IPv6範囲")),
+            ("UserIdGroupPairs", ("Referenced security groups", "参照セキュリティグループ")),
+            ("PrefixListIds", ("Prefix lists", "プレフィックスリスト")),
+        )
+    },
+    ("ec2", "describe_route_tables"): {
         ("Associations", None, "Main"): ("Main route table association", "メインルートテーブル関連付け"),
         ("Associations", None, "AssociationState", "State"): ("Association state", "関連付け状態"),
         ("Routes", None, "State"): ("Route state", "ルート状態"),
@@ -729,12 +742,42 @@ SEMANTIC_FIELDS = {
 }
 
 
+# Legacy and enhanced vocabulary is scoped to built-in API/field paths.
+# Generic future operations get neutral names unless explicitly registered.
+LEGACY_FIELD_KEYS = {
+    ("rds", "describe_db_instances"): frozenset(("DBInstanceIdentifier", "Engine", "DBInstanceClass",
+        "AllocatedStorage", "MultiAZ", "StorageEncrypted", "PubliclyAccessible", "BackupRetentionPeriod")),
+    ("s3", "list_buckets"): frozenset(("Name", "CreationDate")),
+    ("iam", "list_roles"): frozenset(("RoleName", "Path")),
+    ("lambda", "list_functions"): frozenset(("FunctionName", "Runtime", "MemorySize", "Timeout")),
+}
+KNOWN_SERVICE_PATHS = {}
+for _api, _rule in RESOURCE_PRESENTATIONS.items():
+    if _rule.profile:
+        _keys = frozenset(key for sec in _rule.profile.sections for key in sec.keys)
+        LEGACY_FIELD_KEYS[_api] = _keys
+        KNOWN_SERVICE_PATHS[_api] = frozenset((key,) for key in _keys) | frozenset(
+            (table_spec.key, None, *path)
+            for sec in _rule.profile.sections for table_spec in sec.tables
+            for col in table_spec.columns for path in column_paths(col))
+
+
+def legacy_field_label(entry, key, default=None):
+    if entry and key in LEGACY_FIELD_KEYS.get((entry.service, entry.operation), ()):
+        return FIELD_JA.get(key, default)
+    return default
+
+
 def semantic_field(entry, relative, lang):
-    if entry is None or entry.service != "ec2":
+    if entry is None:
         return None
     path = tuple(None if isinstance(k, int) else k for k in relative)
-    labels = SEMANTIC_FIELDS.get(entry.operation, {}).get(path)
-    return labels[lang == "ja"] if labels else None
+    labels = SEMANTIC_FIELDS.get((entry.service, entry.operation), {}).get(path)
+    if labels:
+        return labels[lang == "ja"]
+    if lang == "ja" and path and path in KNOWN_SERVICE_PATHS.get((entry.service, entry.operation), ()):
+        return SERVICE_FIELD_JA.get(path[-1])
+    return None
 
 
 def complete_matrix(value, maximum=MAX_RECORDS):
@@ -991,7 +1034,7 @@ def parameter_label(entry, path, lang, root, localized=True):
     if isinstance(key, str) and (not key or key != key.strip() or any(ord(ch) < 32 for ch in key)):
         label = json_string(key)
     if localized and lang == "ja" and isinstance(key, str) and resource_rule(entry, path[:-1]):
-        label = FIELD_JA.get(key, label)
+        label = legacy_field_label(entry, key, label)
     return label
 
 
@@ -1053,13 +1096,14 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         return esc(label)
 
     base_path = ()
+    owned_keys = frozenset(k for sec in profile_rule.profile.sections for k in sec.keys) if profile_rule else frozenset()
 
     def table_start(heading=None, path=(), searchable=False):
         emit('<table class="sheet"><thead>')
         if heading:
             source = (entry.path + " · " if entry is not None else "") + field_path(path)
             emit(f'<tr class="print-record-heading"><th colspan="2">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
-        search = ' data-record-term' if searchable else ""
+        search = ' data-record-term' if searchable and not capture else ""
         emit(f'<tr><th scope="col">{settings}</th><th scope="col">{setting_value}</th></tr></thead><tbody{search}>')
 
     def table_end():
@@ -1079,82 +1123,108 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
     def visit(v, path):
         charge()
         key = path[-1] if path else None
-        label = parameter_label(entry, path, lang, root, localized=not container(v))
+        label = parameter_label(entry, path, lang, root, localized=not capture and not container(v))
+        term = ' data-record-term' if capture and base_path else ""
         if capture and isinstance(key, str) and not container(v) and base_path:
             relative = path[len(base_path):]
-            label = semantic_field(entry, relative, lang) or (SERVICE_FIELD_JA.get(key, label) if ja and len(relative) == 1 else label)
+            if relative and relative[0] in owned_keys:
+                label = semantic_field(entry, relative, lang) or label
         if container(v):
             kind = obj if isinstance(v, dict) else arr
             relative = path[len(base_path):]
             context = field_path(relative)[1:] if len(relative) > 1 else str(label)
-            emit(f'<tr class="group"><th colspan="2"><span class="display-label">{esc(context)}</span> · {kind} ({len(v)}){path_markup(path)}</th></tr>')
+            emit(f'<tr class="group"><th colspan="2"><span class="display-label"{term}>{esc(context)}</span> · {kind} ({len(v)}){path_markup(path)}</th></tr>')
         else:
-            original = (f'<small class="field-key">{esc(key)}</small>' if isinstance(key, str) and label != key else "")
+            original = (f'<small class="field-key"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
             rendered = literal(v)
             long_attr = ' class="long-value"' if len(rendered) > 800 else ""
-            emit(f'<tr{long_attr}><th scope="row"><span class="display-label">{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal">{rendered}</code></td></tr>')
+            emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{term}>{rendered}</code></td></tr>')
 
     def section_table(node, spec, heading, record_path, planned):
         columns, rows = planned
         charge()  # array root
-        title = SERVICE_FIELD_JA.get(spec.key, spec.key) if ja else spec.key
+        title = semantic_field(entry, (spec.key,), lang) or spec.key
         emit(f'<h5 class="nested-title display-label" data-record-term>{esc(title)}{path_markup(node.path)}</h5>')
         for column in columns:
             if isinstance(column, ColumnGroup) and column.note:
                 emit(f'<p class="record-count">{esc(column.note[1 if ja else 0])}</p>')
-        emit('<div class="table-scroll nested-scroll"><table class="nested-sheet"><thead>')
-        source = (entry.path + " · " if entry is not None else "") + field_path(record_path)
-        emit(f'<tr class="print-record-heading"><th colspan="{len(columns)+2}">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
-        emit('<tr><th scope="col">#</th>')
+        # Structural ancestor-only residuals retain their path evidence;
+        # suppress the extra column only when there is no residual at all.
+        has_rest = any(residuals for _, _, residuals in rows)
+        rest_label = "その他・追加設定" if ja else "Other observed fields"
+        labels = []
         for column in columns:
-            charge()
             if isinstance(column, ColumnGroup):
-                label = column.label(lang)
-                original = ""
+                labels.append((column.label(lang), ""))
             else:
-                label = semantic_field(entry, (spec.key, None, *column), lang) or (
-                    SERVICE_FIELD_JA.get(column[-1], column[-1]) if ja else column[-1])
-                original = field_path(column)[1:]
-            technical = f'<small class="field-key">{esc(original)}</small>' if original else ""
-            emit(f'<th scope="col"><span class="display-label">{esc(label)}</span>{technical}</th>')
-        emit(f'<th scope="col">{("その他・追加設定" if ja else "Other observed fields")}</th></tr></thead><tbody data-record-term>')
+                label = semantic_field(entry, (spec.key, None, *column), lang) or column[-1]
+                labels.append((label, field_path(column)[1:]))
+        emit('<div class="table-scroll nested-scroll"><table class="nested-sheet" role="table">')
+        source = (entry.path + " · " if entry is not None else "") + field_path(record_path)
+        emit(f'<thead role="rowgroup"><tr class="print-record-heading" role="row"><th colspan="{len(columns)+1+int(has_rest)}">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
+        emit('<tr role="row" class="column-heading"><th scope="col" role="columnheader">#</th>')
+        for column, (label, original) in zip(columns, labels):
+            charge()
+            technical = f'<small class="field-key" data-record-term>{esc(original)}</small>' if original and label != column[-1] else ""
+            # Wider cells for multi-path columns that can contain whole subtrees.
+            cls = ' class="wide-column"' if isinstance(column, ColumnGroup) and len(column.paths)>2 else ""
+            emit(f'<th scope="col" role="columnheader"{cls}><span class="display-label" data-record-term>{esc(label)}</span>{technical}</th>')
+        if has_rest:
+            emit(f'<th scope="col" role="columnheader" class="wide-column">{rest_label}</th>')
+        emit('</tr></thead><tbody role="rowgroup">')
 
         def cell(item, relative):
             items = ((item.path, item.value),) if item.structural else parameter_nodes(item.value, item.path)
             for path, v in items:
                 charge()
-                # Relative paths are readable by default; exact paths remain
-                # available in technical mode. Structural ancestors never
-                # serialize their children a second time.
+                # Use concise keys with the original array ordinal and
+                # hierarchical indentation. Full paths are always retained.
+                rel = path[len(relative):]
                 key = path[-1]
-                context = field_path(path[len(relative):])[1:]
+                context = (f"[{key}]" if isinstance(key, int) else
+                           json_string(key) if isinstance(key, str) and
+                           (not key or key != key.strip() or any(ord(ch)<32 for ch in key))
+                           else str(key)) if rel else ""
+                depth = min(max(len(rel)-1, 0), 3)
                 if item.structural or container(v):
                     kind = obj if isinstance(v, dict) else arr
-                    emit(f'<div class="cell-group"><span class="display-label">{esc(context)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
-                else:
                     meaning = semantic_field(entry, path[len(record_path):], lang)
-                    sublabel = f'<span class="display-label">{esc(meaning)}</span>' if meaning else ""
+                    display = f"{meaning} · {context}" if meaning and context and meaning != context else context
+                    emit(f'<div class="cell-group depth-{depth}"><span class="display-label" data-record-term>{esc(display)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
+                else:
+                    meaning = semantic_field(entry, path[len(record_path):], lang) if rel else None
+                    # Keep original key visible beside any exact-path label.
+                    sublabel = f'<span class="display-label" data-record-term>{esc(meaning)}</span>' if meaning else ""
                     if context:
-                        sublabel += f'<span class="display-label">{esc(context)}</span>'
-                    emit(f'<div class="cell-value">{sublabel}{path_markup(path)}<code class="literal">{literal(v)}</code></div>')
+                        sublabel += f'<span class="display-label" data-record-term>{esc(context)}</span>'
+                    emit(f'<div class="cell-value depth-{depth}">{sublabel}{path_markup(path)}<code class="literal" data-record-term>{literal(v)}</code></div>')
 
         for i, (path, cells, residuals) in enumerate(rows, 1):
             charge()  # observed object row
-            emit(f'<tr><th scope="row">{i}{path_markup(path)}</th>')
-            for column, group in zip(columns, cells):
-                emit('<td>')
+            # Keep typical rules together in print, permit very long rows to
+            # split. The bound is independent of screen size or user text.
+            row_value = node.value[i-1]
+            raw, row_nodes = pretty(row_value, with_node_count=True, count_limit=40)
+            short = ' data-print-rule-short' if row_nodes <= 40 and len(raw) <= 2200 else ""
+            emit(f'<tr role="row"{short}><th scope="row" role="rowheader">{i}{path_markup(path)}</th>')
+            for column, group, (label, _) in zip(columns, cells, labels):
+                emit(f'<td role="cell" data-label="{esc(label)}">')
                 if not group:
-                    emit('<span class="missing">'+("キーなし" if ja else "Not present")+'</span>')
+                    # A group is a list of recognized paths, not a claim
+                    # about the entire AWS concept or future variants.
+                    missing = (("該当する既知項目なし" if ja else "No recognized field")
+                               if isinstance(column, ColumnGroup) else ("キーなし" if ja else "Not present"))
+                    emit(f'<span class="missing">{missing}</span>')
                 else:
                     for item in group:
-                        # Grouped fields keep their exact key/type and all
-                        # observed values, including conflicting variants.
                         cell(item, path if isinstance(column, ColumnGroup) else item.path)
                 emit('</td>')
-            emit('<td>')
-            for item in residuals:
-                cell(item, path)
-            emit('</td></tr>')
+            if has_rest:
+                emit(f'<td role="cell" data-label="{esc(rest_label)}">')
+                for item in residuals:
+                    cell(item, path)
+                emit('</td>')
+            emit('</tr>')
         emit('</tbody></table></div>')
         return True
 
@@ -1171,7 +1241,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit(f'<div class="record-nav" hidden><label>{("一覧内検索" if ja else "Search records")}<input type="search"></label><button type="button" data-prev>{("前へ" if ja else "Previous")}</button><span role="status"></span><button type="button" data-next>{("次へ" if ja else "Next")}</button></div>')
         emit(f'<table><thead><tr><th scope="col">{("識別子・レコード" if ja else "Identifier / record")}</th>')
         for key in fields:
-            emit(f'<th scope="col">{esc(FIELD_JA.get(key, key) if ja and presentation(entry) is not None else key)}</th>')
+            emit(f'<th scope="col">{esc((semantic_field(entry, (key,), lang) or key) if capture else (legacy_field_label(entry, key, key) if ja and presentation(entry) is not None else key))}</th>')
         emit('</tr></thead><tbody>')
         for i, observed in enumerate(records):
             v, path = observed.value, observed.path
@@ -1225,7 +1295,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         for i, observed in enumerate(records):
             v, path = observed.value, observed.path
             heading = record_heading(v, path, i+1)
-            emit(f'<section class="record-detail" id="record-{article_id}-{i}"{short_attr(v)}><h3 class="record-title" data-record-term>{heading}{path_markup(path)}</h3>')
+            emit(f'<section class="record-detail" id="record-{article_id}-{i}"{short_attr(v)}><h3 class="record-title"{"" if capture else " data-record-term"}>{heading}{path_markup(path)}</h3>')
             base_path = path
             if capture:
                 charge()
@@ -1309,7 +1379,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     emit('<th scope="col">#</th>')
                 for key in keys:
                     charge()
-                    label = (FIELD_JA.get(key) if dense and ja and entry and presentation(entry) is not None else None)
+                    label = (legacy_field_label(entry, key) if dense and ja and entry and presentation(entry) is not None else None)
                     friendly = f'<span class="display-label">{esc(label)}</span><br>' if label and label != key else ""
                     emit(f'<th scope="col">{friendly}<code>{esc(json_string(key))}</code></th>')
                 emit('</tr></thead><tbody>')
@@ -1460,6 +1530,10 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True):
         else:
             view = None
             enhanced = False
+            fallback_reason = None
+            profile = presentation(e, service_aware=True)
+            if allow_structured and service_aware and profile and profile.profile:
+                fallback_reason = "limit"
             if allow_structured:
                 if reserve is None:
                     view = legacy_view(e, lang, article_id, MAX_VIEW_TOTAL_NODES-view_nodes,
@@ -1471,12 +1545,16 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True):
                     if n:
                         view = legacy_view(e, lang, article_id, n, length)
                     rule = presentation(e, service_aware=True)
+                    if rule and rule.profile and view and view[3]:
+                        fallback_reason = "matrix"
                     if (rule and rule.profile and len(e.value.encode("utf-8")) <= MAX_VIEW_SOURCE
                             and (not view or not view[3])
                             and n + extra_nodes > 0 and length + extra_bytes > 0):
                         try:
                             value = parse(e.value.encode("utf-8"))
                             capture = service_capture(value, e)
+                            if not capture:
+                                fallback_reason = "shape-or-limit"
                             if capture:
                                 candidate = structured(value, lang,
                                     min(MAX_RECORD_NODES, n+extra_nodes),
@@ -1496,6 +1574,13 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True):
                 append(f'<div class="view-controls" role="group" aria-label="{esc(view_label)}" hidden><button type="button" data-view="parameters">{esc(parameters)}</button>'
                        + (f'<button type="button" data-view="table">{esc(compact)}</button>' if table else "")
                        + f'<button type="button" data-view="raw">{esc(raw_label)}</button></div>')
+                if fallback_reason and not enhanced:
+                    reasons = {
+                        "matrix": ("Complete matrix retained for this shape.", "この形式では完全な一覧表を維持します。"),
+                        "shape-or-limit": ("Generic parameters: capture shape or display limits do not support the service profile.", "取得形式または表示上限により汎用設定表を表示します。"),
+                        "limit": ("Generic parameters: service profile exceeds available display capacity.", "サービス別表示の容量制限により汎用設定表を表示します。"),
+                    }
+                    append(f'<p class="profile-notice">{reasons[fallback_reason][lang == "ja"]}</p>')
                 append(markup)
                 if enhanced:
                     append(f'<p class="muted view-fallback" hidden>{esc(fallback)}</p><button type="button" data-lazy hidden>{("汎用設定表示" if lang == "ja" else "Generic parameters")}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')

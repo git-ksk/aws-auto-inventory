@@ -211,3 +211,19 @@ Python versions passed. Prior exact 166bc56 hosted CI passed, but its actual
 visual review was not accepted (PR #40 comment 7645983006). New grouped
 columns require fresh CI, responsive layout and actual print/visual
 inspection; this is not a release or final acceptance.
+
+### 0.2.5 independent review remediation (candidate)
+
+Addressed Astra Medium M1-M3 and L1-L2 from exact 5b2b632 review:
+operation/path-scoped vocabulary (including neutral unknown residuals),
+precise missing recognized-field markers, leaf-level observed search terms,
+correct return button, and bounded fallback notices. Semantic registry is
+keyed by (service, operation); synthetic future operation renders through
+the shared code. Added grouped cell, unknown field, mixed protocol, and
+budget/fallback tests plus bilingual browser search, print leaf-path/value
+and no-JS assertions. Reflow nested table rows on narrow screens using the
+same DOM, improve column proportions and concise hierarchical keys, and keep
+ordinary short print rules together. Focused 49/49 tests on Python 3.14 and
+3.9, demo 4/4, workflow policy check and JS syntax passed. Full hosted CI,
+targeted visual job 89 and independent limited re-review remain pending.
+No release approval or final acceptance.

@@ -243,6 +243,14 @@ of later profiles (not implementation scope of 0.2.5):
 | IAM list_roles | AssumeRolePolicyDocument is a trust policy, not the role's effective permissions. Do not infer granted actions or successful assumption. https://docs.aws.amazon.com/IAM/latest/APIReference/API_UpdateAssumeRolePolicy.html |
 | Lambda list_functions | MemorySize MB, Timeout seconds; function settings do not prove invocation success or effective permissions. https://docs.aws.amazon.com/lambda/latest/api/API_FunctionConfiguration.html |
 
+Independent-review refinements: neutral unknown keys even if they share
+a known key's spelling; all semantic annotations keyed by exact API/path.
+A missing group means no recognized selected field, not absence of all
+future variants. Search indexes actual fields/values and intended labels,
+not missing markers or row ordinals. Reuse the same nested-table DOM in
+responsive row layouts; keep ordinary short rules together in print.
+Retain legacy capacity and complete matrix/JSON behavior.
+
 Regression requirements: inbound/outbound headings never interchanged,
 TCP/UDP and ICMP/ICMPv6 mixed with all/unknown protocols and absent fields;
 conflicting route variants, unknown targets, association flags; scoped EBS

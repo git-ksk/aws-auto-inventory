@@ -120,7 +120,17 @@ try {
           assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('MiB/s'));
           assert.ok((await volumeDetail.locator('.source-wrapper').innerText()).includes('fictional-continuation'));
           assert.ok((await vpc.locator('.record-detail:visible').innerText()).includes('FutureSetting'));
+          // No generated missing marker becomes a record-search hit.
+          await sg.locator('.record-nav input').fill(lang==='ja'?'該当する既知項目なし':'No recognized field');
+          assert.equal(await sg.locator('.record-list tbody tr:visible').count(),0);
+          await sg.locator('.record-nav input').fill('2001:db8::/64');
+          assert.equal(await sg.locator('.record-list tbody tr:visible').count(),1);
+          await sg.locator('.record-nav input').fill('');
+          // Mobile table is reflowed rather than horizontally clipped.
+          assert.equal(await sgTables.first().evaluate(t=>t.scrollWidth<=t.clientWidth+2),true);
+          assert.equal(await sgTables.first().locator('tbody td').first().evaluate(t=>getComputedStyle(t).display),'block');
           await sg.locator('[data-lazy]').click();
+          assert.equal(await sg.locator('[data-lazy]').innerText(),lang==='ja'?'サービス別設定表に戻る':'Return to service-aware sheets');
           assert.ok(await sg.locator('.lazy').isVisible());
           assert.equal(await sg.locator('[data-service-aware]').isVisible(),false);
           await sg.locator('[data-lazy]').click();
@@ -128,6 +138,24 @@ try {
           await page.emulateMedia({media:'print'});
           assert.ok(await sg.locator('.nested-sheet').first().isVisible());
           assert.ok(await volumeDetail.locator('.source-wrapper').isVisible());
+          for(const card of [vpc,sg,rt,ec2,volumeDetail]){
+            const actual=await card.locator('[data-service-aware]').evaluate(panel=>{
+              return [...panel.querySelectorAll('.literal')].map(l=>{
+                const owner=l.closest('.cell-value')||l.closest('tr');
+                const path=owner.querySelector('.field-path code');
+                return [path.textContent,l.textContent,l.getClientRects().length>0];
+              });
+            });
+            const source=JSON.parse(await card.locator('pre').textContent());
+            const expected=[];
+            function walk(v,path='$'){
+              if(v!==null&&typeof v==='object'&&Object.keys(v).length){
+                for(const [k,x] of Object.entries(v))walk(x,path+'['+(Array.isArray(v)?k:JSON.stringify(k))+']');
+              }else expected.push([path,JSON.stringify(v),true]);
+            }
+            walk(source);
+            assert.deepEqual(actual.sort((a,b)=>a[0].localeCompare(b[0])),expected.sort((a,b)=>a[0].localeCompare(b[0])));
+          }
           await page.emulateMedia({media:'screen'});
           await page.locator('[data-filter=service]').selectOption('rds');
           assert.equal(await page.locator('article:visible').count(),kind==='single'?1:2);
@@ -555,7 +583,13 @@ try {
         assert.equal(await volumes.locator('.record-detail:visible').count(),65);
         assert.ok(await volumes.locator('pre').isVisible());
         assert.equal(await volumes.locator('.record-nav').isVisible(),false);
-        console.log('PASS',name,'no JavaScript, all 65 records and canonical raw');
+        assert.equal(await page.locator('[data-service-aware]:visible').count(),6);
+        for(const card of await page.locator('article:has([data-service-aware])').all()){
+          assert.ok(await card.locator('pre').isVisible());
+          assert.ok(await card.locator('.record-detail:visible').count()>0);
+          assert.equal(await card.locator('[data-lazy]').isVisible(),false);
+        }
+        console.log('PASS',name,'no JavaScript, all 65 records, six enhanced sheets and canonical raw');
       } finally { await nojs.close(); }
     } finally { await browser.close(); }
   }

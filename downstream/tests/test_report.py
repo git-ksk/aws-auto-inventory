@@ -770,7 +770,7 @@ class StructuredViewTests(unittest.TestCase):
             self.assertIsNotNone(capture)
             return report.structured(value, lang, report.MAX_RECORD_NODES, report.MAX_RECORD_BYTES,
                                      entry=entry, capture=capture)[0]
-        sg = '[{"GroupId":"sg-x","IpPermissions":[{"IpProtocol":"icmp","FromPort":8,"ToPort":0,"IpRanges":[{"CidrIp":"10.0.0.0/8"}]},{"IpProtocol":"icmpv6","FromPort":-1,"ToPort":-1,"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}]}],"IpPermissionsEgress":[{"IpProtocol":"-1","PrefixListIds":[{"PrefixListId":"pl-x"}]},{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"UserIdGroupPairs":[{"GroupId":"sg-y"}]}]}]'
+        sg = '[{"GroupId":"sg-x","IpPermissions":[{"IpProtocol":"icmp","FromPort":8,"ToPort":0,"IpRanges":[{"CidrIp":"10.0.0.0/8"}]},{"IpProtocol":"icmpv6","FromPort":-1,"ToPort":-1,"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}]}],"IpPermissionsEgress":[{"IpProtocol":"-1","PrefixListIds":[{"PrefixListId":"pl-x"}]},{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"UserIdGroupPairs":[{"GroupId":"sg-y"}]},{"IpProtocol":"udp","FromPort":53,"ToPort":53},{"IpProtocol":"47"},{"IpProtocol":"future-protocol"}]}]'
         for lang in ("ja", "en"):
             text = markup("describe_security_groups", sg, lang)
             inbound = text.split('class="nested-title display-label"')[1]
@@ -785,14 +785,16 @@ class StructuredViewTests(unittest.TestCase):
             self.assertIn("2001:db8::/64", inbound)
             self.assertIn("sg-y", outbound)
             self.assertIn("pl-x", outbound)
+            for protocol in ("udp", "47", "future-protocol"):
+                self.assertIn(f'&quot;{protocol}&quot;', outbound)
             self.assertNotIn("開始ポート", text)
         route = markup("describe_route_tables", '[{"RouteTableId":"rtb-x","Routes":[{"DestinationCidrBlock":"0.0.0.0/0","NatGatewayId":"nat-x","TransitGatewayId":"tgw-conflicting","State":"blackhole","Origin":"CreateRoute","FutureTarget":"keep"},{"DestinationIpv6CidrBlock":"2001:db8::/32","EgressOnlyInternetGatewayId":"eigw-x"}],"Associations":[{"Main":false}]}]', "ja")
         for value in ("宛先", "ターゲット", "ルート状態", "ルート作成元", "nat-x", "tgw-conflicting",
                       "blackhole", "eigw-x", "FutureTarget", "メインルートテーブル関連付け"):
             self.assertIn(value, route)
         ebs = markup("describe_volumes", '[{"VolumeId":"vol-x","Size":20,"Throughput":125,"Iops":3000,"Unknown":{"Size":1,"Throughput":2}}]', "ja")
-        self.assertEqual(ebs.count("ボリューム容量（GiB）"), 1)
-        self.assertEqual(ebs.count("スループット（MiB/s）"), 1)
+        self.assertEqual(ebs.count('class="display-label" data-record-term>ボリューム容量（GiB）<'), 1)
+        self.assertEqual(ebs.count('class="display-label" data-record-term>スループット（MiB/s）<'), 1)
         self.assertIn("IOPS（操作/秒）", ebs)
         subnet = markup("describe_subnets", '[{"SubnetId":"subnet-x","MapPublicIpOnLaunch":false,"AvailableIpAddressCount":2,"Ipv6Native":false}]', "ja")
         for label in ("起動時パブリックIPv4自動割当", "利用可能IPv4アドレス数", "IPv6専用サブネット"):
@@ -811,6 +813,57 @@ class StructuredViewTests(unittest.TestCase):
             report.table("X", report.column_group("A", "あ", "a", ("a","b")))
         with self.assertRaises(ValueError):
             report.table("X", report.column_group("A", "あ", "a"), "a")
+
+    def test_unknown_fields_never_inherit_other_operation_meanings(self):
+        import json
+        for (service, operation), rule in report.RESOURCE_PRESENTATIONS.items():
+            if rule.profile is None:
+                continue
+            entry = report.Entry("fixture", service=service, operation=operation)
+            owned = {k for sec in rule.profile.sections for k in sec.keys}
+            foreign = {k: "unknown literal" for k in ("IpPermissions", "GroupId", "Size", "VpcId", "Name", "Throughput") if k not in owned}
+            record = {rule.identifier: "id", **foreign, "Unknown": {"Size": 7, "GroupId": "g"}}
+            data = {rule.profile.envelope_key: [{rule.wrapper_key: [record]}] if rule.wrapper_key else [record],
+                    "GroupId": "envelope-sibling", "Size": 9}
+            value = report.parse(json.dumps(data).encode())
+            capture = report.service_capture(value, entry)
+            html = report.structured(value, "ja", report.MAX_RECORD_NODES, report.MAX_RECORD_BYTES,
+                                     entry=entry, capture=capture)[0]
+            for key in foreign:
+                self.assertIn(f'class="display-label" data-record-term>{key}<', html)
+            self.assertIn('class="display-label" data-record-term>Size<', html)
+            self.assertIn('class="display-label">GroupId<', html)
+            self.assertNotIn("セキュリティグループID</span><small class=\"field-key\">GroupId", html)
+        entry = report.Entry("fixture", service="future", operation="get_items")
+        rule = report.ResourcePresentation("Item", "項目", "Id", (None,), ("X",),
+                 report.ServiceProfile("Items", (report.section("basic", "Basic", "基本", "Id X GroupId"),)), legacy=False)
+        value = report.parse(b'{"Items":[{"Id":"x","X":1,"GroupId":"unknown"}]}')
+        with patch.dict(report.RESOURCE_PRESENTATIONS,{("future","get_items"):rule}),              patch.dict(report.SEMANTIC_FIELDS,{("future","get_items"):{("X",):("Observed X","取得X")}}):
+            html = report.structured(value,"ja",report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                      entry=entry,capture=report.service_capture(value,entry))[0]
+            self.assertIn("取得X",html)
+            self.assertIn('data-record-term>GroupId<',html)
+            self.assertNotIn("セキュリティグループID",html)
+
+    def test_grouped_absence_unknown_fields_and_search_markers(self):
+        entry = report.Entry("fixture", service="ec2", operation="describe_route_tables")
+        value = report.parse(b'[{"RouteTableId":"r","Routes":[{"GatewayId":"local","DestinationCidrBlock":"10.0.0.0/8"},{"FutureTarget":"x","DestinationCidrBlock":null},{"GatewayId":null,"DestinationIpv6CidrBlock":[]},{"GatewayId":"No recognized field"}]}]')
+        for lang in ("en","ja"):
+            html=report.structured(value,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                    entry=entry,capture=report.service_capture(value,entry))[0]
+            marker="該当する既知項目なし" if lang=="ja" else "No recognized field"
+            self.assertIn(f'<span class="missing">{marker}</span>',html)
+            self.assertNotIn(f'class="missing" data-record-term',html)
+            self.assertIn('data-record-term>FutureTarget<',html)
+            self.assertIn('data-record-term>null</code>',html)
+            self.assertIn('data-record-term>[]</code>',html)
+            self.assertIn('data-record-term>&quot;No recognized field&quot;</code>',html)
+        self.write("us-east-1/ec2-describe_volumes.json",'[{"VolumeId":"v","Size":20},{"VolumeId":"v2","Size":21}]')
+        html=report.render(report.read_snapshot(self.root),self.root.name,"en")
+        self.assertIn("Complete matrix retained",html)
+        self.write("us-east-1/ec2-describe_vpcs.json",'[{"VpcId":"v"},{"Unknown":true}]')
+        html=report.render(report.read_snapshot(self.root),self.root.name,"en")
+        self.assertIn("capture shape or display limits",html)
 
     def test_table_only_suitable_shapes(self):
         for raw, expected in [
