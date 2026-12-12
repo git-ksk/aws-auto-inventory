@@ -2,6 +2,8 @@
 
 This is an unofficial downstream fork of [AWS Auto Inventory](https://github.com/aws-samples/aws-auto-inventory), not a new AWS product. The upstream project remains the source of truth for inventory collection. Our sole initial extension is an offline, static HTML report for existing inventory JSON.
 
+**[Public synthetic demo / 公開デモ](https://git-ksk.github.io/aws-auto-inventory/)** — English and Japanese, single-account and Organizations. Fictional data only; keep real inventory private.
+
 ## Scope and invariants
 
 - Keep upstream collectors, scan definitions, authentication, CLI behavior, license and notices intact. Avoid changes to upstream files; isolate additions under `downstream/` wherever practical. The fork does not assume general maintenance of the upstream scanner or its dependency set; exceptions require the security triage described in [SECURITY.md](SECURITY.md).
