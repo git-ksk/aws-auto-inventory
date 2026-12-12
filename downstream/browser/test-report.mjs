@@ -86,13 +86,37 @@ try {
           await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
           await page.locator('a[href="'+kind+'-'+lang+'.html"]').click();
           assert.match(await page.locator('header').innerText(),lang==='en'?/Fictional sample data only/:/すべて架空/);
-          assert.equal(await page.locator('article').count(),kind==='single'?10:23);
+          assert.equal(await page.locator('article').count(),kind==='single'?12:27);
           const vpc=page.locator('article[data-operation=describe_vpcs]').first();
-          assert.ok(await vpc.locator('.sheet').first().isVisible());
-          assert.match(await vpc.locator('.record-title').first().innerText(),/VPC 1 · "vpc-fictional/);
-          assert.ok((await vpc.locator('.sheet').first().innerText()).includes('10.0.0.0/16'));
+          assert.ok(await vpc.locator('.record-detail .sheet').first().isVisible());
+          assert.match(await vpc.locator('.record-detail .record-title').first().innerText(),/VPC 1 · "vpc-fictional/);
+          assert.ok((await vpc.locator('.record-detail').first().innerText()).includes('10.0.0.0/16'));
           assert.ok(await page.locator('.chapter-index').isVisible());
           assert.ok(await page.locator('.chapter:visible').count()>1);
+          const sg=page.locator('article[data-operation=describe_security_groups]').first();
+          const rt=page.locator('article[data-operation=describe_route_tables]').first();
+          const ec2=page.locator('article[data-operation=describe_instances]').first();
+          const volumeDetail=page.locator('article[data-operation=describe_volumes][data-region=us-east-1]').first();
+          for(const [card, expected] of [[sg,['443','2001:db8::/64','sg-fictional-admin','pl-fictional','-1']],
+            [rt,['0.0.0.0/0','nat-fictional','tgw-fictional','blackhole','subnet-fictional']],
+            [ec2,['t3.micro','10.0.1.10','sg-fictional','/dev/xvda','vol-fictional']],
+            [volumeDetail,['30','3000','125','true','/dev/sdf']]]){
+            assert.equal(await card.locator('[data-service-aware]').count(),1);
+            const text=await card.locator('.record-detail:visible').innerText();
+            for(const v of expected)assert.ok(text.includes(v), 'missing displayed setting '+v);
+            assert.ok(await card.locator('.nested-sheet:visible').count()>0);
+          }
+          assert.ok((await volumeDetail.locator('.source-wrapper').innerText()).includes('fictional-continuation'));
+          assert.ok((await vpc.locator('.record-detail:visible').innerText()).includes('FutureSetting'));
+          await sg.locator('[data-lazy]').click();
+          assert.ok(await sg.locator('.lazy').isVisible());
+          assert.equal(await sg.locator('[data-service-aware]').isVisible(),false);
+          await sg.locator('[data-lazy]').click();
+          assert.ok(await sg.locator('[data-service-aware]').isVisible());
+          await page.emulateMedia({media:'print'});
+          assert.ok(await sg.locator('.nested-sheet').first().isVisible());
+          assert.ok(await volumeDetail.locator('.source-wrapper').isVisible());
+          await page.emulateMedia({media:'screen'});
           await page.locator('[data-filter=service]').selectOption('rds');
           assert.equal(await page.locator('article:visible').count(),kind==='single'?1:2);
           await page.locator('#q').fill('fictional-db');
@@ -106,7 +130,7 @@ try {
           await page.emulateMedia({media:'screen'});
           await page.locator('#q').fill('');
           await page.locator('[data-filter=service]').selectOption('');
-          const volumes=page.locator('article[data-operation=describe_volumes]').first();
+          const volumes=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').first();
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),25);
           assert.equal(await volumes.locator('.record-detail').count(),65);
           const matrix=volumes.locator('.compact[data-complete-matrix]');
@@ -153,7 +177,7 @@ try {
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
           assert.match(await volumes.locator('.record-detail:visible').innerText(),/000/);
           if(kind==='organization'){
-            const other=page.locator('article[data-operation=describe_volumes]').last();
+            const other=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').last();
             assert.equal(await other.locator('.record-nav input').inputValue(),'');
             assert.equal(await other.locator('.record-list tbody tr:visible').count(),25);
             // The account ID occurs in the print-only provenance header, not
@@ -211,7 +235,7 @@ try {
           await page.locator('#q').fill('no-matching-file-unique');
           assert.equal(await page.locator('#no-results').isVisible(),true);
           await page.locator('#reset').click();
-          assert.equal(await page.locator('article:visible').count(),kind==='single'?10:23);
+          assert.equal(await page.locator('article:visible').count(),kind==='single'?12:27);
           assert.equal(await page.locator('#no-results').isVisible(),false);
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
@@ -490,7 +514,8 @@ try {
           const pageCount=pdf=>[...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length;
           await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
           await page.locator('[data-filter=operation]').selectOption('describe_volumes');
-          const volumes=page.locator('article[data-operation=describe_volumes]').first();
+          await page.locator('[data-filter=region]').selectOption('ap-northeast-1');
+          const volumes=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').first();
           await volumes.locator('.record-nav input').fill('064');
           const options={format:'A4',printBackground:true,margin:{top:'12mm',bottom:'12mm',left:'10mm',right:'10mm'}};
           const dense=await page.pdf(options);
@@ -514,7 +539,7 @@ try {
         assert.equal(await page.locator('button[data-lazy]:visible').count(),0);
         assert.equal(await page.locator('pre:visible').count(),5);
         await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
-        const volumes=page.locator('article[data-operation=describe_volumes]').first();
+        const volumes=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').first();
         assert.equal(await volumes.locator('.record-detail:visible').count(),65);
         assert.ok(await volumes.locator('pre').isVisible());
         assert.equal(await volumes.locator('.record-nav').isVisible(),false);

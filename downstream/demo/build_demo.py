@@ -23,24 +23,40 @@ def sample(label):
     """Only literals and deterministic fictional IDs; never read user data."""
     tags = [{"Key": "Name", "Value": "fictional-" + label}]
     return {
-        "ec2-describe_vpcs.json": [{"VpcId": "vpc-fictional-" + label,
-            "CidrBlock": "10.0.0.0/16", "State": "available", "Tags": tags}],
+        "ec2-describe_vpcs.json": {"Vpcs": [{"VpcId": "vpc-fictional-" + label,
+            "CidrBlock": "10.0.0.0/16", "State": "available", "InstanceTenancy": "default",
+            "IsDefault": False, "Tags": tags, "FutureSetting": {"Observed": True}}]},
         "ec2-describe_subnets.json": [
             {"SubnetId": "subnet-fictional-" + label + "-" + str(i),
              "VpcId": "vpc-fictional-" + label, "CidrBlock": "10.0." + str(i) + ".0/24",
-             "AvailabilityZone": "ap-northeast-1" + az, "MapPublicIpOnLaunch": False}
+             "AvailabilityZone": "ap-northeast-1" + az, "MapPublicIpOnLaunch": False, "Ipv6CidrBlockAssociationSet": []}
             for i, az in ((1, "a"), (2, "c"))],
-        "ec2-describe_instances.json": [{"Instances": [
+        "ec2-describe_instances.json": {"Reservations": [{"ReservationId": "r-fictional-" + label, "Instances": [
             {"InstanceId": "i-fictional-" + label, "InstanceType": "t3.micro",
-             "State": {"Name": "running"}, "PrivateIpAddress": "10.0.1.10",
+             "State": {"Name": "running"}, "ImageId": "ami-fictional", "PrivateIpAddress": "10.0.1.10",
+             "VpcId": "vpc-fictional-" + label, "SubnetId": "subnet-fictional-" + label + "-1",
+             "SecurityGroups": [{"GroupId": "sg-fictional-" + label, "GroupName": "example-private"}],
+             "NetworkInterfaces": [{"NetworkInterfaceId": "eni-fictional-" + label, "PrivateIpAddress": "10.0.1.10",
+                 "SubnetId": "subnet-fictional-" + label + "-1", "Status": "in-use"}],
              "Monitoring": {"State": "disabled"}, "Tags": tags,
-             "BlockDeviceMappings": [{"DeviceName": "/dev/xvda", "Ebs": {"DeleteOnTermination": True}}],
+             "BlockDeviceMappings": [{"DeviceName": "/dev/xvda", "Ebs": {"VolumeId": "vol-fictional-" + label + "-000", "DeleteOnTermination": True}}],
              "PublicIpAddress": None}
-        ]}],
-        "ec2-describe_security_groups.json": [{"GroupId": "sg-fictional-" + label,
-            "GroupName": "example-private", "IpPermissions": [{"IpProtocol": "tcp",
-            "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "10.0.0.0/16"}]}],
-            "IpPermissionsEgress": []}],
+        ]}]},
+        "ec2-describe_security_groups.json": {"SecurityGroups": [{"GroupId": "sg-fictional-" + label,
+            "VpcId": "vpc-fictional-" + label, "GroupName": "example-private", "Description": "Fictional application access",
+            "IpPermissions": [{"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443,
+                "IpRanges": [{"CidrIp": "10.0.0.0/16", "Description": "Application subnet"}],
+                "Ipv6Ranges": [{"CidrIpv6": "2001:db8::/64", "Description": "Fictional IPv6"}]},
+                {"IpProtocol": "tcp", "FromPort": 22, "ToPort": 22,
+                 "UserIdGroupPairs": [{"GroupId": "sg-fictional-admin", "Description": "Fictional management"}]},
+                {"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "PrefixListIds": [{"PrefixListId": "pl-fictional"}]}],
+            "IpPermissionsEgress": [{"IpProtocol": "-1", "IpRanges": [{"CidrIp": "10.0.0.0/16"}]}], "Tags": tags}]},
+        "ec2-describe_route_tables.json": {"RouteTables": [{"RouteTableId": "rtb-fictional-" + label,
+            "VpcId": "vpc-fictional-" + label,
+            "Routes": [{"DestinationCidrBlock": "10.0.0.0/16", "GatewayId": "local", "State": "active", "Origin": "CreateRouteTable"},
+                       {"DestinationCidrBlock": "0.0.0.0/0", "NatGatewayId": "nat-fictional", "State": "active", "Origin": "CreateRoute"},
+                       {"DestinationIpv6CidrBlock": "2001:db8::/32", "TransitGatewayId": "tgw-fictional", "State": "blackhole"}],
+            "Associations": [{"SubnetId": "subnet-fictional-" + label + "-1", "Main": False, "RouteTableAssociationId": "rtbassoc-fictional"}], "Tags": tags}]},
         "rds-describe_db_instances.json": [{"DBInstanceIdentifier": "fictional-db-" + label,
             "Engine": "postgres", "DBInstanceClass": "db.t4g.micro",
             "AllocatedStorage": 20, "MultiAZ": False, "StorageEncrypted": True,
@@ -61,6 +77,15 @@ def sample(label):
     }
 
 
+def volume_details(label):
+    return {"Volumes": [{"VolumeId": "vol-fictional-detail-" + label,
+        "VolumeType": "gp3", "Size": 30, "Iops": 3000, "Throughput": 125,
+        "Encrypted": True, "AvailabilityZone": "us-east-1a",
+        "Attachments": [{"InstanceId": "i-fictional-other-region", "Device": "/dev/sdf",
+                         "State": "attached", "DeleteOnTermination": False}]}],
+        "NextToken": "fictional-continuation"}
+
+
 def write_json(root, relative, value):
     p = root / relative
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -73,6 +98,7 @@ def fixtures(base):
     for name, value in sample("single").items():
         write_json(single, "ap-northeast-1/" + name, value)
     write_json(single, "us-east-1/ec2-describe_vpcs.json", [])
+    write_json(single, "us-east-1/ec2-describe_volumes.json", volume_details("single"))
     accounts = [{"id": "000000000001", "name": "Fictional production"},
                 {"id": "000000000002", "name": "Fictional staging"}]
     write_json(org, "accounts.json", accounts)
@@ -82,7 +108,33 @@ def fixtures(base):
         for name, value in sample(label).items():
             write_json(org, prefix + STAMP + "/ap-northeast-1/" + name, value)
         write_json(org, prefix + STAMP + "/us-east-1/ec2-describe_vpcs.json", [])
+        write_json(org, prefix + STAMP + "/us-east-1/ec2-describe_volumes.json", volume_details(label))
     return {"single": single, "organization": org}
+
+
+def mixed_service_fixture(base):
+    """Predeclared 96-file mixed service benchmark, entirely fictional."""
+    root = base / ("organization-" + STAMP)
+    names = ("vpcs", "subnets", "route_tables", "instances", "volumes", "security_groups")
+    envelopes = ("Vpcs", "Subnets", "RouteTables", "Reservations", "Volumes", "SecurityGroups")
+    for account in range(4):
+        for r, region in enumerate(("ap-northeast-1", "us-east-1")):
+            prefix = f"{account+1:012d}/{STAMP}/{region}/"
+            labels = [f"mixed-{account}-{r}-{i}" for i in range(3)]
+            samples = [sample(label) for label in labels]
+            for i, (name, envelope) in enumerate(zip(names, envelopes)):
+                file = "ec2-describe_" + name + ".json"
+                rows = []
+                for label, values in zip(labels, samples):
+                    source = volume_details(label) if name == "volumes" else values[file]
+                    rows.append((source[envelope] if isinstance(source, dict) else source)[0])
+                # Alternate shape per operation/account/region.
+                data = {envelope: rows, "NextToken": "fictional-continuation"} if (account+r+i)%2 else rows
+                write_json(root, prefix+file, data)
+                write_json(root, prefix+f"synthetic-service-get_case_{i}.json",
+                           {"marker": "unique-search-marker" if (account,r,i)==(0,0,0) else "normal",
+                            "settings": {"unknown": False, "limit": 3}})
+    return root
 
 
 def build(destination):

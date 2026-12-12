@@ -434,7 +434,10 @@ class StructuredViewTests(unittest.TestCase):
             self.assertIn('>false</code>', doc)
             self.assertIn('>null</code>', doc)
             self.assertIn('>[]</code>', doc)
-            self.assertEqual(doc.count('class="sheet"'), 3)
+            self.assertEqual(doc.count('class="record-detail"'), 2)
+            self.assertEqual(doc.count('class="generic-record"'), 1)
+            self.assertIn('data-service-aware', doc)
+            self.assertIn('その他の取得済み設定' if lang == "ja" else 'Other observed settings', doc)
             self.assertIn('href="#chapter-1"', doc)
             self.assertIn('href="#chapter-2"', doc)
             parser = Extract()
@@ -675,6 +678,89 @@ class StructuredViewTests(unittest.TestCase):
             self.assertIsNotNone(capture)
             plan = report.service_sections(capture.records.records[0], new_rule.profile)
             self.assertEqual([p.spec.id if p.spec else "other" for p in plan], ["a", "other"])
+
+    def test_service_render_exact_observed_leaves_and_residuals(self):
+        # Inspect actual emitted values, not only the capture/section model.
+        class LeafExtract(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.stack = []
+                self.owners = []
+                self.capture = None
+                self.leaves = {}
+                self.tags = []
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                self.tags.append(tag)
+                classes = attrs.get("class", "").split()
+                owner = tag == "tr" or (tag == "div" and "cell-value" in classes)
+                if owner:
+                    self.owners.append({"path": "", "literal": ""})
+                kind = "path" if tag == "small" and "field-path" in classes else (
+                    "literal" if tag == "code" and "literal" in classes else None)
+                if kind and self.owners:
+                    self.capture = (kind, self.owners[-1], tag)
+                if tag not in ("br", "col", "input", "meta", "img", "hr"):
+                    self.stack.append((tag, owner))
+            def handle_endtag(self, tag):
+                if self.capture and self.capture[2] == tag:
+                    self.capture = None
+                if not self.stack or self.stack[-1][0] != tag:
+                    return
+                _, owner = self.stack.pop()
+                if owner:
+                    fields = self.owners.pop()
+                    if fields["literal"]:
+                        self.assert_path(fields["path"], fields["literal"])
+            def assert_path(self, path, literal):
+                if not path or path in self.leaves:
+                    raise AssertionError("missing or duplicate leaf path: " + path)
+                self.leaves[path] = literal
+            def handle_data(self, data):
+                if self.capture:
+                    kind, owner, _ = self.capture
+                    owner[kind] += data
+        entry = report.Entry("fixture", service="ec2", operation="describe_security_groups")
+        value = report.parse(b'{"SecurityGroups":[{"GroupId":"sg-x","Tags":[{"Key":"Name","Value":"name"},{"Key":"Name","Value":"other"}],"IpPermissions":[{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"IpRanges":[{"CidrIp":"10.0.0.0/8","Description":"<img src=x>"}],"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}],"UserIdGroupPairs":[{"GroupId":"sg-y"}],"PrefixListIds":[{"PrefixListId":"pl-x"}],"Future":{"x":1.00,"y":null,"z":false}}],"IpPermissionsEgress":[],"Unknown":{}}],"NextToken":"next","Other":[{}]}')
+        capture = report.service_capture(value, entry)
+        expected = {report.field_path(path): report.pretty(v) for path,v in report.parameter_nodes(value)
+                    if not report.container(v)}
+        for lang in ("en", "ja"):
+            markup, nodes, size, matrix = report.structured(value, lang, report.MAX_RECORD_NODES,
+                report.MAX_RECORD_BYTES, entry=entry, capture=capture)
+            self.assertIn('data-service-aware', markup)
+            self.assertIn('class="nested-sheet"', markup)
+            self.assertFalse(matrix)
+            parser = LeafExtract()
+            parser.feed(markup)
+            self.assertEqual(parser.leaves, expected)
+            self.assertNotIn("img", parser.tags)
+            self.assertNotIn('sg-x&quot; · &quot;name', markup)
+            self.assertEqual(size, len(markup.encode()))
+            with self.assertRaises(report.ViewLimit):
+                report.structured(value, lang, nodes-1, size, entry=entry, capture=capture)
+        # Bad nested row is rendered in complete grouped detail, not discarded.
+        malformed = report.SourceNode(("Rules",), [{"IpProtocol": "tcp"}, None])
+        self.assertIsNone(report.nested_table_plan(malformed, report.table("Rules", "IpProtocol")))
+
+    def test_service_budget_reserves_later_legacy_files(self):
+        self.write("ap-northeast-1/ec2-describe_vpcs.json",
+                   '[{"VpcId":"vpc-x","Tags":[{"Key":"Name","Value":"example"}],"CidrBlock":"10.0.0.0/16"}]')
+        self.write("ap-northeast-1/future-service-get_settings.json",
+                   '{"Important":"later","Nested":{"keep":false}}')
+        entries = report.read_snapshot(self.root)
+        costs, _, _ = report.baseline_allocation(entries, "en")
+        self.assertTrue(all(n and b for n,b in costs))
+        with patch.object(report, "MAX_VIEW_TOTAL_NODES", sum(n for n,b in costs)),              patch.object(report, "MAX_VIEW_TOTAL_BYTES", sum(b for n,b in costs)):
+            doc = report.render(entries, self.root.name, "en")
+            self.assertEqual(doc.count('class="structured" data-view-panel="parameters"'), 2)
+            self.assertNotIn('class="structured" data-view-panel="parameters" data-service-aware', doc)
+            self.assertNotIn('data-lazy hidden', doc)
+            self.assertIn('>false</code>', doc)
+        parser = Extract(); parser.feed(doc)
+        self.assertEqual(parser.values, [e.value for e in entries])
+        self.assertIn('class="structured" data-view-panel="parameters" data-service-aware',
+                      report.render(entries, self.root.name, "en"))
 
     def test_table_only_suitable_shapes(self):
         for raw, expected in [

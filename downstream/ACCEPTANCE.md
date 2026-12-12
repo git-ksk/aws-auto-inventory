@@ -176,3 +176,24 @@ reports byte-identical to 0.2.4. These tests validate only the planning model;
 nested-table rendering, actual collector-shaped demo expansion, allocation
 reservation, integrated view selection and final user-task/scale acceptance
 remain pending. No public demo or version change.
+
+
+### 0.2.5 integrated service-view candidate (not published)
+
+Six optional service-aware profiles now use the shared record/list/section
+renderer and nested tables. Legacy allocation is reserved before optional
+enhancement, existing complete matrices are retained, and the complete
+generic tree is available on demand without duplicating static records.
+Actual emitted HTML leaf-path/literal equality verified for synthetic
+SG envelope, nested peers, residuals, hostile input, duplicate tags and
+continuation token. Forced aggregate-budget boundary preserves later generic
+views. Python renderer 46/46 on 3.14 and 3.9; demo 4/4; workflow policy 4/4.
+Mixed 96-file fixture produces 48 enhanced and 48 generic static complete
+views (1,612,574 bytes, 432 ms local preliminary generation including reading).
+Canonical hosted CI now includes the mixed workload without changing limits
+or adding a workflow. These preliminary figures are not full browser or RSS
+acceptance. Same-input 0.2.4/0.2.5 HTML previews were generated, but targeted
+visual Pueue job 75 was stopped before launching browsers by Resource Guard
+(exit 75, sustained high load). No bypass. Human visual comparison, actual
+PDF inspection, integrated browser results and final acceptance remain
+pending. No release or public-demo replacement.
