@@ -574,8 +574,8 @@ def render_compact(entries, root_name, lang, with_scope=False):
     if metadata_only(entries):
         # Replace, rather than append to, the compact warning to retain the
         # legacy byte boundary even when only organization metadata exists.
-        warning = ("Metadata paths only; no API files. Raw-only; print may filter. Coverage unknown. Logs unparsed. Private."
-                   if lang == "en" else "メタデータのみ・API結果なし。JSONのみ。印刷は絞込後。収集範囲不明。ログ未解析。非公開。")
+        warning = ("Metadata paths only; no API files. Raw cap; print may filter. Missing≠absence/success. Logs unparsed. Private."
+                   if lang == "en" else "メタデータのみ・API結果なし。容量上限でJSONのみ。印刷は絞込後。出力なし≠不存在・成功。ログ未解析。非公開。")
     script = COMPACT_SCOPE_SCRIPT if with_scope else COMPACT_SCRIPT
     style = COMPACT_STYLE + ".print-scope{overflow-wrap:anywhere}" if with_scope else COMPACT_STYLE
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "

@@ -129,6 +129,8 @@ class ReportTests(unittest.TestCase):
                 for scoped in (False, True):
                     doc = report.render_compact(entries, org.name, lang, with_scope=scoped)
                     self.assertIn(short, doc)
+                    self.assertIn("Raw cap" if lang == "en" else "容量上限", doc)
+                    self.assertIn("Missing≠absence/success" if lang == "en" else "出力なし≠不存在・成功", doc)
                     with patch.object(report, "metadata_only", return_value=False):
                         prior = report.render_compact(entries, org.name, lang, with_scope=scoped)
                     self.assertLessEqual(len(doc.encode()), len(prior.encode()))
