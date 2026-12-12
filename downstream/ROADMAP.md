@@ -75,7 +75,7 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 
 ### 0.2.2 — Path safety, input coverage and report reliability
 
-Three stacked implementation PRs completed against the released renderer: #28, #29 and #30. All nine issues have passing scoped independent review and stage CI; integrated release acceptance and approval remain pending. The [0.2.2 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1) tracks nine issues. Verify each PR with synthetic regressions before proceeding.
+Three stacked implementation PRs completed against the released renderer: #28, #29 and #30. All nine issues have passing scoped and integrated independent reviews and CI. Integrated PR #31 merged; [report-v0.2.2](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.2) published and verified on 2026-12-12 JST. The [0.2.2 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1) tracks nine issues. Verify each PR with synthetic regressions before proceeding.
 
 #### 1. Filesystem safety and compatibility (highest priority)
 
@@ -97,8 +97,18 @@ Three stacked implementation PRs completed against the released renderer: #28, #
 
 #### Release checks
 
-- [ ] Verify normal reports, supported Python versions, exact legacy capacity, offline Chromium and WebKit in both languages, print, no-JS, scale and archive regressions. Record evidence and limitations.
-- [ ] Complete CI, applicable independent security and compatibility review, and explicit merge and release approval. Integrate the accepted changes into [PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12) before final comparison review.
+- [x] Verify normal reports, supported Python versions, exact legacy capacity, offline Chromium and WebKit in both languages, print, no-JS, scale and archive regressions. Record evidence and limitations.
+- [x] Complete CI, applicable independent security and compatibility review, and explicit merge and release approval.
+- [ ] Integrate the accepted changes into [PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12) before final comparison review.
+
+### 0.2.3 — Public synthetic HTML demo
+
+Tracked by [#33](https://github.com/git-ksk/aws-auto-inventory/issues/33) and [milestone 3](https://github.com/git-ksk/aws-auto-inventory/milestone/3). Before comparison 0.3.0; no renderer behavior expansion.
+
+- [x] Deterministic fictional single-account and Organizations reports, English/Japanese, explicit public-demo disclaimers and version provenance.
+- [ ] Verify exact static-file allowlist, reproducibility, value fidelity, both browsers, narrow viewports, no-JS, print and offline operation. Never accept real inventory as a publication input.
+- [ ] Publish reviewed output only on a dedicated static GitHub Pages branch after approval; verify public HTTPS content and add README links. No custom privileged workflow, live AWS or new runtime dependencies.
+- [ ] Complete release acceptance and publication; carry changes into comparison branch without expanding comparison scope.
 
 ### 0.3.0 — Explicitly selected comparison views
 

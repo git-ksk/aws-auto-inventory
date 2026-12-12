@@ -64,12 +64,48 @@ try {
     if(mode==='normal')execFileSync('python3',[join(repo,'downstream/report.py'),reliabilityRoot,'-o',path,'--lang',lang]);
     else execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,sys.argv[4],with_scope=sys.argv[5]=="compact"),encoding="utf-8")',join(repo,'downstream/report.py'),reliabilityRoot,path,lang,mode]);
   }
+  const demoSite=join(temp,'public-demo');
+  const demoBuild=execFileSync('python3',[join(repo,'downstream/demo/build_demo.py'),demoSite],{encoding:'utf8'}).trim();
+  const demoVersion=demoBuild.match(/v(\d+\.\d+\.\d+)$/)?.[1];
+  assert.ok(demoVersion);
   const engines = {chromium,webkit};
   const selected = process.env.REPORT_BROWSER;
   if (selected && !Object.hasOwn(engines,selected)) throw Error('Unsupported REPORT_BROWSER');
   for (const [name, engine] of Object.entries(engines).filter(([name])=>!selected||name===selected)) {
     const browser = await engine.launch({headless:true,timeout:30000});
     try {
+      const demoContext=await browser.newContext({offline:true,viewport:{width:390,height:800}});
+      try {
+        const page=await demoContext.newPage(),errors=[],requests=[];
+        page.on('pageerror',e=>errors.push(e.message));
+        page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
+        await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}}));
+        await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
+        assert.ok((await page.locator('body').innerText()).includes('v'+demoVersion));
+        for(const kind of ['single','organization'])for(const lang of ['en','ja']){
+          await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
+          await page.locator('a[href="'+kind+'-'+lang+'.html"]').click();
+          assert.match(await page.locator('header').innerText(),lang==='en'?/Fictional sample data only/:/すべて架空/);
+          assert.equal(await page.locator('article').count(),kind==='single'?10:23);
+          await page.locator('[data-filter=service]').selectOption('rds');
+          assert.equal(await page.locator('article:visible').count(),kind==='single'?1:2);
+          await page.locator('#q').fill('fictional-db');
+          assert.equal(await page.locator('article:visible').count(),kind==='single'?1:2);
+          await page.locator('article:visible [data-copy]').first().click();
+          await page.waitForFunction(()=>getSelection().toString().includes('fictional-db'));
+          await page.emulateMedia({media:'print'});
+          assert.match(await page.locator('header').innerText(),lang==='en'?/Fictional sample data only/:/すべて架空/);
+          assert.ok(await page.locator('article:visible pre').first().isVisible());
+          await page.emulateMedia({media:'screen'});
+          await page.locator('#q').fill('');
+          await page.locator('[data-filter=service]').selectOption('');
+          const volumes=page.locator('article[data-operation=describe_volumes]').first();
+          await volumes.locator('[data-lazy]').click();
+          assert.equal(await volumes.locator('.lazy:visible').count(),1);
+        }
+        assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+        console.log('PASS',name,'public demo index, four reports, mobile, search, filters, copy, print, lazy, offline');
+      } finally {await demoContext.close();}
       const metadataContext=await browser.newContext({offline:true,javaScriptEnabled:false});
       try {
         const page=await metadataContext.newPage();

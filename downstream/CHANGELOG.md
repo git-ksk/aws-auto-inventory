@@ -2,7 +2,11 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## 0.2.2 — Release candidate (not published)
+## 0.2.3 — Candidate (not published)
+
+- Add a deterministic synthetic bilingual public HTML demonstration for single-account and Organizations layouts. The standalone renderer behavior is unchanged.
+
+## 0.2.2 — 2026-12-12 (JST)
 
 - Validate stable filesystem destinations by directory identity; retain ordinary parent aliases and exclusive creation.
 - Diagnose mixed-case JSON extensions and explicitly identify metadata-only organization inputs; preserve exit semantics.
