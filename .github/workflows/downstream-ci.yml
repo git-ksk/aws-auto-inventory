@@ -23,7 +23,7 @@ jobs:
       - name: Verify workflow isolation and permissions
         run: ruby downstream/tools/check_workflows.rb
       - name: Run downstream unit tests
-        run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 62
+        run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 63
       - name: Audit locked test dependencies (fail closed)
         run: python3 downstream/tools/audit_test_dependencies.py
       - name: Build and verify standalone distribution
@@ -57,6 +57,6 @@ jobs:
       - name: Install Chromium and WebKit
         working-directory: downstream/browser
         run: npx --no-install playwright install --with-deps chromium webkit
-      - name: Run offline browser E2E
+      - name: Run offline browser E2E and performance gates
         working-directory: downstream/browser
-        run: env -u REPORT_BROWSER npm test
+        run: env -u REPORT_BROWSER npm run ci

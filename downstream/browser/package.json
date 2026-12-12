@@ -2,6 +2,12 @@
   "name": "inventory-report-browser-tests",
   "private": true,
   "type": "module",
-  "scripts": {"test": "node test-report.mjs", "benchmark": "node benchmark.mjs"},
-  "devDependencies": {"playwright": "1.65.2"}
+  "scripts": {
+    "test": "node test-report.mjs",
+    "benchmark": "node benchmark.mjs",
+    "ci": "npm test && npm run benchmark && npm run benchmark -- --structured"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
 }

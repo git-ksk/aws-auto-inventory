@@ -120,7 +120,19 @@ try {
           await volumes.locator('.record-nav input').fill('000');
           // Wait for observable search state, not a transient count immediately
           // after browser focus/input dispatch. A lost query still fails.
-          await page.waitForFunction(c=>c.querySelector('.record-nav [role=status]').textContent==='1–1 / 1',await volumes.elementHandle());
+          try {
+            await page.waitForFunction(c=>c.querySelector('.record-nav [role=status]').textContent==='1–1 / 1',await volumes.elementHandle());
+          } catch (error) {
+            console.error('Record search failure',name,kind,lang,await volumes.evaluate(c=>({
+              query:c.querySelector('.record-nav input').value,
+              status:c.querySelector('.record-nav [role=status]').textContent,
+              visibleRows:c.querySelectorAll('.record-list tbody tr:not([hidden])').length,
+              selected:c.querySelector('.record-detail:not([hidden]) h3')?.textContent,
+              hash:location.hash,activeTag:document.activeElement?.tagName,
+              activeType:document.activeElement?.getAttribute('type')
+            })),{pageErrors:errors});
+            throw error;
+          }
           assert.equal(await volumes.locator('.record-nav input').inputValue(),'000');
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
           await volumes.locator('.record-nav input').fill('');
