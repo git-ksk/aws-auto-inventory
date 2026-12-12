@@ -149,6 +149,21 @@ class ReportTests(unittest.TestCase):
             report.generate(self.root, inside_alias / "report.html", "en")
         self.assertFalse((self.root / "report.html").exists())
 
+    def test_preserve_explicit_timestamp_directory_selection(self):
+        self.write("us-east-1/ec2-get_a.json", '{}')
+        child = self.root / "subdirectory"
+        child.mkdir()
+        with self.assertRaisesRegex(report.InvalidSnapshot, "exactly one timestamp"):
+            report.generate(child / "..", self.output, "en")
+        result = subprocess.run(
+            [sys.executable, str(MODULE), ".", "-o", str(self.output)],
+            cwd=self.root, capture_output=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"exactly one timestamp", result.stderr)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(report.generate(self.root, self.output, "en"), 0)
+        self.assertIn(self.root.name, self.output.read_text())
+
     def test_directory_identity_not_only_path_spelling(self):
         self.write("us-east-1/ec2-get_a.json", '{}')
         real = self.root.resolve()

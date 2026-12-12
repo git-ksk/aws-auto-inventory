@@ -607,6 +607,8 @@ def generate(root, output, lang):
         raise InvalidSnapshot("Output must end in .html")
     if root.is_symlink() or output.is_symlink():
         raise InvalidSnapshot("Symlink input or output is not supported")
+    if not re.fullmatch(r"(?:organization-)?" + STAMP, root.name):
+        raise InvalidSnapshot("Select exactly one timestamp or organization-timestamp directory")
     resolved = root.resolve(strict=True)
     # Resolve the existing parent, not the output leaf: an existing leaf
     # (including a dangling symlink) must never be followed or overwritten.
@@ -617,7 +619,7 @@ def generate(root, output, lang):
     if any(directory.samefile(resolved) for directory in (parent, *parent.parents)):
         raise InvalidSnapshot("Output must be outside the input snapshot")
     entries = read_snapshot(resolved)
-    doc = render(entries, root.name, lang)
+    doc = render(entries, resolved.name, lang)
     # Ordinary aliases (/tmp on macOS, for example) are supported. If an
     # alias changes during rendering, fail rather than writing elsewhere.
     if root.resolve(strict=True) != resolved or output.parent.resolve(strict=True) != parent:
