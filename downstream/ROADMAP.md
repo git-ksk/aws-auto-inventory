@@ -129,14 +129,14 @@ Tracked by [#36](https://github.com/git-ksk/aws-auto-inventory/issues/36) and [m
 
 Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [milestone 5](https://github.com/git-ksk/aws-auto-inventory/milestone/5). Design/acceptance contract: [SERVICE_VIEWS.md](SERVICE_VIEWS.md). The 0.2.4 generic renderer remains the complete fallback; optimize the reader's actual tasks, not the number of translated keys.
 
-- [x] Decide product direction and freeze initial scope: VPC, subnets, route tables, EC2 instances, EBS and security groups (six existing ec2 APIs).
-- [x] Review and refine implementation invariants: exact-path model and profile validation, nested-row fidelity, no cross-file joins, transactional capacity-preserving fallback, complete print/search/copy and task-based acceptance.
-- [ ] Implement and integrate common shape adapters for full API envelopes and validated selected arrays. Initial bounded model and six definitions implemented; exact path/residual coverage and invalid shape checks pass focused tests. Renderer integration and captured fixtures now implemented; final CI acceptance pending.
-- [ ] Extend the optional declarative operation registry with reusable sections and nested tables; retain all residual fields and complete generic/raw access. Shared renderer integrated; focused source-path/leaf and fallback tests passed. Final browser/visual acceptance pending.
-- [ ] Implement the six profiles and deterministic fictional fixtures; prioritize actual reader tasks, including route and ingress/egress evidence, not inferred topology or defaults.
-- [ ] AWS semantic contract across the six APIs: direction, protocol/port vs ICMP, route/association meaning, scoped units, observed state and configuration vs effective behavior. Official-source review and first corrections implemented; integrated bilingual/print regression and visual acceptance pending. Apply the same gate to later profiles.
-- [ ] Verify complete typed fidelity, budget rollback, print/copy/search scope, bilingual PC/mobile UX and compatibility using existing CI; keep old regression and capacity thresholds unchanged. Review actual generated screen/PDF output against 0.2.4.
-- [ ] Final acceptance, explicit merge/release approval, verified standalone ZIP and public synthetic demo update; no new workflow or runtime dependency.
+- [x] Decide product direction and freeze initial six-API scope.
+- [x] Review and refine exact-path, fidelity, transactional capacity and shared-renderer invariants.
+- [x] Integrate full-envelope and selected-array adapters, exact source paths and residual nodes; unsupported shapes fall back.
+- [x] Integrate reusable declarative sections and nested column groups; retain complete residuals, on-demand generic browsing and raw access; synthetic future-operation regression.
+- [x] Implement six profiles and deterministic fictional fixtures; no inferred topology.
+- [x] AWS semantic contract across all six APIs; official-source review, directional and path-scoped vocabulary, exact missingness and future-field tests; apply the same gate to later profiles.
+- [x] Functional, capacity, security and compatibility gates on exact fd1eccce (CI 48945313937); independent limited re-review ACCEPT, all five original findings closed. Same-input task comparison (48/48 per version) and sampled PC/mobile/actual A4 review complete; mixed-service baseline comparison recorded in ACCEPTANCE.md. Some redundant labels and whitespace remain as non-blocking polish.
+- [ ] Final documentation-candidate CI, explicit release approval, merge, verified standalone ZIP and public synthetic demo update; no new workflow or runtime dependency.
 
 After 0.2.5, integrate the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
 

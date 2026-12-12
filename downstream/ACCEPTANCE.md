@@ -227,3 +227,42 @@ ordinary short print rules together. Focused 49/49 tests on Python 3.14 and
 3.9, demo 4/4, workflow policy check and JS syntax passed. Full hosted CI,
 targeted visual job 89 and independent limited re-review remain pending.
 No release approval or final acceptance.
+
+### 0.2.5 final scoped functional and visual acceptance (candidate)
+
+Exact runtime candidate fd1eccce3931f75b5608dd11a8b5c8b12c973c66:
+[CI 48945313937](https://github.com/git-ksk/aws-auto-inventory/actions/runs/48945313937)
+all steps PASS: downstream 74, minimum Python 50, Moto 2, pinned dependencies,
+standalone distribution, Chromium/WebKit, bilingual print leaf/path equality,
+no-JS six enhanced sheets, all three fixed performance gates and A4 dense/detail
+3/22 pages. The earlier 2d8a127 failed quoted-string search case was repaired
+by decoding only marked JSON strings for an additional search term; original
+lexical JSON and numbers unchanged.
+
+Independent Codex GPT-6.3 Astra Medium final restricted review: ACCEPT;
+all five original findings closed across recorded reviews. See PR #40
+[review record](https://github.com/git-ksk/aws-auto-inventory/pull/40#issuecomment-7646995725).
+No new material regression identified in the reviewed delta.
+
+Actual visual jobs 97 and 100 completed; sampled comparison of SG, route and
+EC2 desktop/mobile against 0.2.4, and both pages of actual SG A4 PDF inspected.
+Three pages reduced to two; all ten sampled values verified in extracted
+PDF text, typical rules no longer split and narrow nested tables stack
+vertically. Final fd1eccce targeted job 106 on the same expanded single-account
+fixture: both engines, both languages, 1280/390 widths, six operations each
+(48/48 candidate and 48/48 baseline). Open chapter disclosure, activate
+file link from contents using keyboard Enter, locate expected values in
+visible parameters; explicit raw view only for VPC unknown-field source task
+and return to parameters. Observed VPC/subnet/route references inspected in
+their own files, not inferred joins. Actual Japanese desktop and English
+mobile screenshots for all six generated; VPC/subnet/EBS screenshots
+inspected in this turn plus preceding SG/route/EC2 review. Both versions
+provide access to the expected values; candidate groups named sections and
+directional columns, improving scanability rather than reducing navigation
+steps. Some redundant headings, technical labels and whitespace remain.
+Same-input 96-file comparison (job 106) recorded in browser/PERFORMANCE.md;
+all 96 complete views retained and hosted gates passed. No exhaustive visual
+certification, live AWS, CloudShell or physical printing; inherited upstream
+dependency alerts remain separately tracked. No new runtime dependencies or
+workflows. Scoped ACCEPT on reviewed runtime; final documentation-only
+candidate CI and explicit publication approval required before release.
