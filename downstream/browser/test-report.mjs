@@ -38,6 +38,22 @@ try {
   writeFileSync(join(lazyDir,'limits-get_nodes.json'),JSON.stringify(Array.from({length:50000},()=>0)));
   const lazyReport=join(temp,'lazy.html');
   execFileSync('python3',[join(repo,'downstream/report.py'),lazyRoot,'-o',lazyReport,'--lang','en']);
+  const comparisonRoot=join(temp,'2026-01-03T12-00');
+  const comparisonDir=join(comparisonRoot,'us-east-1');
+  mkdirSync(comparisonDir,{recursive:true});
+  const compA='{"Settings":{"Name":"東京 synthetic","Number":900719925474099312345,"Enabled":true,"Null":null,"Array":[1,2],"Hostile":"</pre><img src=https://example.invalid/comp>"}}';
+  const compB='{"Settings":{"Name":"東京 synthetic","Number":900719925474099312345,"Enabled":false,"Array":[2,1],"Hostile":"</pre><img src=https://example.invalid/comp>"}}';
+  writeFileSync(join(comparisonDir,'ec2-get_a.json'),compA);
+  writeFileSync(join(comparisonDir,'ec2-get_b.json'),compB);
+  const comparisons={};
+  for(const lang of ['en','ja']){
+    comparisons[lang]=join(temp,'compare-'+lang+'.html');
+    execFileSync('python3',[join(repo,'downstream/report.py'),
+      '--compare','Production',comparisonRoot,'us-east-1/ec2-get_a.json','/Settings',
+      '--compare','Staging',comparisonRoot,'us-east-1/ec2-get_b.json','/Settings',
+      '-o',comparisons[lang],'--lang',lang]);
+  }
+
   const compactReport=join(temp,'compact.html');
   execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,"ja",with_scope=True),encoding="utf-8")',join(repo,'downstream/report.py'),snapshot,compactReport]);
   const engines = {chromium,webkit};
@@ -128,6 +144,31 @@ try {
           console.log('PASS',name,lang,'file://, values, search, four filters, copy fallback, print, no HTTP requests');
         } finally { await context.close(); }
       }
+      const comparisonContext=await browser.newContext({offline:true,javaScriptEnabled:false,viewport:{width:800,height:600}});
+      try{
+        const page=await comparisonContext.newPage(),requests=[],errors=[];
+        page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
+        page.on('pageerror',e=>errors.push(e.message));
+        for(const lang of ['en','ja']){
+          await page.goto(pathToFileURL(comparisons[lang]).href);
+          assert.equal(await page.locator('html').getAttribute('lang'),lang);
+          assert.equal(await page.locator('thead th').count(),4);
+          assert.equal(await page.locator('tbody tr').count(),6);
+          assert.equal(await page.locator('tr[data-status=different]').count(),3);
+          assert.equal(await page.locator('tr[data-status=same]').count(),3);
+          assert.equal(await page.locator('td[data-kind=missing]').count(),1);
+          assert.equal(await page.locator('tbody').getByText('900719925474099312345',{exact:true}).count(),2);
+          assert.equal(await page.locator('article pre.source').count(),2);
+          assert.equal(await page.locator('img,script').count(),0);
+          await page.emulateMedia({media:'print'});
+          assert.equal(await page.locator('tbody').isVisible(),true);
+          assert.equal(await page.locator('pre.source:visible').count(),2);
+          await page.emulateMedia({media:'screen'});
+        }
+        assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+        console.log('PASS',name,'explicit comparison, Japanese/English, exact numbers, missing, static HTML and print');
+      }finally{await comparisonContext.close();}
+
       const compactContext=await browser.newContext({offline:true});
       try{
         const page=await compactContext.newPage(),errors=[],requests=[];

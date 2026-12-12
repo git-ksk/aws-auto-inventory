@@ -2,6 +2,10 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
+## Unreleased (0.3.0)
+
+- Explicit, bounded offline comparison of selected JSON sources/subtrees with user-defined columns and typed parameter differences. No inferred resource matching or collection claims. CloudShell compatibility is optional and separate from report milestones.
+
 ## 0.2.1 — 2026-12-12 (JST)
 
 - Bound dense JSON structure before Python object allocation; over-budget files receive explicit diagnostics, never silent truncation.

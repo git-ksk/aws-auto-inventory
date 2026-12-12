@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Render one captured scan.py snapshot as a private, offline HTML report."""
+"""Render captured scan.py JSON as a private, offline HTML report or explicit comparison."""
 import argparse
 import base64
 import hashlib
@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 BASELINE = "c456f64255d55501ebad70bd8942590440d0826c"
 MAX_FILE = 16 * 1024 * 1024
 MAX_JSON_STRUCTURAL = 1_000_000
@@ -624,13 +624,240 @@ def generate(root, output, lang):
     return 2 if not entries or any(e.error for e in entries) else 0
 
 
+# The comparison is deliberately opt-in and uses explicit source selections.
+MAX_COMPARE_SOURCE = 1024 * 1024
+MAX_COMPARE_TOTAL = 4 * 1024 * 1024
+MAX_COMPARE_ROWS = 2000
+MAX_COMPARE_HTML = 16 * 1024 * 1024
+MISSING = object()
+UNAVAILABLE = object()
+
+
+@dataclass
+class ComparisonColumn:
+    label: str
+    root: Path
+    relative: str
+    pointer: str
+    value: object = UNAVAILABLE
+    source: str = ""
+    diagnostic: str = ""
+
+
+def pointer_tokens(pointer):
+    if pointer == "":
+        return []
+    if not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
+        raise InvalidSnapshot("Invalid JSON Pointer")
+    return [part.replace("~1", "/").replace("~0", "~") for part in pointer[1:].split("/")]
+
+
+def resolve_pointer(value, tokens):
+    for key in tokens:
+        if isinstance(value, dict) and key in value:
+            value = value[key]
+        elif (isinstance(value, list) and len(key) <= 10
+              and re.fullmatch(r"0|[1-9][0-9]*", key) and int(key) < len(value)):
+            value = value[int(key)]
+        else:
+            return UNAVAILABLE
+    return value
+
+
+def select_columns(selections):
+    if not 2 <= len(selections) <= 6:
+        raise InvalidSnapshot("Select between two and six comparison columns")
+    labels, columns, total, source_bytes = set(), [], 0, 0
+    for label, root_text, relative, pointer in selections:
+        if (not label.strip() or len(label) > 80 or label in labels
+                or any(ord(c) < 32 or ord(c) == 127 for c in label)):
+            raise InvalidSnapshot("Comparison labels must be unique, nonempty and at most 80 characters")
+        labels.add(label)
+        root = Path(root_text)
+        if (root.is_symlink() or not root.is_dir()
+                or not re.fullmatch(r"(?:organization-)?" + STAMP, root.name)):
+            raise InvalidSnapshot("Select a non-symlink timestamp snapshot directory")
+        parts = tuple(relative.split("/"))
+        if (len(relative) > 4096 or len(pointer) > 4096 or not relative.endswith(".json")
+                or any(part in ("", ".", "..") or "\\" in part or "\x00" in part for part in parts)):
+            raise InvalidSnapshot("Invalid relative JSON path or pointer length")
+        if classify(root.name, parts).error:
+            raise InvalidSnapshot("Unsupported comparison source layout")
+        tokens = pointer_tokens(pointer)
+        col = ComparisonColumn(label, root, relative, pointer)
+        columns.append(col)
+        selected = root
+        for index, part in enumerate(parts):
+            selected = selected / part
+            if selected.is_symlink():
+                raise InvalidSnapshot("Symlink in comparison source")
+            if not selected.exists():
+                col.diagnostic = "missing"
+                break
+            if index < len(parts) - 1 and not selected.is_dir():
+                raise InvalidSnapshot("Non-directory comparison path component")
+            if index == len(parts) - 1 and not selected.is_file():
+                raise InvalidSnapshot("Non-regular comparison input file")
+        if col.diagnostic:
+            continue
+        try:
+            with selected.open("rb") as stream:
+                raw = stream.read(MAX_COMPARE_SOURCE + 1)
+        except OSError:
+            col.diagnostic = "invalid"
+            continue
+        total += len(raw)
+        if len(raw) > MAX_COMPARE_SOURCE or total > MAX_COMPARE_TOTAL:
+            raise InvalidSnapshot("Comparison source byte limit exceeded")
+        try:
+            value = parse(raw)
+            col.source = pretty(value)
+        except (ValueError, UnicodeError, RecursionError):
+            col.diagnostic = "invalid"
+            continue
+        source_bytes += len(esc(col.source).encode("utf-8"))
+        if source_bytes > MAX_COMPARE_HTML:
+            raise InvalidSnapshot("Comparison formatted source byte limit exceeded")
+        col.value = resolve_pointer(value, tokens)
+        if col.value is UNAVAILABLE:
+            col.diagnostic = "pointer"
+    return columns
+
+
+def comparison_rows(values):
+    """Object keys are matched exactly; arrays and mixed shapes stay atomic."""
+    count = 0
+
+    def visit(path, cells):
+        nonlocal count
+        present = [v for v in cells if v is not MISSING and v is not UNAVAILABLE]
+        if present and all(isinstance(v, dict) and v for v in present):
+            for key in sorted(set().union(*(v.keys() for v in present))):
+                token = key.replace("~", "~0").replace("/", "~1")
+                yield from visit(path + "/" + token, [
+                    v.get(key, MISSING) if isinstance(v, dict) else v for v in cells])
+        else:
+            count += 1
+            if count > MAX_COMPARE_ROWS:
+                raise InvalidSnapshot("Comparison row limit exceeded")
+            if any(v is UNAVAILABLE for v in cells):
+                status = "unknown"
+            elif all(v == cells[0] for v in cells[1:]):
+                status = "same"
+            else:
+                status = "different"
+            yield path, cells, status
+
+    yield from visit("", values)
+
+
+COMPARE_LABELS = {
+    "en": ("AWS inventory comparison", "Parameter (JSON Pointer)", "Status", "Same", "Different",
+           "Unknown", "Key or ancestor not present", "Unavailable", "Source JSON", "Root value",
+           "Selected observations only. Missing output is not evidence of resource deletion. "
+           "Arrays compare as ordered values; numeric spelling is significant. Keep private.",
+           {"missing": "Selected file not found", "invalid": "Invalid or unreadable JSON",
+            "pointer": "Selected JSON Pointer did not resolve"}),
+    "ja": ("AWS 構成比較レポート", "設定項目（JSON Pointer）", "比較結果", "一致", "差異",
+           "不明", "キーまたは上位キーなし", "取得値なし", "元のJSON", "ルート値",
+           "明示選択した取得結果のみ比較します。出力なしはリソース削除を意味しません。"
+           "配列は順序を保った値全体、数値は表記も含めて比較します。非公開で管理してください。",
+           {"missing": "指定ファイルがありません", "invalid": "不正または読み取れないJSON",
+            "pointer": "指定JSON Pointerに値がありません"}),
+}
+COMPARE_STYLE = STYLE + """
+body{max-width:none}.matrix{overflow-x:auto}table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:44rem}
+table[data-columns="3"]{min-width:52rem}table[data-columns="4"]{min-width:62rem}table[data-columns="5"]{min-width:72rem}table[data-columns="6"]{min-width:82rem}
+th,td{border:1px solid #c5c9cf;vertical-align:top;text-align:left;padding:.5rem;overflow-wrap:anywhere}
+th{background:#e9edf2}th:first-child{width:22%}th:last-child{width:7rem}td pre{margin:0;padding:.2rem;background:transparent}
+tr[data-status=different] td:last-child{background:#fff0ce;color:#513700}
+tr[data-status=unknown] td:last-child{background:#eceff3}td[data-kind=missing],td[data-kind=unavailable]{color:#505762;font-style:italic}
+@media print{@page{size:landscape}body{max-width:none}.matrix{overflow:visible}table[data-columns]{min-width:0;font-size:9pt}th:last-child{width:4rem}thead{display:table-header-group}td pre{font-size:8pt}tr{break-inside:auto}}
+"""
+
+
+def render_comparison(columns, lang):
+    (title, parameter, status_title, same, different, unknown, missing, unavailable,
+     source_label, root_label, warning, errors) = COMPARE_LABELS[lang]
+    statuses = {"same": same, "different": different, "unknown": unknown}
+    csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
+           f"style-src 'sha256-{sha(COMPARE_STYLE)}'")
+    output, size = [], 0
+
+    def append(text):
+        nonlocal size
+        size += len(text.encode("utf-8")) + bool(output)
+        if size > MAX_COMPARE_HTML:
+            raise InvalidSnapshot("Comparison HTML byte limit exceeded")
+        output.append(text)
+
+    append(f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">'
+           f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">'
+           f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+           f'<title>{esc(title)}</title><style>{COMPARE_STYLE}</style></head><body>'
+           f'<header><h1>{esc(title)}</h1><p>{esc(warning)}</p>'
+           f'<p>{VERSION} · upstream {BASELINE}</p></header>')
+    append(f'<div class="matrix" role="region" aria-label="{esc(title)}" tabindex="0">'
+           f'<table data-columns="{len(columns)}"><thead><tr>')
+    append(f'<th scope="col">{esc(parameter)}</th>')
+    for col in columns:
+        append(f'<th scope="col">{esc(col.label)}</th>')
+    append(f'<th scope="col">{esc(status_title)}</th></tr></thead><tbody>')
+    for path, cells, status in comparison_rows([c.value for c in columns]):
+        append(f'<tr data-status="{status}"><th scope="row">{esc(json_string(path) if path else root_label)}</th>')
+        for value in cells:
+            if value is MISSING or value is UNAVAILABLE:
+                kind, label = ("missing", missing) if value is MISSING else ("unavailable", unavailable)
+                append(f'<td data-kind="{kind}">{esc(label)}</td>')
+            else:
+                append(f'<td data-kind="value"><pre>{esc(pretty(value))}</pre></td>')
+        append(f'<td>{esc(statuses[status])}</td></tr>')
+    append('</tbody></table></div>')
+    for col in columns:
+        append(f'<article><h2>{esc(source_label)} — {esc(col.label)}</h2>'
+               f'<p class="provenance">{esc(json_string(str(col.root)))} / {esc(json_string(col.relative))} · '
+               f'{esc(json_string(col.pointer))}</p>')
+        if col.diagnostic:
+            append(f'<p class="diagnostic error">{esc(errors[col.diagnostic])}</p>')
+        if col.source:
+            append(f'<pre class="source">{esc(col.source)}</pre>')
+        append('</article>')
+    append('</body></html>')
+    return "\n".join(output)
+
+
+def generate_comparison(selections, output, lang):
+    output = Path(output)
+    if output.suffix.lower() != ".html" or output.is_symlink():
+        raise InvalidSnapshot("Output must be a non-symlink .html path")
+    columns = select_columns(selections)
+    dest = output.resolve()
+    for col in columns:
+        root = col.root.resolve()
+        if dest == root or root in dest.parents:
+            raise InvalidSnapshot("Output must be outside every input snapshot")
+    doc = render_comparison(columns, lang)
+    fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+        stream.write(doc)
+    return 2 if any(c.diagnostic for c in columns) else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("snapshot", type=Path)
+    parser.add_argument("snapshot", type=Path, nargs="?")
+    parser.add_argument("--compare", action="append", nargs=4, metavar=("LABEL", "SNAPSHOT", "JSON", "POINTER"),
+                        help="Explicit comparison column; repeat 2–6 times")
     parser.add_argument("-o", "--output", type=Path, required=True)
     parser.add_argument("--lang", choices=sorted(LABELS), default="en")
     args = parser.parse_args(argv)
     try:
+        if args.compare:
+            if args.snapshot is not None:
+                parser.error("Use either one snapshot or --compare selections")
+            return generate_comparison(args.compare, args.output, args.lang)
+        if args.snapshot is None:
+            parser.error("Select a snapshot or comparison columns")
         return generate(args.snapshot, args.output, args.lang)
     except (OSError, InvalidSnapshot, ValueError, RecursionError) as err:
         print(f"Report generation failed: {err}", file=sys.stderr)
