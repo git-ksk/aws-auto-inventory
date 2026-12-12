@@ -137,3 +137,26 @@ No local heavyweight tests. Exact amended-head full CI and independent
 acceptance remain pending.
 
 Exact refactored candidate 86103ce: hosted CI 48925378862 PASS, 65/65 downstream tests, 41/41 Python 3.9 compatibility, 2/2 Moto integrations, distribution verification, dependency audit and offline Chromium/WebKit suites. Chromium actual A4 dense/detail 3/22 pages; both performance fixtures pass unchanged gates. Baseline generation 1005 ms, 14,118,896 bytes, Python peak RSS 97,230,848 bytes; Chromium open/search/reset 2273/113/1835 ms, WebKit 1446/110/797 ms. Final visual/independent acceptance and explicit release approval remain required.
+
+
+### 0.2.4 final acceptance and publication
+
+Frozen candidate 4824cc4b2ecd964075b07e3b393b0b8d3e8d9dad passed CI 48926088149.
+Maintainer authorized implementing-assistant review in place of independent
+review for this release only. ACCEPT, no material blocker or additional
+required fix in the frozen offline scope. Four demo reports and 82 synthetic
+heterogeneous inputs in both languages preserve canonical lexical JSON and
+valid unique fragment targets versus 0.2.3. Targeted visual job 56 completed;
+sampled desktop/mobile screenshots and all three pages of the Organizations EBS
+A4 matrix inspected, 65 unique IDs exactly once. No exhaustive visual or
+physical printer certification. Live AWS and CloudShell remain unverified.
+
+PR #37 merged at 42c26ba6824555c19f2f173272aa07f044c4ea97 with the identical
+reviewed tree; main CI 48929789498 passed. Published report-v0.2.4 on
+2026-12-12 JST with explicit maintainer authorization. Six-file standalone ZIP
+verified on Python 3.14.8 and 3.9.6. ZIP SHA256
+d36bb5ef374aceae55a5171c87f0e4f4c91f6944ccc3087ab9a3654855e117fd.
+Anonymous release downloads and checksum matched exactly. Fictional eight-file
+Pages allowlist updated at 8c2a1f358c561afc16f1812a71a8ca852a33e1f4; Python
+3.14/3.9 demo generation was identical, seven publicly served files matched
+local bytes. No real inventory or credentials published, no extra workflow.
