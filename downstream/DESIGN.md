@@ -71,3 +71,15 @@ Do not duplicate full records in a search index: that would consume the same
 derived byte budget and prematurely force JSON fallback. Keep canonical JSON
 copy and global file/provenance search unchanged. No runtime dependencies,
 new workflow or package layout change.
+
+
+## Service-aware presentation direction (0.2.5)
+
+The generic shape-based renderer remains authoritative for complete fallback.
+Optional service profiles improve headings, grouping, overview columns and
+nested tables without changing captured source values, scope or semantics.
+The selected profile is a bounded presentation, not an inventory-completeness
+or topology assessment. The approved initial six-operation scope, adapter
+contract, residual-field requirements, user-task acceptance and CI strategy
+are defined in SERVICE_VIEWS.md. Do not replace the shared renderer with
+mandatory service-specific templates; no new collector behavior is approved.
