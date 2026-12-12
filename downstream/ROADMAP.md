@@ -66,6 +66,13 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [x] Additional acceptance remediation: optional table rollback, bounded lazy browsing and legacy raw capacity boundary; both browser engines and local scale gates passed.
 - [x] Remediated candidate CI 48839694787 attempt 2 and limited independent re-review passed at 2904bd9; approved merge and [report-v0.2.0 release](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.0) complete.
 
+### 0.2.1 — Focused renderer hardening
+
+- [x] Reproduce resource-density and printed-scope concerns against released versions; implement explicit pre-parse bound and scope metadata while retaining legacy raw output capacity. Initial unit/browser/scale evidence in ACCEPTANCE.md.
+- [x] Focused maintainer self-review (user-approved for this patch); exact compact boundary strengthened.
+- [x] Final amended-head CI 48901459336 passed, authorized merge and [report-v0.2.1 release](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.1) complete.
+- [x] Integrate the corrective release into the separate 0.3.0 comparison branch (PR #12).
+
 ### 0.3.0 — Explicitly selected comparison views
 
 - [x] Compare explicitly selected JSON files or subtrees with parameter paths vertically and user-provided environment/resource labels horizontally. See [COMPARISON.md](COMPARISON.md).

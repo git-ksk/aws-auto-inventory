@@ -53,6 +53,9 @@ try {
       '--compare','Staging',comparisonRoot,'us-east-1/ec2-get_b.json','/Settings',
       '-o',comparisons[lang],'--lang',lang]);
   }
+
+  const compactReport=join(temp,'compact.html');
+  execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,"ja",with_scope=True),encoding="utf-8")',join(repo,'downstream/report.py'),snapshot,compactReport]);
   const engines = {chromium,webkit};
   const selected = process.env.REPORT_BROWSER;
   if (selected && !Object.hasOwn(engines,selected)) throw Error('Unsupported REPORT_BROWSER');
@@ -125,6 +128,17 @@ try {
           await page.emulateMedia({media:'print'});
           assert.equal(await page.locator('.controls').isVisible(),false);
           assert.equal(await page.locator('article:visible pre').isVisible(),true);
+          assert.match(await page.locator('.print-scope').innerText(),/1\/3/);
+          assert.match(await page.locator('.print-scope').innerText(),/000000000002/);
+          assert.match(await page.locator('.print-scope').innerText(),/future-service/);
+          assert.match(await page.locator('.print-scope').innerText(),/get_settings/);
+          await page.emulateMedia({media:'screen'});
+          await page.locator('#q').fill('no <img src=evil>');
+          assert.match(await page.locator('.print-scope').innerText(),/0\/3/);
+          assert.match(await page.locator('.print-scope').innerText(),/no <img src=evil>/);
+          assert.equal(await page.locator('img').count(),0);
+          await page.locator('#q').fill('');
+          assert.match(await page.locator('.print-scope').innerText(),/1\/3/);
           assert.deepEqual(requests,[]);
           assert.deepEqual(errors,[]);
           console.log('PASS',name,lang,'file://, values, search, four filters, copy fallback, print, no HTTP requests');
@@ -154,6 +168,23 @@ try {
         assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
         console.log('PASS',name,'explicit comparison, Japanese/English, exact numbers, missing, static HTML and print');
       }finally{await comparisonContext.close();}
+
+      const compactContext=await browser.newContext({offline:true});
+      try{
+        const page=await compactContext.newPage(),errors=[],requests=[];
+        page.on('pageerror',e=>errors.push(e.message));
+        page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
+        await page.goto(pathToFileURL(compactReport).href);
+        assert.match(await page.locator('.print-scope').innerText(),/3\/3/);
+        await page.locator('[data-filter=region]').selectOption('us-east-1');
+        await page.emulateMedia({media:'print'});
+        assert.equal(await page.locator('article:visible').count(),2);
+        assert.match(await page.locator('.print-scope').innerText(),/2\/3/);
+        assert.match(await page.locator('.print-scope').innerText(),/us-east-1/);
+        assert.equal(await page.locator('.controls').isVisible(),false);
+        assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+        console.log('PASS',name,'scoped compact print');
+      }finally{await compactContext.close();}
       const lazyContext=await browser.newContext({offline:true});
       try{
         const page=await lazyContext.newPage(),errors=[],requests=[];
