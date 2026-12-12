@@ -359,3 +359,11 @@ association-first ordering. 56/56 focused tests in Python 3.14 and 3.9,
 demo 4/4, policy and JS syntax PASS. Guarded same-input visual task 165
 and exact hosted CI, independent scoped review pending. EC2/EBS not yet
 refined. No merge or publication.
+
+Route/SG candidate 79f6fa9: exact hosted CI 49001988575 PASS.
+Independent Astra Medium scoped static review ACCEPT, no mandatory
+findings; low test coverage recommendation for same-direction peer
+description pairing. Added browser assertion of two distinct IPv4 peers
+in one permission: exact paths, literal order, and shared source cell.
+This is test-only; candidate runtime unchanged. Latest CI and guarded
+visual task 165 pending. No final acceptance or publication.

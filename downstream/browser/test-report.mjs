@@ -67,7 +67,7 @@ try {
   const termRoot=join(temp,'2026-01-05T12-00'),termDir=join(termRoot,'us-east-1');
   mkdirSync(termDir,{recursive:true});
   writeFileSync(join(termDir,'ec2-describe_security_groups.json'),JSON.stringify([
-    {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
+    {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8',Description:'first peer'},{CidrIp:'192.0.2.0/24',Description:'second peer'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
     {GroupId:'sg-literal',Description:'[0] $[0]["IpPermissions"] No recognized field Not present キーなし 該当する既知項目なし quote:"x" slash:\\path\nlinebreak',IpPermissions:[{IpProtocol:'udp',FromPort:53}]}
   ]));
   const largeNavRoot=join(temp,'2026-01-06T12-00'),largeNavDir=join(largeNavRoot,'us-east-1');
@@ -111,6 +111,21 @@ try {
           }
           await card.locator('.record-nav input').fill('10.0.0.0/8');
           assert.ok((await card.locator('.record-list tbody tr:visible').innerText()).includes('sg-first'));
+          // Both peers belong to the same observed permission, and each
+          // description must remain adjacent to its own address, not paired
+          // with another peer by a flattened renderer.
+          const sourceCell=card.locator('.record-detail:visible .nested-sheet').first()
+            .locator('tbody tr').first().locator('td[data-label="'+(lang==='ja'?'通信元':'Source')+'"]');
+          const peerPairs=await sourceCell.locator('.cell-value').evaluateAll(cells=>cells.map(c=>[
+            c.querySelector('.field-path code').textContent,JSON.parse(c.querySelector('.literal').textContent)]));
+          assert.deepEqual(peerPairs,[
+            ['$[0]["IpPermissions"][0]["IpRanges"][0]["CidrIp"]','10.0.0.0/8'],
+            ['$[0]["IpPermissions"][0]["IpRanges"][0]["Description"]','first peer'],
+            ['$[0]["IpPermissions"][0]["IpRanges"][1]["CidrIp"]','192.0.2.0/24'],
+            ['$[0]["IpPermissions"][0]["IpRanges"][1]["Description"]','second peer']
+          ]);
+          assert.deepEqual(await sourceCell.locator('.cell-value .literal').allTextContents(),
+            ['"10.0.0.0/8"','"first peer"','"192.0.2.0/24"','"second peer"']);
           // Direct navigation restores a record hidden by local search or
           // a switched view without changing global file scope.
           const secondLink=page.locator('#contents [data-record-link]').nth(1);
