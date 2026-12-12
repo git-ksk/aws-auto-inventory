@@ -2,7 +2,7 @@
 
 Release scope: the Python standard-library-only HTML renderer for previously captured AWS Auto Inventory JSON. Unofficial fork, no AWS endorsement. Upstream baseline c456f64255d55501ebad70bd8942590440d0826c.
 
-Highlights (including the published 0.2.1 release):
+Highlights (including the published 0.2.2 release):
 - Vertical parameters, collapsible nested data, optional small scalar-array table and full raw JSON. Large or complex data uses explicit complete JSON fallback.
 - Single-account and Organizations snapshots; search and account, region, service and API filters.
 - English/Japanese, self-contained HTML, local copy and print/PDF styling.
@@ -27,3 +27,5 @@ The initial release was published on 2026-12-12 JST at 094e78a9b05bc26ecec31aca7
 Report-v0.2.0 was published on 2026-12-12 JST at 07b5fa4e9970176ca141f255840b8ec48072db6a; the verified release record is in ACCEPTANCE.md.
 
 Report-v0.2.1 was published on 2026-12-12 JST at d1696942851a5ae108dd05fd082bacc8439e57a6; see ACCEPTANCE.md.
+
+Report-v0.2.2 was published on 2026-12-12 JST at ee16685f14f82494467eab4fbe82207b43f7ea76; see ACCEPTANCE.md.
