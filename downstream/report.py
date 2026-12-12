@@ -411,7 +411,15 @@ function setupRecords(c){
  status.textContent=matches.length?(offset+1)+'–'+Math.min(offset+25,matches.length)+' / '+matches.length:(ja?'該当なし':'No matches');}
  // Search contract: only explicit model-backed record term regions.
  // Do not derive search scope from CSS classes, print headers or controls.
- const terms=details.map(d=>[...d.querySelectorAll('[data-record-term]')].map(t=>t.textContent.toLowerCase()));
+ const terms=details.map(d=>[...d.querySelectorAll('[data-record-term]')].flatMap(t=>{
+  const raw=t.textContent,terms=[raw.toLowerCase()];
+  // Only decode a JSON string literal, never numbers, objects, labels or
+  // generated paths. Retain lexical search as well as the captured string.
+  if(t.matches('code.literal')&&raw.startsWith('"')){
+   try{const v=JSON.parse(raw);if(typeof v==='string'&&v!==raw)terms.push(v.toLowerCase());}catch(_){}
+  }
+  return terms;
+ }));
  function find(){const term=input.value.toLowerCase();matches=rows.map((_,i)=>i).filter(i=>!term||terms[i].some(t=>t.includes(term)));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
  function restoreHash(){const i=details.findIndex(d=>'#'+d.id===location.hash);if(i<0)return;if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();}
  // Screen selection is local state, not browser navigation. The href

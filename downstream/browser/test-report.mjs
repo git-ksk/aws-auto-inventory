@@ -68,7 +68,7 @@ try {
   mkdirSync(termDir,{recursive:true});
   writeFileSync(join(termDir,'ec2-describe_security_groups.json'),JSON.stringify([
     {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
-    {GroupId:'sg-literal',Description:'[0] $[0]["IpPermissions"] No recognized field Not present キーなし 該当する既知項目なし',IpPermissions:[{IpProtocol:'udp',FromPort:53}]}
+    {GroupId:'sg-literal',Description:'[0] $[0]["IpPermissions"] No recognized field Not present キーなし 該当する既知項目なし quote:"x" slash:\\path\nlinebreak',IpPermissions:[{IpProtocol:'udp',FromPort:53}]}
   ]));
   const termReports={};
   for(const lang of ['en','ja']){
@@ -97,7 +97,7 @@ try {
           await page.goto(pathToFileURL(termReports[lang]).href);
           const card=page.locator('article');
           assert.ok(await card.locator('[data-service-aware]').isVisible());
-          for(const term of ['[0]','$[0]["IpPermissions"]','No recognized field','Not present','キーなし','該当する既知項目なし']){
+          for(const term of ['[0]','$[0]["IpPermissions"]','No recognized field','Not present','キーなし','該当する既知項目なし','quote:"x"','slash:\\path','\\\\path\\nlinebreak']){
             await card.locator('.record-nav input').fill(term);
             const matches=card.locator('.record-list tbody tr:visible');
             assert.equal(await matches.count(),1,term);
