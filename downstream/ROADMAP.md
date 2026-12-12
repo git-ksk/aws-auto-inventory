@@ -101,6 +101,15 @@ Three stacked implementation PRs completed against the released renderer: #28, #
 - [x] Complete CI, applicable independent security and compatibility review, and explicit merge and release approval.
 - [ ] Integrate the accepted changes into [PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12) before final comparison review.
 
+### 0.2.3 — Public synthetic HTML demo
+
+Tracked by [#33](https://github.com/git-ksk/aws-auto-inventory/issues/33) and [milestone 3](https://github.com/git-ksk/aws-auto-inventory/milestone/3). Before comparison 0.3.0; no renderer behavior expansion.
+
+- [x] Deterministic fictional single-account and Organizations reports, English/Japanese, explicit public-demo disclaimers and version provenance.
+- [ ] Verify exact static-file allowlist, reproducibility, value fidelity, both browsers, narrow viewports, no-JS, print and offline operation. Never accept real inventory as a publication input.
+- [ ] Publish reviewed output only on a dedicated static GitHub Pages branch after approval; verify public HTTPS content and add README links. No custom privileged workflow, live AWS or new runtime dependencies.
+- [ ] Complete release acceptance and publication; carry changes into comparison branch without expanding comparison scope.
+
 ### 0.3.0 — Explicitly selected comparison views
 
 The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2) tracks three open issues for [comparison PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12).

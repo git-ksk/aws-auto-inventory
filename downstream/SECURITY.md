@@ -61,3 +61,7 @@ CI now requires minimum discovered test counts and no skips/expected failures, a
 ### 0.2.2 path-safety candidate (#15)
 
 Support stable parent-directory aliases, compare destination ancestry by filesystem identity, check directory resolution before writing, and exclusively create the file at the checked resolved destination. Existing leaf symlinks are not followed. Concurrent changes to the resolved input/output directory trees remain outside the supported local stable-filesystem contract; do not treat these checks as a hostile-filesystem sandbox. Review and regression gates still apply.
+
+### Public demonstration boundary (0.2.3)
+
+The sole public-report exception is the deterministic fictional demo built by downstream/demo/build_demo.py. No real inventory, arbitrary input path, logs or credentials are authorized for publication. Deploy only the reviewed eight-file static allowlist on a dedicated Pages branch after release approval. Keep custom CI read-only; no privileged publishing workflow. Verify public bytes, notices and version before linking. This exception does not relax private handling of generated inventory reports.

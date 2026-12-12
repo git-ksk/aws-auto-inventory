@@ -23,7 +23,7 @@ jobs:
       - name: Verify workflow isolation and permissions
         run: ruby downstream/tools/check_workflows.rb
       - name: Run downstream unit tests
-        run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 53
+        run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 57
       - name: Audit locked test dependencies (fail closed)
         run: python3 downstream/tools/audit_test_dependencies.py
       - name: Build and verify standalone distribution

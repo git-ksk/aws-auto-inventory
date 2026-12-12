@@ -23,6 +23,8 @@ This is an unofficial downstream fork of [AWS Auto Inventory](https://github.com
 
 ## Maintainer references
 
+- [demo/README.md](demo/README.md): deterministic fictional demo build and reviewed static publication procedure.
+
 - [browser/README.md](browser/README.md): offline browser acceptance and performance tests.
 - [integration/README.md](integration/README.md): account-free scanner-to-report integration tests.
 - [USAGE.md](USAGE.md): offline generator usage and limitations.
