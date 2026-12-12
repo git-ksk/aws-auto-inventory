@@ -1,0 +1,763 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;; script-src &#x27;sha256-/geHtTx1HxjnLHfdEAh2GYEg62/1nTI8W3Mn50QJW0Y=&#x27;; style-src &#x27;sha256-/nu/0qZSaaTl/anVAA0e5SB0onUDdUQsAI22amaSWt0=&#x27;">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>AWS 構成情報レポート</title><style>*{box-sizing:border-box}body{font:16px system-ui,sans-serif;max-width:1200px;margin:auto;padding:1.5rem;color:#20252d;background:#f5f6f8}h1{margin:.2em 0}header,article{background:white;border:1px solid #d9dce2;border-radius:.6rem;padding:1rem;margin:1rem 0}label{display:inline-flex;flex-direction:column;gap:.3rem;margin:.3rem}input,select,button{font:inherit;padding:.4rem;max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f2f5;padding:.8rem;tab-size:2;font:13px ui-monospace,monospace}summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}small,.muted{color:#505762;overflow-wrap:anywhere}.error{border-left:4px solid #b42318}.controls{display:flex;flex-wrap:wrap}a{color:inherit}[hidden]{display:none!important}@media print{.controls,button{display:none}body{background:white;padding:0}article{break-inside:auto}pre{font-size:10pt}}article{min-width:0}.view-controls{display:flex;flex-wrap:wrap;gap:.35rem;margin:.5rem 0}.view-controls button[aria-pressed=true]{font-weight:bold;border:2px solid #40536c}.params{display:grid;grid-template-columns:minmax(0, min(36%,16rem)) minmax(0,1fr);margin:.25rem 0;border-top:1px solid #d9dce2}.params dt,.params dd{min-width:0;margin:0;padding:.35rem .5rem;border-bottom:1px solid #d9dce2;overflow-wrap:anywhere}.params dt{font-family:ui-monospace,monospace;background:#f0f2f5}.params dd code,.structured code,.compact code{white-space:pre-wrap;overflow-wrap:anywhere;font:13px ui-monospace,monospace}.params details{min-width:0}.params details .params{grid-template-columns:minmax(0,1fr);margin-left:.25rem}.table-scroll{overflow:auto;max-width:100%}.compact table{border-collapse:collapse;width:100%}.compact th,.compact td{border:1px solid #d9dce2;text-align:left;padding:.4rem;vertical-align:top;overflow-wrap:anywhere}.lazy-nav{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}.print-note,.print-scope{font-size:.85rem;overflow-wrap:anywhere}.print-scope{white-space:pre-wrap}.raw{overflow-wrap:anywhere}@media(max-width:520px){body{padding:.5rem}.params{grid-template-columns:minmax(0,1fr)}.params dt{border-bottom:0;padding:.25rem}.params dd{padding:.25rem 0}.params details .params{margin-left:0}}@media print{.structured,.compact,.view-controls{display:none!important}.raw[hidden]{display:block!important}}</style></head><body>
+<header><p><strong>公開デモ — すべて架空のサンプルデータです。AWSアカウントをスキャンしていません。実際の構成情報でもAWS公式製品でもありません。</strong></p><h1>AWS 構成情報レポート</h1><p class="muted">2026-01-01T12-00 · 0.2.3 · upstream c456f64255d55501ebad70bd8942590440d0826c</p>
+<p>取得済みの結果のみ表示します。出力がないことは、リソースが存在しないことや取得成功を意味しません。ログは解析しません。非公開で管理してください。</p><p>入力 JSON ファイル: 10 · 診断: 0</p>
+<p class="print-note">印刷には絞り込み結果の完全なJSONを使用します。</p><p class="print-scope">掲載範囲: 10/10</p><div class="controls" hidden><label>検索<input id="q" type="search"></label>
+<label>アカウント<select data-filter="account"><option value="">すべて</option>
+<option value="~unknown">不明</option>
+</select></label>
+<label>リージョン<select data-filter="region"><option value="">すべて</option>
+<option value="ap-northeast-1">ap-northeast-1</option>
+<option value="us-east-1">us-east-1</option>
+</select></label>
+<label>サービス<select data-filter="service"><option value="">すべて</option>
+<option value="ec2">ec2</option>
+<option value="iam">iam</option>
+<option value="lambda">lambda</option>
+<option value="rds">rds</option>
+<option value="s3">s3</option>
+</select></label>
+<label>API<select data-filter="operation"><option value="">すべて</option>
+<option value="describe_db_instances">describe_db_instances</option>
+<option value="describe_instances">describe_instances</option>
+<option value="describe_security_groups">describe_security_groups</option>
+<option value="describe_subnets">describe_subnets</option>
+<option value="describe_volumes">describe_volumes</option>
+<option value="describe_vpcs">describe_vpcs</option>
+<option value="list_buckets">list_buckets</option>
+<option value="list_functions">list_functions</option>
+<option value="list_roles">list_roles</option>
+</select></label>
+</div></header>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="ec2" data-operation="describe_instances" class=""><h2>ec2 / describe_instances</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/ec2-describe_instances.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;Instances&quot;</code></dt><dd><details><summary>配列 · 1</summary><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 8</summary><dl class="params"><dt><code>&quot;InstanceId&quot;</code></dt><dd><code class="literal">&quot;i-fictional-single&quot;</code></dd><dt><code>&quot;InstanceType&quot;</code></dt><dd><code class="literal">&quot;t3.micro&quot;</code></dd><dt><code>&quot;State&quot;</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;Name&quot;</code></dt><dd><code class="literal">&quot;running&quot;</code></dd></dl></details></dd><dt><code>&quot;PrivateIpAddress&quot;</code></dt><dd><code class="literal">&quot;10.0.1.10&quot;</code></dd><dt><code>&quot;Monitoring&quot;</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;State&quot;</code></dt><dd><code class="literal">&quot;disabled&quot;</code></dd></dl></details></dd><dt><code>&quot;Tags&quot;</code></dt><dd><details><summary>配列 · 1</summary><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 2</summary><dl class="params"><dt><code>&quot;Key&quot;</code></dt><dd><code class="literal">&quot;Name&quot;</code></dd><dt><code>&quot;Value&quot;</code></dt><dd><code class="literal">&quot;fictional-single&quot;</code></dd></dl></details></dd></dl></details></dd><dt><code>&quot;BlockDeviceMappings&quot;</code></dt><dd><details><summary>配列 · 1</summary><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 2</summary><dl class="params"><dt><code>&quot;DeviceName&quot;</code></dt><dd><code class="literal">&quot;/dev/xvda&quot;</code></dd><dt><code>&quot;Ebs&quot;</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;DeleteOnTermination&quot;</code></dt><dd><code class="literal">true</code></dd></dl></details></dd></dl></details></dd></dl></details></dd><dt><code>&quot;PublicIpAddress&quot;</code></dt><dd><code class="literal">null</code></dd></dl></details></dd></dl></details></dd></dl></details></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;Instances&quot;: [
+      {
+        &quot;InstanceId&quot;: &quot;i-fictional-single&quot;,
+        &quot;InstanceType&quot;: &quot;t3.micro&quot;,
+        &quot;State&quot;: {
+          &quot;Name&quot;: &quot;running&quot;
+        },
+        &quot;PrivateIpAddress&quot;: &quot;10.0.1.10&quot;,
+        &quot;Monitoring&quot;: {
+          &quot;State&quot;: &quot;disabled&quot;
+        },
+        &quot;Tags&quot;: [
+          {
+            &quot;Key&quot;: &quot;Name&quot;,
+            &quot;Value&quot;: &quot;fictional-single&quot;
+          }
+        ],
+        &quot;BlockDeviceMappings&quot;: [
+          {
+            &quot;DeviceName&quot;: &quot;/dev/xvda&quot;,
+            &quot;Ebs&quot;: {
+              &quot;DeleteOnTermination&quot;: true
+            }
+          }
+        ],
+        &quot;PublicIpAddress&quot;: null
+      }
+    ]
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="ec2" data-operation="describe_security_groups" class=""><h2>ec2 / describe_security_groups</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/ec2-describe_security_groups.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 4</summary><dl class="params"><dt><code>&quot;GroupId&quot;</code></dt><dd><code class="literal">&quot;sg-fictional-single&quot;</code></dd><dt><code>&quot;GroupName&quot;</code></dt><dd><code class="literal">&quot;example-private&quot;</code></dd><dt><code>&quot;IpPermissions&quot;</code></dt><dd><details><summary>配列 · 1</summary><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 4</summary><dl class="params"><dt><code>&quot;IpProtocol&quot;</code></dt><dd><code class="literal">&quot;tcp&quot;</code></dd><dt><code>&quot;FromPort&quot;</code></dt><dd><code class="literal">443</code></dd><dt><code>&quot;ToPort&quot;</code></dt><dd><code class="literal">443</code></dd><dt><code>&quot;IpRanges&quot;</code></dt><dd><details><summary>配列 · 1</summary><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;CidrIp&quot;</code></dt><dd><code class="literal">&quot;10.0.0.0/16&quot;</code></dd></dl></details></dd></dl></details></dd></dl></details></dd></dl></details></dd><dt><code>&quot;IpPermissionsEgress&quot;</code></dt><dd><code class="literal">[]</code></dd></dl></details></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;GroupId&quot;: &quot;sg-fictional-single&quot;,
+    &quot;GroupName&quot;: &quot;example-private&quot;,
+    &quot;IpPermissions&quot;: [
+      {
+        &quot;IpProtocol&quot;: &quot;tcp&quot;,
+        &quot;FromPort&quot;: 443,
+        &quot;ToPort&quot;: 443,
+        &quot;IpRanges&quot;: [
+          {
+            &quot;CidrIp&quot;: &quot;10.0.0.0/16&quot;
+          }
+        ]
+      }
+    ],
+    &quot;IpPermissionsEgress&quot;: []
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="ec2" data-operation="describe_subnets" class=""><h2>ec2 / describe_subnets</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/ec2-describe_subnets.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="table">一覧表</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 5</summary><dl class="params"><dt><code>&quot;SubnetId&quot;</code></dt><dd><code class="literal">&quot;subnet-fictional-single-1&quot;</code></dd><dt><code>&quot;VpcId&quot;</code></dt><dd><code class="literal">&quot;vpc-fictional-single&quot;</code></dd><dt><code>&quot;CidrBlock&quot;</code></dt><dd><code class="literal">&quot;10.0.1.0/24&quot;</code></dd><dt><code>&quot;AvailabilityZone&quot;</code></dt><dd><code class="literal">&quot;ap-northeast-1a&quot;</code></dd><dt><code>&quot;MapPublicIpOnLaunch&quot;</code></dt><dd><code class="literal">false</code></dd></dl></details></dd><dt><code>[1]</code></dt><dd><details><summary>オブジェクト · 5</summary><dl class="params"><dt><code>&quot;SubnetId&quot;</code></dt><dd><code class="literal">&quot;subnet-fictional-single-2&quot;</code></dd><dt><code>&quot;VpcId&quot;</code></dt><dd><code class="literal">&quot;vpc-fictional-single&quot;</code></dd><dt><code>&quot;CidrBlock&quot;</code></dt><dd><code class="literal">&quot;10.0.2.0/24&quot;</code></dd><dt><code>&quot;AvailabilityZone&quot;</code></dt><dd><code class="literal">&quot;ap-northeast-1c&quot;</code></dd><dt><code>&quot;MapPublicIpOnLaunch&quot;</code></dt><dd><code class="literal">false</code></dd></dl></details></dd></dl></section><section class="compact" data-view-panel="table" hidden><div class="table-scroll"><table><thead><tr><th scope="col"><code>&quot;SubnetId&quot;</code></th><th scope="col"><code>&quot;VpcId&quot;</code></th><th scope="col"><code>&quot;CidrBlock&quot;</code></th><th scope="col"><code>&quot;AvailabilityZone&quot;</code></th><th scope="col"><code>&quot;MapPublicIpOnLaunch&quot;</code></th></tr></thead><tbody><tr><td><code>&quot;subnet-fictional-single-1&quot;</code></td><td><code>&quot;vpc-fictional-single&quot;</code></td><td><code>&quot;10.0.1.0/24&quot;</code></td><td><code>&quot;ap-northeast-1a&quot;</code></td><td><code>false</code></td></tr><tr><td><code>&quot;subnet-fictional-single-2&quot;</code></td><td><code>&quot;vpc-fictional-single&quot;</code></td><td><code>&quot;10.0.2.0/24&quot;</code></td><td><code>&quot;ap-northeast-1c&quot;</code></td><td><code>false</code></td></tr></tbody></table></div></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;SubnetId&quot;: &quot;subnet-fictional-single-1&quot;,
+    &quot;VpcId&quot;: &quot;vpc-fictional-single&quot;,
+    &quot;CidrBlock&quot;: &quot;10.0.1.0/24&quot;,
+    &quot;AvailabilityZone&quot;: &quot;ap-northeast-1a&quot;,
+    &quot;MapPublicIpOnLaunch&quot;: false
+  },
+  {
+    &quot;SubnetId&quot;: &quot;subnet-fictional-single-2&quot;,
+    &quot;VpcId&quot;: &quot;vpc-fictional-single&quot;,
+    &quot;CidrBlock&quot;: &quot;10.0.2.0/24&quot;,
+    &quot;AvailabilityZone&quot;: &quot;ap-northeast-1c&quot;,
+    &quot;MapPublicIpOnLaunch&quot;: false
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="ec2" data-operation="describe_volumes" class=""><h2>ec2 / describe_volumes</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/ec2-describe_volumes.json</p>
+<p class="muted view-fallback">表示上限のため構造化表示を省略し、完全なJSONを表示しています。</p>
+<button type="button" data-lazy hidden>設定項目を必要に応じて展開</button><section class="lazy structured" data-view-panel="lazy" hidden></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-000&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-001&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-002&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-003&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-004&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-005&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-006&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-007&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-008&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-009&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-010&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-011&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-012&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-013&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-014&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-015&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-016&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-017&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-018&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-019&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-020&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-021&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-022&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-023&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-024&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-025&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-026&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-027&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-028&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-029&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-030&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-031&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-032&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-033&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-034&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-035&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-036&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-037&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-038&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-039&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-040&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-041&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-042&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-043&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-044&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-045&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-046&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-047&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-048&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-049&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-050&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-051&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-052&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-053&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-054&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-055&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-056&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-057&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-058&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-059&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-060&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-061&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-062&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-063&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  },
+  {
+    &quot;VolumeId&quot;: &quot;vol-fictional-single-064&quot;,
+    &quot;Size&quot;: 20,
+    &quot;VolumeType&quot;: &quot;gp3&quot;,
+    &quot;Encrypted&quot;: true,
+    &quot;State&quot;: &quot;available&quot;
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="ec2" data-operation="describe_vpcs" class=""><h2>ec2 / describe_vpcs</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/ec2-describe_vpcs.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 4</summary><dl class="params"><dt><code>&quot;VpcId&quot;</code></dt><dd><code class="literal">&quot;vpc-fictional-single&quot;</code></dd><dt><code>&quot;CidrBlock&quot;</code></dt><dd><code class="literal">&quot;10.0.0.0/16&quot;</code></dd><dt><code>&quot;State&quot;</code></dt><dd><code class="literal">&quot;available&quot;</code></dd><dt><code>&quot;Tags&quot;</code></dt><dd><details><summary>配列 · 1</summary><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 2</summary><dl class="params"><dt><code>&quot;Key&quot;</code></dt><dd><code class="literal">&quot;Name&quot;</code></dd><dt><code>&quot;Value&quot;</code></dt><dd><code class="literal">&quot;fictional-single&quot;</code></dd></dl></details></dd></dl></details></dd></dl></details></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;VpcId&quot;: &quot;vpc-fictional-single&quot;,
+    &quot;CidrBlock&quot;: &quot;10.0.0.0/16&quot;,
+    &quot;State&quot;: &quot;available&quot;,
+    &quot;Tags&quot;: [
+      {
+        &quot;Key&quot;: &quot;Name&quot;,
+        &quot;Value&quot;: &quot;fictional-single&quot;
+      }
+    ]
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="iam" data-operation="list_roles" class=""><h2>iam / list_roles</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/iam-list_roles.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 3</summary><dl class="params"><dt><code>&quot;RoleName&quot;</code></dt><dd><code class="literal">&quot;FictionalReadOnlyRole&quot;</code></dd><dt><code>&quot;Path&quot;</code></dt><dd><code class="literal">&quot;/&quot;</code></dd><dt><code>&quot;AssumeRolePolicyDocument&quot;</code></dt><dd><details><summary>オブジェクト · 2</summary><dl class="params"><dt><code>&quot;Version&quot;</code></dt><dd><code class="literal">&quot;2012-10-17&quot;</code></dd><dt><code>&quot;Statement&quot;</code></dt><dd><details><summary>配列 · 1</summary><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 3</summary><dl class="params"><dt><code>&quot;Effect&quot;</code></dt><dd><code class="literal">&quot;Allow&quot;</code></dd><dt><code>&quot;Principal&quot;</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;Service&quot;</code></dt><dd><code class="literal">&quot;ec2.amazonaws.com&quot;</code></dd></dl></details></dd><dt><code>&quot;Action&quot;</code></dt><dd><code class="literal">&quot;sts:AssumeRole&quot;</code></dd></dl></details></dd></dl></details></dd></dl></details></dd></dl></details></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;RoleName&quot;: &quot;FictionalReadOnlyRole&quot;,
+    &quot;Path&quot;: &quot;/&quot;,
+    &quot;AssumeRolePolicyDocument&quot;: {
+      &quot;Version&quot;: &quot;2012-10-17&quot;,
+      &quot;Statement&quot;: [
+        {
+          &quot;Effect&quot;: &quot;Allow&quot;,
+          &quot;Principal&quot;: {
+            &quot;Service&quot;: &quot;ec2.amazonaws.com&quot;
+          },
+          &quot;Action&quot;: &quot;sts:AssumeRole&quot;
+        }
+      ]
+    }
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="lambda" data-operation="list_functions" class=""><h2>lambda / list_functions</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/lambda-list_functions.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 5</summary><dl class="params"><dt><code>&quot;FunctionName&quot;</code></dt><dd><code class="literal">&quot;fictional-handler-single&quot;</code></dd><dt><code>&quot;Runtime&quot;</code></dt><dd><code class="literal">&quot;python3.12&quot;</code></dd><dt><code>&quot;MemorySize&quot;</code></dt><dd><code class="literal">256</code></dd><dt><code>&quot;Timeout&quot;</code></dt><dd><code class="literal">15</code></dd><dt><code>&quot;Environment&quot;</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;Variables&quot;</code></dt><dd><details><summary>オブジェクト · 1</summary><dl class="params"><dt><code>&quot;MODE&quot;</code></dt><dd><code class="literal">&quot;fictional-demo&quot;</code></dd></dl></details></dd></dl></details></dd></dl></details></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;FunctionName&quot;: &quot;fictional-handler-single&quot;,
+    &quot;Runtime&quot;: &quot;python3.12&quot;,
+    &quot;MemorySize&quot;: 256,
+    &quot;Timeout&quot;: 15,
+    &quot;Environment&quot;: {
+      &quot;Variables&quot;: {
+        &quot;MODE&quot;: &quot;fictional-demo&quot;
+      }
+    }
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="rds" data-operation="describe_db_instances" class=""><h2>rds / describe_db_instances</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/rds-describe_db_instances.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 8</summary><dl class="params"><dt><code>&quot;DBInstanceIdentifier&quot;</code></dt><dd><code class="literal">&quot;fictional-db-single&quot;</code></dd><dt><code>&quot;Engine&quot;</code></dt><dd><code class="literal">&quot;postgres&quot;</code></dd><dt><code>&quot;DBInstanceClass&quot;</code></dt><dd><code class="literal">&quot;db.t4g.micro&quot;</code></dd><dt><code>&quot;AllocatedStorage&quot;</code></dt><dd><code class="literal">20</code></dd><dt><code>&quot;MultiAZ&quot;</code></dt><dd><code class="literal">false</code></dd><dt><code>&quot;StorageEncrypted&quot;</code></dt><dd><code class="literal">true</code></dd><dt><code>&quot;PubliclyAccessible&quot;</code></dt><dd><code class="literal">false</code></dd><dt><code>&quot;BackupRetentionPeriod&quot;</code></dt><dd><code class="literal">7</code></dd></dl></details></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;DBInstanceIdentifier&quot;: &quot;fictional-db-single&quot;,
+    &quot;Engine&quot;: &quot;postgres&quot;,
+    &quot;DBInstanceClass&quot;: &quot;db.t4g.micro&quot;,
+    &quot;AllocatedStorage&quot;: 20,
+    &quot;MultiAZ&quot;: false,
+    &quot;StorageEncrypted&quot;: true,
+    &quot;PubliclyAccessible&quot;: false,
+    &quot;BackupRetentionPeriod&quot;: 7
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="ap-northeast-1" data-service="s3" data-operation="list_buckets" class=""><h2>s3 / list_buckets</h2>
+<p class="muted provenance">不明 · ap-northeast-1 · ap-northeast-1/s3-list_buckets.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt><code>[0]</code></dt><dd><details><summary>オブジェクト · 2</summary><dl class="params"><dt><code>&quot;Name&quot;</code></dt><dd><code class="literal">&quot;fictional-example-single&quot;</code></dd><dt><code>&quot;CreationDate&quot;</code></dt><dd><code class="literal">&quot;2026-01-01T00:00:00+00:00&quot;</code></dd></dl></details></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[
+  {
+    &quot;Name&quot;: &quot;fictional-example-single&quot;,
+    &quot;CreationDate&quot;: &quot;2026-01-01T00:00:00+00:00&quot;
+  }
+]</pre>
+</article>
+<article data-account="~unknown" data-region="us-east-1" data-service="ec2" data-operation="describe_vpcs" class=""><h2>ec2 / describe_vpcs</h2>
+<p class="muted provenance">不明 · us-east-1 · us-east-1/ec2-describe_vpcs.json</p>
+<div class="view-controls" role="group" aria-label="表示形式" hidden><button type="button" data-view="parameters">設定項目</button><button type="button" data-view="raw">元のJSON</button></div>
+<section class="structured" data-view-panel="parameters"><dl class="params"><dt>ルート値</dt><dd><code class="literal">[]</code></dd></dl></section>
+<button type="button" data-copy hidden>コピー／選択</button><pre class="raw" data-view-panel="raw">[]</pre>
+</article>
+<script>(()=>{
+const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
+const ja=document.documentElement.lang==='ja', L=ja?{
+ browse:'設定項目を必要に応じて展開',raw:'元のJSONに戻る',obj:'オブジェクト',arr:'配列',root:'ルート値',prev:'前へ',next:'次へ',retry:'再試行',limit:'表示上限。別の階層を閉じるか元のJSONを使用してください。',fail:'構造化表示の上限または解析エラー。完全なJSONを使用してください。'
+}:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
+let active=null;
+function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
+function scope(){const shown=cards.filter(c=>!c.hidden),diagnostics=shown.filter(c=>c.classList.contains('error')).length;
+ const filtersText=filters.filter(f=>f.value).map(f=>f.parentElement.firstChild.textContent.trim()+': '+f.options[f.selectedIndex].textContent);
+ const query=q.value;
+ const label=ja?'掲載範囲: ':'Printed scope: ',count=ja?'件':' files',errors=ja?'診断: ':'Diagnostics: ';
+ const parts=[label+shown.length+'/'+cards.length+count,errors+diagnostics];
+ if(query)parts.push((ja?'検索: ':'Search: ')+JSON.stringify(query));
+ parts.push(...filtersText);
+ document.querySelector('.print-scope').textContent=parts.join(' · ');
+}
+function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}scope();}
+function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
+function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,'raw');b.textContent=L.browse;c.querySelector('.view-fallback').hidden=false;}
+// Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
+// or place arbitrary object keys on a JavaScript object. All user text is assigned via textContent.
+function indexJson(src){
+ let i=0,count=0;
+ const ws=()=>{while(i<src.length&&' \n\r\t'.includes(src[i]))i++;};
+ function stringEnd(){if(src[i++]!=='"')throw Error('string');while(i<src.length){const ch=src[i++];if(ch==='"')return;if(ch==='\\')i++;}throw Error('unterminated string');}
+ function value(depth){
+  ws();if(++count>50000||depth>80||i>=src.length)throw Error('limit');
+  const start=i,ch=src[i], n={start,end:0,kind:ch,children:null};
+  if(ch==='{'||ch==='['){
+   i++;ws();const close=ch==='{'?'}':']';n.children=[];
+   if(src[i]!==close){while(true){
+    ws();let key;
+    if(ch==='{'){const a=i;stringEnd();key=src.slice(a,i);ws();if(src[i++]!==':')throw Error('colon');}
+    else key='['+n.children.length+']';
+    n.children.push({key,node:value(depth+1)});ws();
+    if(src[i]===close)break;if(src[i++]!==',')throw Error('comma');
+   }}
+   if(src[i++]!==close)throw Error('close');
+  }else if(ch==='"')stringEnd();
+  else{while(i<src.length&&!' ,]}\n\r\t'.includes(src[i]))i++;if(i===start)throw Error('literal');}
+  n.end=i;return n;
+ }
+ const root=value(0);ws();if(i!==src.length)throw Error('tail');return root;
+}
+function startLazy(c,b){
+ if(active&&active.c===c){closeLazy();return;}
+ const p=c.querySelector('.lazy'),raw=c.querySelector('pre'),src=raw.textContent;let root;
+ function failed(){p.replaceChildren();choose(c,'raw');b.hidden=true;const notice=c.querySelector('.view-fallback');notice.hidden=false;notice.textContent=L.fail;}
+ try{if(src.length>2097152)throw Error('source limit');root=indexJson(src);}catch(_){failed();return;}
+ closeLazy();
+ try{
+  active={c,p,b};
+  function literal(n){return element('code',src.slice(n.start,n.end));}
+  function member(key,n){
+   const dt=element('dt');dt.append(element('code',key));const dd=element('dd');dt.dataset.lazyRow='';
+   if(n.children&&n.children.length){
+    const d=element('details'),summary=element('summary',(n.kind==='{'?L.obj:L.arr)+' · '+n.children.length),body=element('div');
+    d.append(summary,body);dd.append(d);
+    d.addEventListener('toggle',()=>{if(!d.isConnected||!active||active.p!==p)return;if(d.open){if(!body.childNodes.length)page(body,n.children);}else body.replaceChildren();});
+   }else dd.append(literal(n));
+   return [dt,dd];
+  }
+  function page(host,items){
+   const nav=element('div'),rows=element('dl'),status=element('span'),prev=element('button',L.prev),next=element('button',L.next),retry=element('button',L.retry);
+   nav.className='lazy-nav';rows.className='params';status.setAttribute('role','status');
+   for(const x of [prev,next,retry])x.type='button';
+   nav.append(prev,status,next,retry);host.append(nav,rows);let offset=0;
+   function render(){
+    rows.replaceChildren();
+    const end=Math.min(offset+50,items.length),used=p.querySelectorAll('[data-lazy-row]').length;
+    prev.disabled=offset===0;next.disabled=end===items.length;retry.hidden=true;
+    status.textContent=(offset+1)+'–'+end+' / '+items.length;
+    if(used+end-offset>2000){status.textContent=L.limit;retry.hidden=false;return;}
+    for(let j=offset;j<end;j++)rows.append(...member(items[j].key,items[j].node));
+   }
+   prev.addEventListener('click',()=>{offset=Math.max(0,offset-50);render();});
+   next.addEventListener('click',()=>{offset+=50;render();});retry.addEventListener('click',render);render();
+  }
+  if(root.children&&root.children.length)page(p,root.children);
+  else{const dl=element('dl');dl.className='params';dl.append(...member(L.root,root));p.append(dl);}
+  choose(c,'lazy');b.textContent=L.raw;c.querySelector('.view-fallback').hidden=true;
+ }catch(_){closeLazy();failed();}
+}
+for(const c of cards){
+ const controls=c.querySelector('.view-controls');
+ if(controls){controls.hidden=false;for(const b of controls.querySelectorAll('button'))b.addEventListener('click',()=>choose(c,b.dataset.view));choose(c,'parameters');}
+ const lazy=c.querySelector('button[data-lazy]');if(lazy){lazy.hidden=false;lazy.addEventListener('click',()=>startLazy(c,lazy));}
+}
+function showRaw(b){const c=b.parentElement;if(active&&active.c===c)closeLazy();choose(c,'raw');}
+document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
+const bs=[...document.querySelectorAll('[data-copy]')],label=bs[0]?.textContent;
+for(const b of bs){b.hidden=false;b.onclick=async()=>{for(const x of bs){x.disabled=true;x.textContent=label}const p=b.parentElement.querySelector('pre');
+try{await navigator.clipboard.writeText(p.textContent);b.textContent=label+' ✓'}catch(_){showRaw(b);const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent=label+(ja?' → 手動コピー':' → copy manually')}finally{bs.forEach(x=>x.disabled=false)}};}
+})();</script></body></html>
