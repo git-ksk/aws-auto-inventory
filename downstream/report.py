@@ -1338,7 +1338,9 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         charge()  # array root
         title = field_label((spec.key,)) or spec.key
         redundant = " technical-key" if refined and title == section_label else ""
-        emit(f'<h5 class="nested-title{redundant}"><span class="display-label" data-record-term>{esc(title)}</span>{path_markup(node.path)}</h5>')
+        original = (f'<small class="field-key technical-key" data-record-term>{esc(spec.key)}</small>'
+                    if refined and title != spec.key else "")
+        emit(f'<h5 class="nested-title{redundant}"><span class="display-label" data-record-term>{esc(title)}</span>{original}{path_markup(node.path)}</h5>')
         for column in columns:
             if isinstance(column, ColumnGroup) and column.note:
                 emit(f'<p class="record-count">{esc(column.note[1 if ja else 0])}</p>')

@@ -913,6 +913,9 @@ class StructuredViewTests(unittest.TestCase):
                 headings=re.findall(r'<h4 class="profile-section display-label" data-record-term>(.*?)</h4>',new)
                 self.assertEqual(headings,labels)
                 self.assertIn("technical-key",new)
+                keys=("CidrBlockAssociationSet","Ipv6CidrBlockAssociationSet") if operation=="describe_vpcs" else ("Ipv6CidrBlockAssociationSet",)
+                for key in keys:
+                    self.assertIn(f'<small class="field-key technical-key" data-record-term>{key}</small>',new)
                 self.assertIn("関連付け状態" if lang=="ja" else "Association state",new)
                 self.assertIn("VPC状態" if operation=="describe_vpcs" and lang=="ja"
                               else "VPC state" if operation=="describe_vpcs"

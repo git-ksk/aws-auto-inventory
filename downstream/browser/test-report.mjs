@@ -211,6 +211,15 @@ try {
             await page.locator('#technical').uncheck();
           }
 
+          for(const [card,keys] of [[vpc,['CidrBlockAssociationSet','Ipv6CidrBlockAssociationSet']],
+                                      [subnet,['Ipv6CidrBlockAssociationSet']]]){
+            for(const key of keys){
+              await card.locator('.record-nav input').fill(key);
+              assert.ok(await card.locator('.record-list tbody tr:visible').count()>0);
+              assert.ok(await card.locator('.record-detail:visible .nested-sheet').count()>0);
+            }
+            await card.locator('.record-nav input').fill('');
+          }
           assert.ok(await page.locator('.chapter-index').isVisible());
           assert.ok(await page.locator('.chapter:visible').count()>1);
           assert.ok(await page.locator('.design-scope').count()>0);
