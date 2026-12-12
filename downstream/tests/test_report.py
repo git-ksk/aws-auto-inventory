@@ -570,6 +570,112 @@ class StructuredViewTests(unittest.TestCase):
         self.assertEqual(size, len(markup.encode()))
         self.assertIsNone(report.plan_records(value + [value[0]], entry))
 
+    def test_service_capture_all_six_profiles_and_envelopes(self):
+        for (service, operation), rule in report.RESOURCE_PRESENTATIONS.items():
+            if rule.profile is None:
+                continue
+            entry = report.Entry("fixture", service=service, operation=operation)
+            record = {rule.identifier: "duplicate-id", "Unknown": {"value": report.Number("1.00"),
+                      "empty": [], "null": None, "flag": False}}
+            second = {rule.identifier: "duplicate-id"}
+            rows = ([{rule.wrapper_key: [record], "Sibling": {"a": 1}},
+                     {rule.wrapper_key: []},
+                     {rule.wrapper_key: [second]}] if rule.wrapper_key else [record, second])
+            for data in (rows, {rule.profile.envelope_key: rows, "NextToken": "more", "Extra": {}}):
+                with self.subTest(operation=operation, envelope=isinstance(data, dict)):
+                    capture = report.service_capture(data, entry)
+                    self.assertIsNotNone(capture)
+                    first, last = capture.records.records
+                    prefix = (rule.profile.envelope_key,) if isinstance(data, dict) else ()
+                    self.assertEqual(first.path, prefix + ((0, rule.wrapper_key, 0) if rule.wrapper_key else (0,)))
+                    self.assertEqual(last.path, prefix + ((2, rule.wrapper_key, 0) if rule.wrapper_key else (1,)))
+                    self.assertIs(first.value, record)
+                    self.assertIs(last.value, second)
+                    nodes = {}
+                    def check(path, value):
+                        self.assertNotIn(path, nodes)
+                        nodes[path] = value
+                    for node in capture.residuals:
+                        for path, value in (((node.path, node.value),) if node.structural else
+                                            report.parameter_nodes(node.value, node.path)):
+                            check(path, value)
+                    for observed in capture.records.records:
+                        for path, value in report.parameter_nodes(observed.value, observed.path):
+                            check(path, value)
+                    expected = dict(report.parameter_nodes(data))
+                    self.assertEqual(nodes.keys(), expected.keys())
+                    for path, value in expected.items():
+                        self.assertIs(nodes[path], value)
+                    if prefix:
+                        self.assertIn(("NextToken",), nodes)
+                        self.assertIn(("Extra",), nodes)
+                    if rule.wrapper_key:
+                        self.assertIn(prefix + (1, rule.wrapper_key), nodes)
+        self.assertEqual(sum(r.profile is not None for r in report.RESOURCE_PRESENTATIONS.values()), 6)
+
+    def test_service_capture_rejects_ambiguous_and_over_budget(self):
+        entry = report.Entry("fixture", service="ec2", operation="describe_instances")
+        for raw in ('[]', '{}', '{"Reservations":[]}', '{"Instances":[{"InstanceId":"i-a"}]}',
+                    '[{"Instances":[{"InstanceId":null}]}]', '[{"Instances":[{"InstanceId":" "}]}]',
+                    '[{"Instances":[{"InstanceId":"i-a"},{}]}]',
+                    '[{"Instances":[{"InstanceId":"i-a"}]},{"Unexpected":[]}]',
+                    '["i-a"]', '{"Reservations":null}', '[{"InstanceId":"i-a"}]'):
+            with self.subTest(raw=raw):
+                self.assertIsNone(report.service_capture(report.parse(raw.encode()), entry))
+        good = report.parse(b'{"Reservations":[{"Instances":[{"InstanceId":"i-a"}]}]}')
+        with patch.object(report, "MAX_RECORDS", 0):
+            self.assertIsNone(report.service_capture(good, entry))
+        with patch.object(report, "MAX_RECORD_NODES", 4):
+            self.assertIsNone(report.service_capture(good, entry))
+        # New route profile must not change the 0.2.4 fallback allocator.
+        route = report.Entry("fixture", service="ec2", operation="describe_route_tables")
+        self.assertIsNone(report.presentation(route))
+        self.assertIsNotNone(report.presentation(route, service_aware=True))
+        self.assertIsNotNone(report.service_capture([{"RouteTableId": "rtb-fictional"}], route))
+
+    def test_service_section_partition_and_profile_validation(self):
+        rule = report.presentation(report.Entry("fixture", service="ec2", operation="describe_security_groups"),
+                                   service_aware=True)
+        value = report.parse(b'{"Unknown":{"a":null},"GroupId":"sg-fictional","IpPermissions":[{"IpProtocol":"-1","IpRanges":[{"CidrIp":"10.0.0.0/8","Description":"test"}],"FuturePeer":[false,{},[]]}],"IpPermissionsEgress":[],"Tags":null}')
+        record = report.ObservedRecord(("SecurityGroups", 3), value)
+        plans = report.service_sections(record, rule.profile)
+        self.assertEqual([p.spec.id if p.spec else "other" for p in plans],
+                         ["identity", "ingress", "egress", "tags", "other"])
+        actual = {}
+        for plan in plans:
+            for field in plan.fields:
+                for path, original in report.parameter_nodes(field.value, field.path):
+                    self.assertNotIn(path, actual)
+                    actual[path] = original
+        expected = dict(report.parameter_nodes(value, record.path))
+        del expected[record.path]
+        self.assertEqual(actual.keys(), expected.keys())
+        for path, original in expected.items():
+            self.assertIs(actual[path], original)
+        good = report.section("a", "A", "あ", "X")
+        for build in (
+            lambda: report.TableSpec("X", (("a",), ("a", "b"))),
+            lambda: report.TableSpec("X", ("a",)),
+            lambda: report.SectionSpec("other", "A", "あ", ("X",)),
+            lambda: report.SectionSpec("a", "A", "", ("X",)),
+            lambda: report.SectionSpec("a", "A", "あ", ("X", "X")),
+            lambda: report.SectionSpec("a", "A", "あ", ("X",), (report.table("Y", "a"),)),
+            lambda: report.ServiceProfile("Items", (good, report.section("b", "B", "び", "X"))),
+            lambda: report.ServiceProfile("Items", (good, report.section("a", "B", "び", "Y"))),
+        ):
+            with self.assertRaises(ValueError):
+                build()
+        # The same adapter and partition work for a new service using only
+        # a profile definition; no renderer-specific condition required.
+        entry = report.Entry("fixture", service="future", operation="get_items")
+        new_rule = report.ResourcePresentation("Item", "項目", "Id", (None,), ("X",),
+                                               report.ServiceProfile("Items", (good,)), legacy=False)
+        with patch.dict(report.RESOURCE_PRESENTATIONS, {("future", "get_items"): new_rule}):
+            capture = report.service_capture({"Items": [{"Id": "i", "X": 0, "Y": None}]}, entry)
+            self.assertIsNotNone(capture)
+            plan = report.service_sections(capture.records.records[0], new_rule.profile)
+            self.assertEqual([p.spec.id if p.spec else "other" for p in plan], ["a", "other"])
+
     def test_table_only_suitable_shapes(self):
         for raw, expected in [
             ('[{"b":1,"a":true},{"a":null,"b":2}]', True),

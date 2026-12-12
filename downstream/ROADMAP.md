@@ -131,7 +131,7 @@ Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [m
 
 - [x] Decide product direction and freeze initial scope: VPC, subnets, route tables, EC2 instances, EBS and security groups (six existing ec2 APIs).
 - [x] Review and refine implementation invariants: exact-path model and profile validation, nested-row fidelity, no cross-file joins, transactional capacity-preserving fallback, complete print/search/copy and task-based acceptance.
-- [ ] Implement common shape adapters for full API envelopes and validated selected arrays; verify actual pinned scan.py behavior, exact source paths and preservation of envelope/reservation siblings. Projected/unsupported shapes remain generic.
+- [ ] Implement and integrate common shape adapters for full API envelopes and validated selected arrays. Initial bounded model and six definitions implemented; exact path/residual coverage and invalid shape checks pass focused tests. Renderer integration, captured fixture and CI acceptance pending.
 - [ ] Extend the optional declarative operation registry with reusable sections and nested tables; retain all residual fields and complete generic/raw access. Prove a new operation can reuse the contract without bespoke rendering code.
 - [ ] Implement the six profiles and deterministic fictional fixtures; prioritize actual reader tasks, including route and ingress/egress evidence, not inferred topology or defaults.
 - [ ] Verify complete typed fidelity, budget rollback, print/copy/search scope, bilingual PC/mobile UX and compatibility using existing CI; keep old regression and capacity thresholds unchanged. Review actual generated screen/PDF output against 0.2.4.

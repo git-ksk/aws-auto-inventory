@@ -434,6 +434,70 @@ class ViewLimit(ValueError):
     pass
 
 
+# Service profiles describe source paths, not executable rendering logic.
+@dataclass(frozen=True)
+class TableSpec:
+    key: str
+    columns: tuple  # ordered relative paths, one row per observed object
+
+    def __post_init__(self):
+        if not isinstance(self.key, str) or not self.key:
+            raise ValueError("Invalid table key")
+        if not isinstance(self.columns, tuple) or not self.columns or any(
+                not isinstance(path, tuple) or not path or
+                any(not isinstance(k, str) or not k for k in path)
+                for path in self.columns):
+            raise ValueError("Invalid table column path")
+        if any(a == b[:len(a)] or b == a[:len(b)]
+               for i, a in enumerate(self.columns) for b in self.columns[i+1:]):
+            raise ValueError("Duplicate or overlapping table column path")
+
+
+@dataclass(frozen=True)
+class SectionSpec:
+    id: str
+    en: str
+    ja: str
+    keys: tuple
+    tables: tuple = ()
+
+    def __post_init__(self):
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", self.id) or self.id == "other":
+            raise ValueError("Invalid or reserved section ID")
+        if not all(isinstance(label, str) and label.strip() for label in (self.en, self.ja)):
+            raise ValueError("Missing section label")
+        if not isinstance(self.keys, tuple) or not self.keys or any(
+                not isinstance(k, str) or not k for k in self.keys):
+            raise ValueError("Invalid ownership key")
+        if len(set(self.keys)) != len(self.keys):
+            raise ValueError("Duplicate ownership key")
+        if not isinstance(self.tables, tuple) or any(
+                not isinstance(table, TableSpec) or table.key not in self.keys for table in self.tables):
+            raise ValueError("Table outside owned section")
+        if len({table.key for table in self.tables}) != len(self.tables):
+            raise ValueError("Duplicate section table")
+
+    def label(self, lang):
+        return self.ja if lang == "ja" else self.en
+
+
+@dataclass(frozen=True)
+class ServiceProfile:
+    envelope_key: str
+    sections: tuple
+
+    def __post_init__(self):
+        if not isinstance(self.envelope_key, str) or not self.envelope_key:
+            raise ValueError("Invalid envelope key")
+        if not isinstance(self.sections, tuple) or not self.sections or any(
+                not isinstance(section, SectionSpec) for section in self.sections):
+            raise ValueError("Invalid sections")
+        ids = [section.id for section in self.sections]
+        keys = [key for section in self.sections for key in section.keys]
+        if len(set(ids)) != len(ids) or len(set(keys)) != len(keys):
+            raise ValueError("Duplicate section ID or ownership key")
+
+
 # Presentation definitions are optional; they never determine identity,
 # collection completeness, or which source values are retained.
 @dataclass(frozen=True)
@@ -443,8 +507,12 @@ class ResourcePresentation:
     identifier: str
     record_path: tuple
     overview: tuple
+    profile: object = None
+    legacy: bool = True
 
     def __post_init__(self):
+        if self.profile is not None and not isinstance(self.profile, ServiceProfile):
+            raise ValueError("Invalid service profile")
         path = self.record_path
         if path != (None,) and not (len(path) == 3 and path[0] is None
                                    and isinstance(path[1], str) and path[1]
@@ -461,21 +529,82 @@ class ResourcePresentation:
         return self.record_path[1] if len(self.record_path) == 3 else None
 
 
+def section(id, en, ja, keys, tables=()):
+    return SectionSpec(id, en, ja, tuple(keys.split()), tables)
+
+
+def table(key, *columns):
+    # All paths are explicit tuples; no dot splitting or wildcard matching.
+    return TableSpec(key, tuple((column,) if isinstance(column, str) else column for column in columns))
+
+
 RESOURCE_PRESENTATIONS = {
-    ("ec2", "describe_vpcs"): ResourcePresentation("VPC", "VPC", "VpcId", (None,), ("CidrBlock", "State")),
-    ("ec2", "describe_subnets"): ResourcePresentation("Subnet", "サブネット", "SubnetId", (None,), ("CidrBlock", "AvailabilityZone")),
-    ("ec2", "describe_security_groups"): ResourcePresentation("Security group", "セキュリティグループ", "GroupId", (None,), ("GroupName", "VpcId")),
-    ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size")),
-    ("ec2", "describe_instances"): ResourcePresentation("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None), ("InstanceType", "PrivateIpAddress")),
+    ("ec2", "describe_vpcs"): ResourcePresentation("VPC", "VPC", "VpcId", (None,), ("CidrBlock", "State"),
+        ServiceProfile("Vpcs", (
+            section("identity", "Identity", "基本情報", "VpcId State OwnerId IsDefault InstanceTenancy"),
+            section("addressing", "Addressing", "アドレス設定", "CidrBlock CidrBlockAssociationSet Ipv6CidrBlockAssociationSet DhcpOptionsId",
+                    (table("CidrBlockAssociationSet", "CidrBlock", "AssociationId", ("CidrBlockState", "State")),
+                     table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")))),
+            section("dns", "Observed DNS settings", "取得済みDNS設定", "EnableDnsSupport EnableDnsHostnames"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        ))),
+    ("ec2", "describe_subnets"): ResourcePresentation("Subnet", "サブネット", "SubnetId", (None,), ("CidrBlock", "AvailabilityZone"),
+        ServiceProfile("Subnets", (
+            section("identity", "Identity and placement", "基本情報・配置", "SubnetId VpcId OwnerId State AvailabilityZone AvailabilityZoneId DefaultForAz"),
+            section("addressing", "IP allocation", "IP割当", "CidrBlock AvailableIpAddressCount MapPublicIpOnLaunch AssignIpv6AddressOnCreation Ipv6Native Ipv6CidrBlockAssociationSet",
+                    (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        ))),
+    ("ec2", "describe_security_groups"): ResourcePresentation("Security group", "セキュリティグループ", "GroupId", (None,), ("GroupName", "VpcId"),
+        ServiceProfile("SecurityGroups", (
+            section("identity", "Identity", "基本情報", "GroupId GroupName VpcId OwnerId Description"),
+            section("ingress", "Inbound rules", "インバウンドルール", "IpPermissions",
+                    (table("IpPermissions", "IpProtocol", "FromPort", "ToPort", "IpRanges", "Ipv6Ranges", "UserIdGroupPairs", "PrefixListIds"),)),
+            section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
+                    (table("IpPermissionsEgress", "IpProtocol", "FromPort", "ToPort", "IpRanges", "Ipv6Ranges", "UserIdGroupPairs", "PrefixListIds"),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        ))),
+    ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size"),
+        ServiceProfile("Volumes", (
+            section("identity", "Identity and placement", "基本情報・配置", "VolumeId State AvailabilityZone CreateTime SnapshotId"),
+            section("performance", "Capacity and performance", "容量・性能", "VolumeType Size Iops Throughput MultiAttachEnabled"),
+            section("encryption", "Encryption", "暗号化", "Encrypted KmsKeyId"),
+            section("attachments", "Attachments", "アタッチメント", "Attachments",
+                    (table("Attachments", "InstanceId", "Device", "State", "DeleteOnTermination", "AttachTime"),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        ))),
+    ("ec2", "describe_instances"): ResourcePresentation("EC2 instance", "EC2インスタンス", "InstanceId", (None, "Instances", None), ("InstanceType", "PrivateIpAddress"),
+        ServiceProfile("Reservations", (
+            section("identity", "Identity and compute", "基本情報・コンピュート", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
+            section("network", "Network", "ネットワーク", "VpcId SubnetId PrivateIpAddress PublicIpAddress PrivateDnsName PublicDnsName NetworkInterfaces",
+                    (table("NetworkInterfaces", "NetworkInterfaceId", "SubnetId", "VpcId", "PrivateIpAddress", "Status"),)),
+            section("security", "Security and identity", "セキュリティ・認証", "SecurityGroups IamInstanceProfile MetadataOptions KeyName",
+                    (table("SecurityGroups", "GroupId", "GroupName"),)),
+            section("storage", "Storage", "ストレージ", "RootDeviceName RootDeviceType BlockDeviceMappings EbsOptimized",
+                    (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
+            section("operations", "Operations", "運用設定", "Monitoring HibernationOptions InstanceLifecycle"),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        ))),
     ("rds", "describe_db_instances"): ResourcePresentation("DB instance", "DBインスタンス", "DBInstanceIdentifier", (None,), ("Engine", "DBInstanceClass")),
     ("s3", "list_buckets"): ResourcePresentation("Bucket", "バケット", "Name", (None,), ("CreationDate",)),
     ("iam", "list_roles"): ResourcePresentation("IAM role", "IAMロール", "RoleName", (None,), ("Path",)),
     ("lambda", "list_functions"): ResourcePresentation("Lambda function", "Lambda関数", "FunctionName", (None,), ("Runtime", "MemorySize")),
+    ("ec2", "describe_route_tables"): ResourcePresentation("Route table", "ルートテーブル", "RouteTableId", (None,), ("VpcId",),
+        ServiceProfile("RouteTables", (
+            section("identity", "Identity", "基本情報", "RouteTableId VpcId OwnerId"),
+            section("routes", "Routes", "ルート一覧", "Routes",
+                    (table("Routes", "DestinationCidrBlock", "DestinationIpv6CidrBlock", "DestinationPrefixListId",
+                           "GatewayId", "NatGatewayId", "TransitGatewayId", "NetworkInterfaceId", "VpcPeeringConnectionId", "State", "Origin"),)),
+            section("associations", "Associations", "関連付け", "Associations PropagatingVgws",
+                    (table("Associations", "RouteTableAssociationId", "SubnetId", "GatewayId", "Main", ("AssociationState", "State")),)),
+            section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
+        )), legacy=False),
 }
 
 
-def presentation(entry):
-    return RESOURCE_PRESENTATIONS.get((entry.service, entry.operation)) if entry is not None else None
+def presentation(entry, service_aware=False):
+    rule = RESOURCE_PRESENTATIONS.get((entry.service, entry.operation)) if entry is not None else None
+    return rule if rule and (rule.legacy or service_aware) else None
 
 
 SERVICE_LABELS = {"ec2": "Amazon EC2 / VPC", "rds": "Amazon RDS",
@@ -558,6 +687,115 @@ def parameter_nodes(value, path=()):
     if container(value):
         for key, child in (value.items() if isinstance(value, dict) else enumerate(value)):
             yield from parameter_nodes(child, path + (key,))
+
+
+@dataclass(frozen=True)
+class SourceNode:
+    path: tuple
+    value: object
+    structural: bool = False
+
+
+@dataclass(frozen=True)
+class ServiceCapture:
+    records: RecordPlan
+    residuals: tuple  # exact source nodes outside resource subtrees
+
+
+@dataclass(frozen=True)
+class SectionPlan:
+    spec: object  # SectionSpec or None for other observed settings
+    fields: tuple  # SourceNode roots, referenced rather than copied
+
+
+def service_capture(value, entry):
+    """Validate exact supported shapes without altering the legacy renderer."""
+    rule = presentation(entry, service_aware=True)
+    if rule is None or rule.profile is None:
+        return None
+    # Bound the new model even when invoked directly rather than via render.
+    for count, (path, _) in enumerate(parameter_nodes(value), 1):
+        if count > MAX_RECORD_NODES or len(path) > MAX_DEPTH:
+            return None
+    prefix = ()
+    if isinstance(value, dict):
+        key = rule.profile.envelope_key
+        if key not in value:
+            return None
+        rows = value[key]
+        prefix = (key,)
+    else:
+        rows = value
+    if not isinstance(rows, list) or not rows or len(rows) > MAX_RECORD_NODES:
+        return None
+    records = []
+    wrapper = rule.wrapper_key
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict):
+            return None
+        candidates = row.get(wrapper) if wrapper is not None else [row]
+        if not isinstance(candidates, list):
+            return None
+        for j, record in enumerate(candidates):
+            if not isinstance(record, dict):
+                return None
+            ident = record.get(rule.identifier)
+            if not isinstance(ident, str) or not ident.strip():
+                return None
+            path = prefix + ((i, wrapper, j) if wrapper is not None else (i,))
+            records.append(ObservedRecord(path, record))
+            if len(records) > MAX_RECORDS:
+                return None
+    if not records:
+        return None  # explicit empty source stays generic
+    record_paths = {r.path for r in records}
+    ancestors = {path[:i] for path in record_paths for i in range(len(path))}
+    residuals = []
+
+    def outside(node, path):
+        if path in record_paths:
+            return
+        if path in ancestors:
+            residuals.append(SourceNode(path, node, True))
+            for key, child in (node.items() if isinstance(node, dict) else enumerate(node)):
+                outside(child, path + (key,))
+        else:
+            residuals.append(SourceNode(path, node))
+    outside(value, ())
+    capture = ServiceCapture(RecordPlan(tuple(records), rule.overview, wrapper), tuple(residuals))
+    # Coverage includes containers and every typed leaf exactly once; identity
+    # check is stronger than converted equality (no copied/coerced values).
+    expected = dict(parameter_nodes(value))
+    seen = {}
+    for node in capture.residuals:
+        items = ((node.path, node.value),) if node.structural else parameter_nodes(node.value, node.path)
+        for path, original in items:
+            if path in seen or path not in expected or original is not expected[path]:
+                return None
+            seen[path] = original
+    for record in capture.records.records:
+        for path, original in parameter_nodes(record.value, record.path):
+            if path in seen or path not in expected or original is not expected[path]:
+                return None
+            seen[path] = original
+    return capture if seen.keys() == expected.keys() else None
+
+
+def service_sections(record, profile):
+    """A stable ownership partition of every observed field in one record."""
+    owned = set()
+    plans = []
+    for spec in profile.sections:
+        fields = tuple(SourceNode(record.path + (key,), record.value[key])
+                       for key in spec.keys if key in record.value)
+        if fields:
+            plans.append(SectionPlan(spec, fields))
+            owned.update(node.path[-1] for node in fields)
+    rest = tuple(SourceNode(record.path + (key,), value)
+                 for key, value in record.value.items() if key not in owned)
+    if rest:
+        plans.append(SectionPlan(None, rest))
+    return tuple(plans)
 
 
 def field_path(path):

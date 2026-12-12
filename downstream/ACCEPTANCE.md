@@ -160,3 +160,19 @@ Anonymous release downloads and checksum matched exactly. Fictional eight-file
 Pages allowlist updated at 8c2a1f358c561afc16f1812a71a8ca852a33e1f4; Python
 3.14/3.9 demo generation was identical, seven publicly served files matched
 local bytes. No real inventory or credentials published, no extra workflow.
+
+
+### 0.2.5 foundation candidate (not published)
+
+Rechecked scope and frozen mixed service benchmark contract in SERVICE_VIEWS.md
+and browser/PERFORMANCE.md before implementation. Added immutable section/table
+profiles to the operation registry (six operations), bounded service_capture
+with exact root/envelope/wrapper paths, complete residual source partition
+including structural nodes and continuation tokens, and ordered service_sections
+with non-overlapping ownership. Kept 0.2.4 fallback selection unchanged, including
+the new route-table definition being invisible to the legacy resolver. Focused
+renderer tests 44/44 on Python 3.14 and 3.9, demo 4/4, all four generated demo
+reports byte-identical to 0.2.4. These tests validate only the planning model;
+nested-table rendering, actual collector-shaped demo expansion, allocation
+reservation, integrated view selection and final user-task/scale acceptance
+remain pending. No public demo or version change.
