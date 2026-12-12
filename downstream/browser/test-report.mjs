@@ -105,6 +105,24 @@ try {
           }
           await card.locator('.record-nav input').fill('10.0.0.0/8');
           assert.ok((await card.locator('.record-list tbody tr:visible').innerText()).includes('sg-first'));
+          // Direct navigation restores a record hidden by local search or
+          // a switched view without changing global file scope.
+          const secondLink=page.locator('#contents [data-record-link]').nth(1);
+          assert.ok(await secondLink.isVisible());
+          const secondId=(await secondLink.getAttribute('href')).slice(1);
+          await card.locator('[data-view=raw]').click();
+          await secondLink.focus();await page.keyboard.press('Enter');
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          assert.ok((await page.locator('#'+secondId).innerText()).includes('sg-literal'));
+          assert.equal(await card.locator('pre').isVisible(),false);
+          assert.equal(await card.locator('.record-nav input').inputValue(),'');
+          await card.locator('[data-lazy]').click();
+          await secondLink.click();
+          assert.ok(await page.locator('#'+secondId).isVisible());
+          assert.equal(await card.locator('.lazy').isVisible(),false);
+          await page.reload();
+          assert.ok(await page.locator('#'+secondId).isVisible());
+
         }
         for(const kind of ['single','organization'])for(const lang of ['en','ja']){
           await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
@@ -120,6 +138,16 @@ try {
           assert.ok((await vpc.locator('.record-detail').first().innerText()).includes('10.0.0.0/16'));
           assert.ok(await page.locator('.chapter-index').isVisible());
           assert.ok(await page.locator('.chapter:visible').count()>1);
+          assert.ok(await page.locator('.design-scope').count()>0);
+          assert.ok((await page.locator('#contents').innerText()).includes(lang==='ja'?'ネットワーク設計':'Network'));
+          await page.locator('[data-filter=operation]').selectOption('describe_route_tables');
+          for(const link of await page.locator('#contents [data-file-link]:visible').all()){
+            const n=await link.getAttribute('data-file-link');
+            assert.equal(await page.locator('#file-'+n).getAttribute('data-operation'),'describe_route_tables');
+          }
+          assert.ok(await page.locator('#contents [data-record-link]:visible').count()>0);
+          await page.locator('[data-filter=operation]').selectOption('');
+
           const sg=page.locator('article[data-operation=describe_security_groups]').first();
           const rt=page.locator('article[data-operation=describe_route_tables]').first();
           const ec2=page.locator('article[data-operation=describe_instances]').first();

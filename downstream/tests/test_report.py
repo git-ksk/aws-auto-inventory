@@ -489,6 +489,80 @@ class StructuredViewTests(unittest.TestCase):
             parser=Extract();parser.feed(doc)
             self.assertEqual(parser.values,[e.value for e in entries])
 
+    def test_document_navigation_preserves_source_identity_and_budget(self):
+        import json
+        data = {
+            "ec2-describe_instances": [{"Instances":[{"InstanceId":"i-x","Tags":[{"Key":"Name","Value":"same"}]}]}],
+            "ec2-describe_route_tables": [{"RouteTableId":"rtb-x","Routes":[{"GatewayId":"local"}]}],
+            "ec2-describe_security_groups": [{"GroupId":"sg-x"}],
+            "ec2-describe_subnets": [{"SubnetId":"subnet-x"}],
+            "ec2-describe_volumes": [{"VolumeId":"vol-x","Size":30}],
+            "ec2-describe_vpcs": [{"VpcId":"v","Tags":[{"Key":"Name","Value":"same"}]}]*2,
+            "unknown-get_items": {"Other":True},
+        }
+        for k,v in data.items():
+            self.write("us-east-1/"+k+".json",json.dumps(v))
+        entries=report.read_snapshot(self.root)
+        class NavigationExtract(Extract):
+            def __init__(self):
+                super().__init__()
+                self.ids=[]
+                self.links=[]
+                self.article_ids=[]
+            def handle_starttag(self,tag,attrs):
+                super().handle_starttag(tag,attrs)
+                a=dict(attrs)
+                if "id" in a:
+                    self.ids.append(a["id"])
+                if tag=="article":
+                    self.article_ids.append(a["id"])
+                if tag=="a" and "data-record-link" in a:
+                    self.links.append(a["href"][1:])
+        for lang in ("en","ja"):
+            doc=report.render(entries,self.root.name,lang)
+            parser=NavigationExtract();parser.feed(doc)
+            self.assertEqual(len(set(parser.ids)),len(parser.ids))
+            self.assertEqual(len(parser.links),7)
+            self.assertTrue(set(parser.links)<=set(parser.ids))
+            self.assertEqual(dict(zip(parser.article_ids,parser.values)),
+                {"file-"+str(i):e.value for i,e in enumerate(entries,1)})
+            order=[entries[int(i.split("-")[-1])-1].operation for i in parser.article_ids]
+            self.assertEqual(order[:6],["describe_vpcs","describe_subnets","describe_route_tables",
+                "describe_security_groups","describe_instances","describe_volumes"])
+            self.assertIn('class="design-scope"',doc)
+            self.assertIn('data-resource-kind="route-table"',doc)
+            self.assertIn('data-file-link="6"',doc)
+            self.assertIn('href="#record-6-1"',doc)
+            plans,n,b=report.planned_views(entries,lang,True,True)
+            baseline=[p[0] for p in plans]
+            self.assertEqual(report.design_navigation(entries,plans,lang,0,0),{})
+            self.assertEqual([p[0] for p in plans],baseline)
+            with patch.object(report,"MAX_DESIGN_LINKS",1):
+                limited=report.render(entries,self.root.name,lang)
+                self.assertLessEqual(limited.count('data-record-link href='),1)
+                self.assertIn('class="nav-limit"',limited)
+                self.assertIn('data-service-aware',limited)
+            with patch.object(report,"MAX_DESIGN_LINKS_PER_FILE",1):
+                limited=report.render(entries,self.root.name,lang)
+                self.assertNotIn('data-record-link href="#record-6-',limited)
+                self.assertIn('href="#record-6-1"',limited)
+                self.assertIn('class="nav-limit"',limited)
+
+    def test_design_navigation_same_name_across_accounts_and_scopes(self):
+        import json
+        org=self.parent/"organization-2026-01-01T12-00"
+        value=[{"VpcId":"v","Tags":[{"Key":"Name","Value":"same"}]}]
+        for account in ("000000000001","000000000002"):
+            for region in ("us-east-1","ap-northeast-1"):
+                self.write(f"{account}/2026-01-01T12-00/{region}/ec2-describe_vpcs.json",json.dumps(value),org)
+        entries=report.read_snapshot(org)
+        doc=report.render(entries,org.name,"en")
+        self.assertEqual(doc.count('class="design-scope"'),4)
+        self.assertEqual(doc.count('data-record-link href='),4)
+        for i in range(1,5):
+            self.assertIn(f'data-record-link href="#record-{i}-0"',doc)
+            self.assertIn(f'id="record-{i}-0"',doc)
+
     def test_nested_observed_instance_and_unknown_shapes(self):
         e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")
         value = report.parse(b'[{"Instances":[{"InstanceId":"i-one","State":{"Name":"running"}},{"InstanceId":"i-two","Extra":1}],"Other":true}]')

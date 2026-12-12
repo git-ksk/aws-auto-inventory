@@ -297,3 +297,22 @@ and 3.9, demo 4/4, policy and JS syntax PASS. Existing main CI 48954273048
 attempt 2 PASS after transient runner apt failure; no bypass. Integrated
 0.2.6 CI, hierarchy/direct navigation, all six refined design tables and
 actual visual acceptance remain pending. No public release.
+
+### 0.2.6 document navigation candidate
+
+Initial taxonomy candidate 1edb9da passed exact hosted CI 48969237079.
+Plan released 0.2.5 views in original input order before optional navigation
+upgrades; retain bounded derived markup, not a parsed snapshot. Reserve
+accepted service and generic views before charging conservative scope/header
+overhead and complete per-file direct link lists to existing budgets.
+Display order is scope/domain/kind; source article IDs and record ordinals
+remain unchanged. Stable-ID file filtering and direct record restoration
+handle hidden local selections and raw/lazy switches. Use generic
+navigation for non-upgraded files; over-limit link lists use existing
+paginated record list. Added tests for ordering, same-name/ID isolation,
+budget rollback, link limits, source fidelity by stable file ID and browser
+navigation. Demo and Moto tests compare complete source mapping rather
+than requiring filename display order. Focused 54/54 both Python versions,
+demo 4/4, workflow policy and JS syntax PASS. Hosted exact-head CI,
+independent scoped review and actual visual/task/PDF acceptance pending.
+No release.

@@ -40,8 +40,11 @@ class ReportValues(HTMLParser):
         super().__init__()
         self.in_pre = False
         self.values = []
+        self.article_ids = []
 
     def handle_starttag(self, tag, attrs):
+        if tag == "article":
+            self.article_ids.append(dict(attrs).get("id"))
         if tag == "pre":
             self.in_pre = True
             self.values.append("")
@@ -115,7 +118,11 @@ class ScannerIntegration(unittest.TestCase):
         parser = ReportValues()
         parser.feed(self.html.read_text(encoding="utf-8"))
         expected = [report.parse(p.read_bytes()) for p in files]
-        self.assertEqual([report.parse(v.encode()) for v in parser.values], expected)
+        self.assertEqual(len(parser.article_ids), len(expected))
+        self.assertEqual(len(parser.values), len(expected))
+        self.assertEqual(len(set(parser.article_ids)), len(expected))
+        self.assertEqual(dict(zip(parser.article_ids, (report.parse(v.encode()) for v in parser.values))),
+                         {"file-"+str(i):v for i,v in enumerate(expected,1)})
         self.assertNotIn("describe_addresses.json", [p.name.split("-", 1)[-1] for p in files])
         self.assertFalse(any("does_not_exist" in p.name or "get_bucket_location" in p.name for p in files))
         self.assertTrue(any("describe_subnets" in p.name for p in files))
