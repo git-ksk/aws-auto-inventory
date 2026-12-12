@@ -117,8 +117,17 @@ try {
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),15);
           await volumes.locator('.record-list tbody tr:visible a').last().click();
           assert.match(await volumes.locator('.record-detail:visible').innerText(),/064/);
-          await volumes.locator('.record-nav input').fill('000');
+          // Reproduce the CI race deterministically: click and search within one
+          // event turn, then drain navigation events before checking the result.
+          await volumes.evaluate(c=>{
+            const links=[...c.querySelectorAll('.record-list tbody a')];
+            links[63].click();
+            const input=c.querySelector('.record-nav input');
+            input.value='000';input.dispatchEvent(new Event('input',{bubbles:true}));
+          });
+          await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
+          assert.equal(await volumes.locator('.record-nav input').inputValue(),'000');
           assert.match(await volumes.locator('.record-detail:visible').innerText(),/000/);
           await volumes.locator('.record-nav input').fill('no-match-unique');
           assert.equal(await volumes.locator('.record-detail:visible').count(),0);

@@ -400,7 +400,14 @@ function setupRecords(c){
  status.textContent=matches.length?(offset+1)+'–'+Math.min(offset+25,matches.length)+' / '+matches.length:(ja?'該当なし':'No matches');}
  function find(){const term=input.value.toLowerCase();matches=rows.map((r,i)=>i).filter(i=>!term||rows[i].textContent.toLowerCase().includes(term)||details[i].textContent.toLowerCase().includes(term));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
  function restoreHash(){const i=details.findIndex(d=>'#'+d.id===location.hash);if(i<0)return;if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();}
- for(const [i,r] of rows.entries())r.querySelector('a').addEventListener('click',()=>show(i));
+ // Handle ordinary record navigation synchronously: native anchor hashchange
+ // arrives later and can otherwise undo a subsequent record search.
+ for(const [i,r] of rows.entries())r.querySelector('a').addEventListener('click',e=>{
+  if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();show(i);
+  const hash='#'+details[i].id;if(location.hash!==hash)history.pushState(null,'',hash);
+  details[i].scrollIntoView({block:'start'});
+ });
  input.addEventListener('input',find);prev.onclick=()=>{offset=Math.max(0,offset-25);page()};next.onclick=()=>{offset+=25;page()};
  nav.hidden=false;show(0);page();restoreHash();window.addEventListener('hashchange',restoreHash);
 }
