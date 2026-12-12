@@ -117,6 +117,11 @@ try {
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),15);
           await volumes.locator('.record-list tbody tr:visible a').last().click();
           assert.match(await volumes.locator('.record-detail:visible').innerText(),/064/);
+          await volumes.locator('.record-nav input').fill('000');
+          assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
+          await volumes.locator('.record-nav input').fill('');
+          await volumes.locator('[data-next]').click();
+          await volumes.locator('[data-next]').click();
           // Reproduce the CI race deterministically: click and search within one
           // event turn, then drain navigation events before checking the result.
           await volumes.evaluate(c=>{
@@ -132,10 +137,17 @@ try {
           await volumes.locator('.record-nav input').fill('no-match-unique');
           assert.equal(await volumes.locator('.record-detail:visible').count(),0);
           await page.emulateMedia({media:'print'});
-          assert.equal(await volumes.locator('.record-detail:visible').count(),65);
+          assert.equal(await volumes.locator('.compact[data-complete-matrix] tbody tr:visible').count(),65);
+          assert.equal(await volumes.locator('.record-detail:visible').count(),0);
           assert.equal(await volumes.locator('.record-list').isVisible(),false);
           assert.equal(await volumes.locator('pre').isVisible(),false);
           await page.emulateMedia({media:'screen'});
+          await page.locator('#print-details').check();
+          await page.emulateMedia({media:'print'});
+          assert.equal(await volumes.locator('.record-detail:visible').count(),65);
+          assert.equal(await volumes.locator('.compact').isVisible(),false);
+          await page.emulateMedia({media:'screen'});
+          await page.locator('#print-details').uncheck();
           await volumes.locator('.record-nav input').fill('');
           assert.equal(await volumes.locator('.record-detail:visible').count(),1);
           const path=vpc.locator('.sheet .field-path').first();

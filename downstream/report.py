@@ -59,6 +59,7 @@ class Entry:
     error: str = ""
     metadata: bool = False
     view_nodes: int = 0
+    record_shape: bool = False
 
 
 def pairs(items):
@@ -246,7 +247,12 @@ def read_snapshot(root):
                         if len(raw) > MAX_FILE:
                             e.error = "Input file byte limit exceeded"
                         else:
-                            e.value, e.view_nodes = pretty(parse(raw), with_node_count=True, count_limit=MAX_RECORD_NODES if (e.service, e.operation) in RESOURCE_LABELS else MAX_VIEW_NODES)
+                            value = parse(raw)
+                            try:
+                                e.record_shape = bool(resource_records(value, e))
+                                e.value, e.view_nodes = pretty(value, with_node_count=True, count_limit=MAX_RECORD_NODES if e.record_shape else MAX_VIEW_NODES)
+                            finally:
+                                del value
                             rendered += len(esc(e.value))
                             if rendered > MAX_RENDERED:
                                 raise InvalidSnapshot("Snapshot rendered size limit exceeded")
@@ -276,9 +282,9 @@ STYLE = """*{box-sizing:border-box}body{font:16px system-ui,sans-serif;max-width
 
 VIEW_LABELS = {
     "en": ("Parameters", "Compact table", "Raw JSON", "Structured view unavailable within display limits; complete JSON shown.",
-           "Print uses complete parameter sheets where available; other results use complete raw JSON.", "object", "array", "Root value", "View"),
+           "Print uses complete matrices or parameter sheets where available; otherwise complete raw JSON.", "object", "array", "Root value", "View"),
     "ja": ("設定項目", "一覧表", "元のJSON", "表示上限のため構造化表示を省略し、完全なJSONを表示しています。",
-           "印刷は完全な設定項目表を使用し、表の生成上限を超えた結果は完全な元のJSONを使用します。", "オブジェクト", "配列", "ルート値", "表示形式"),
+           "印刷は全設定項目の一覧表または個別設定表を使用し、上限を超えた結果は完全な元のJSONを使用します。", "オブジェクト", "配列", "ルート値", "表示形式"),
 }
 
 SCOPE_SCRIPT = r"""function scope(){const shown=cards.filter(c=>!c.hidden),diagnostics=shown.filter(c=>c.classList.contains('error')).length;
@@ -315,6 +321,7 @@ STYLE += """body.enhanced:not(.technical) .field-path{display:none}.record-title
 STYLE += """body.enhanced:not(.technical) .technical-wrapper{display:none}.record-title .field-path{white-space:pre-wrap}.record-title .field-path code{font-size:inherit}.record-list thead th:first-child{width:48%}.record-list td{white-space:pre-wrap}.record-list a{overflow-wrap:anywhere}.controls input[type=search]{width:min(22rem,100%)}@media print{.technical-wrapper{display:block!important}.print-record-heading th{font-size:9pt;text-align:left;white-space:pre-wrap}.record-title{break-after:avoid}.sheet{break-inside:auto}.sheet td{overflow-wrap:anywhere}}"""
 STYLE += """body{max-width:1480px}.report-layout{display:grid;grid-template-columns:minmax(13rem,20%) minmax(0,1fr);gap:1.2rem;align-items:start}.report-layout main{min-width:0}.chapter-index{position:sticky;top:.75rem;max-height:calc(100vh - 1.5rem);overflow:auto;margin:0;align-self:start}.chapter-index ul{columns:1;padding-left:1rem}.chapter-index>ul{list-style:none;padding:0}.chapter-index>ul>li{border-bottom:1px solid #d9e2ea;padding:.5rem 0}.chapter-index a{text-decoration:none;display:block;color:#264e70}.chapter-index a:hover{text-decoration:underline}.chapter-index details{margin-top:.3rem;font-size:.82rem}.chapter-index details summary{font-size:.82rem;font-weight:500}.chapter-index details a{font-size:.8rem}.chapter:first-child{margin-top:0}.report-layout article{scroll-margin-top:1rem}.chapter{scroll-margin-top:1rem}@media(max-width:900px){.report-layout{display:block}.chapter-index{position:static;max-height:15rem;margin:1rem 0}.chapter:first-child{margin-top:1rem}}@media print{.report-layout{display:block}.report-layout main{display:block}.chapter-index{display:none!important}body{max-width:none}}"""
 STYLE += """.print-source{display:block;font-weight:400;font-size:8pt;overflow-wrap:anywhere;white-space:pre-wrap}@media print{header{padding:.5rem .7rem;margin:0 0 .5rem}header p{margin:.3rem 0;font-size:9pt}header h1{font-size:19pt}article{padding:.5rem;margin:.4rem 0;border-radius:0}.record-detail>.record-title,.generic-record>.record-title,.source-wrapper>.record-title{display:none!important}[data-print-short]{break-inside:avoid;page-break-inside:avoid}.print-record-heading th{background:#e7edf3!important}.sheet .print-record-heading th{border:1px solid #bac9d5}.sheet{margin:.4rem 0 .8rem}.sheet tr{break-inside:avoid}.sheet tr.long-value,.sheet td{break-inside:auto}.sheet .field-key{font-size:8pt}body.enhanced:not(.technical) .sheet .field-path{display:none!important}.sheet .group{break-after:avoid}}"""
+STYLE += """.matrix-heading th{background:#e7edf3;color:#183b56}.compact[data-complete-matrix] table{table-layout:fixed;font-size:.85rem}.compact[data-complete-matrix] td code{overflow-wrap:anywhere;white-space:pre-wrap}.compact[data-complete-matrix] thead tr:last-child th:first-child{width:3rem}@media print{body:not(.print-details) article:has(>.compact[data-complete-matrix])>.structured{display:none!important}body:not(.print-details) article>.compact[data-complete-matrix]{display:block!important}.compact[data-complete-matrix] .table-scroll{overflow:visible}.compact[data-complete-matrix] thead{display:table-header-group}.compact[data-complete-matrix] tr{break-inside:avoid}.compact[data-complete-matrix] code{font-size:8pt}.compact[data-complete-matrix] td,.compact[data-complete-matrix] th{padding:.22rem}.compact[data-complete-matrix] thead th{background:#e7edf3!important}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -400,16 +407,14 @@ function setupRecords(c){
  status.textContent=matches.length?(offset+1)+'–'+Math.min(offset+25,matches.length)+' / '+matches.length:(ja?'該当なし':'No matches');}
  function find(){const term=input.value.toLowerCase();matches=rows.map((r,i)=>i).filter(i=>!term||rows[i].textContent.toLowerCase().includes(term)||details[i].textContent.toLowerCase().includes(term));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
  function restoreHash(){const i=details.findIndex(d=>'#'+d.id===location.hash);if(i<0)return;if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();}
- // Handle ordinary record navigation synchronously: native anchor hashchange
- // arrives later and can otherwise undo a subsequent record search.
+ // Screen selection is local state, not browser navigation. The href
+ // remains usable for copied links, new tabs, and no-JS documents.
  for(const [i,r] of rows.entries())r.querySelector('a').addEventListener('click',e=>{
-  if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
-  e.preventDefault();show(i);
-  const hash='#'+details[i].id;if(location.hash!==hash)history.pushState(null,'',hash);
-  details[i].scrollIntoView({block:'start'});
+  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();show(i);details[i].scrollIntoView({block:'start'});
  });
  input.addEventListener('input',find);prev.onclick=()=>{offset=Math.max(0,offset-25);page()};next.onclick=()=>{offset+=25;page()};
- nav.hidden=false;show(0);page();restoreHash();window.addEventListener('hashchange',restoreHash);
+ nav.hidden=false;show(0);page();restoreHash();
 }
 for(const c of cards){
  setupRecords(c);
@@ -418,7 +423,7 @@ for(const c of cards){
  const lazy=c.querySelector('button[data-lazy]');if(lazy){lazy.hidden=false;lazy.addEventListener('click',()=>startLazy(c,lazy));}
 }
 function showRaw(b){const c=b.parentElement;if(active&&active.c===c)closeLazy();choose(c,'raw');}
-document.body.classList.add('enhanced');document.querySelector('#technical').addEventListener('change',e=>document.body.classList.toggle('technical',e.target.checked));document.querySelector('#reset').addEventListener('click',()=>{q.value='';filters.forEach(f=>f.value='');apply();q.focus()});document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
+document.body.classList.add('enhanced');document.querySelector('#print-details').addEventListener('change',e=>document.body.classList.toggle('print-details',e.target.checked));document.querySelector('#technical').addEventListener('change',e=>document.body.classList.toggle('technical',e.target.checked));document.querySelector('#reset').addEventListener('click',()=>{q.value='';filters.forEach(f=>f.value='');apply();q.focus()});document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
 """ + COPY_SCRIPT + "})();"
 
 
@@ -468,19 +473,40 @@ OVERVIEW_FIELDS = {
 }
 
 
+def complete_matrix(value, maximum=MAX_RECORDS):
+    if not isinstance(value, list) or not 2 <= len(value) <= maximum:
+        return False
+    if not all(isinstance(row, dict) and row for row in value):
+        return False
+    keys = list(value[0])
+    return (len(keys) <= 6 and all(len(json_string(k)) <= 80 for k in keys)
+            and all(set(row) == set(keys) and all(
+                not isinstance(v, (list, dict)) and len(pretty(v)) <= 80
+                for v in row.values()) for row in value))
+
+
 def resource_records(value, entry):
     """Only explicitly recognized shapes; preserve wrappers separately."""
-    if entry is None or (entry.service, entry.operation) not in RESOURCE_LABELS:
+    if entry is None:
+        return None
+    if (entry.service, entry.operation) not in RESOURCE_LABELS:
+        # No guessed IDs for unknown APIs. Only complete homogeneous scalar
+        # arrays get the larger record-list budget.
+        if complete_matrix(value, MAX_RECORDS) and len(value) >= 10:
+            return [(v, (i,)) for i, v in enumerate(value)]
         return None
     if not isinstance(value, list) or not value or not all(isinstance(v, dict) for v in value):
         return None
     if (entry.service, entry.operation) == ("ec2", "describe_instances"):
         if not all(isinstance(v.get("Instances"), list) and all(isinstance(x, dict) for x in v["Instances"]) for v in value):
             return None
-        records = [(x, (i, "Instances", j)) for i, v in enumerate(value) for j, x in enumerate(v["Instances"])]
-        if not records:
+        count = sum(len(v["Instances"]) for v in value)
+        if not 1 <= count <= MAX_RECORDS:
             return None
+        records = [(x, (i, "Instances", j)) for i, v in enumerate(value) for j, x in enumerate(v["Instances"])]
     else:
+        if len(value) > MAX_RECORDS:
+            return None
         records = [(v, (i,)) for i, v in enumerate(value)]
     return records if len(records) <= MAX_RECORDS else None
 
@@ -590,21 +616,21 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
     emit('<section class="structured" data-view-panel="parameters">')
     records = resource_records(value, entry)
     if records:
-        fields = OVERVIEW_FIELDS[(entry.service, entry.operation)]
+        fields = OVERVIEW_FIELDS.get((entry.service, entry.operation), tuple(records[0][0])[:2])
         nested = (entry.service, entry.operation) == ("ec2", "describe_instances")
         emit(f'<div class="record-list"><h3>{("取得レコード一覧" if ja else "Observed records")} · {len(records)}</h3>')
         emit(f'<p class="record-count">{("一覧内検索・ページ切替は画面のみ。印刷は選択中の入力ファイル全体。" if ja else "List search and pagination are screen-only. Print includes all records of selected input files.")}</p>')
         emit(f'<div class="record-nav" hidden><label>{("一覧内検索" if ja else "Search records")}<input type="search"></label><button type="button" data-prev>{("前へ" if ja else "Previous")}</button><span role="status"></span><button type="button" data-next>{("次へ" if ja else "Next")}</button></div>')
         emit(f'<table><thead><tr><th scope="col">{("識別子・レコード" if ja else "Identifier / record")}</th>')
         for key in fields:
-            emit(f'<th scope="col">{esc(FIELD_JA.get(key, key) if ja else key)}</th>')
+            emit(f'<th scope="col">{esc(FIELD_JA.get(key, key) if ja and (entry.service, entry.operation) in RESOURCE_LABELS else key)}</th>')
         emit('</tr></thead><tbody>')
         for i, (v, path) in enumerate(records):
             charge()
             emit(f'<tr><th scope="row"><a href="#record-{article_id}-{i}">{record_heading(v, path, i+1)}</a></th>')
             for key in fields:
                 if key not in v:
-                    cell = "未取得" if ja else "Not present"
+                    cell = "キーなし" if ja else "Not present"
                 elif isinstance(v[key], (dict, list)) or len(pretty(v[key])) > 120:
                     cell = "詳細参照" if ja else "See detail"
                 else:
@@ -668,20 +694,32 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
     emit('</section>')
     # A table is optional. Its eligibility is structural, never service-specific.
     table = False
-    if isinstance(value, list) and 2 <= len(value) <= 30 and all(isinstance(x, dict) and x for x in value):
+    if complete_matrix(value, MAX_RECORDS if records else 30):
         keys = list(value[0])
-        table = (len(keys) <= 6 and all(len(json_string(k)) <= 80 for k in keys)
-                 and all(set(row) == set(keys) and all(not isinstance(v, (list, dict)) and len(pretty(v)) <= 80 for v in row.values()) for row in value))
+        table = True
         if table:
             checkpoint = len(fragments), nodes, size
             try:
-                emit('<section class="compact" data-view-panel="table" hidden><div class="table-scroll"><table><thead><tr>')
+                dense = bool(records and len(value) >= 10)
+                attr = ' data-complete-matrix' if dense else ""
+                emit(f'<section class="compact" data-view-panel="table"{attr} hidden><div class="table-scroll"><table><thead>')
+                if dense:
+                    caption = ("全設定項目一覧" if ja else "Complete parameter matrix")
+                    source = entry.path if entry else ""
+                    emit(f'<tr class="matrix-heading"><th colspan="{len(keys)+1}">{caption} · {len(value)}<small class="print-source">{esc(source)}</small></th></tr>')
+                emit('<tr>')
+                if dense:
+                    charge()
+                    emit('<th scope="col">#</th>')
                 for key in keys:
                     charge()
                     emit(f'<th scope="col"><code>{esc(json_string(key))}</code></th>')
                 emit('</tr></thead><tbody>')
-                for row in value:
+                for i, row in enumerate(value, 1):
                     emit('<tr>')
+                    if dense:
+                        charge()
+                        emit(f'<th scope="row">{i}</th>')
                     for key in keys:
                         charge()
                         emit(f'<td><code>{literal(row[key])}</code></td>')
@@ -739,7 +777,7 @@ def _render(entries, root_name, lang, allow_structured):
         for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
             append(f'<option value="{esc(val)}">{esc(unknown if val == "~unknown" else val)}</option>')
         append('</select></label>')
-    append(f'<label><input id="technical" type="checkbox">{("技術情報を表示" if lang == "ja" else "Show technical paths")}</label><button id="reset" type="button">{("絞り込み解除" if lang == "ja" else "Reset filters")}</button></div></header>')
+    append(f'<label><input id="technical" type="checkbox">{("技術情報を表示" if lang == "ja" else "Show technical paths")}</label><label><input id="print-details" type="checkbox">{("印刷は個別設定表" if lang == "ja" else "Print individual sheets")}</label><button id="reset" type="button">{("絞り込み解除" if lang == "ja" else "Reset filters")}</button></div></header>')
     append(f'<p id="no-results" class="no-results" role="status" hidden>{("一致する入力ファイルがありません。" if lang == "ja" else "No matching input files.")}</p>')
     if not entries:
         append(f'<p>{esc(empty)}</p>')
@@ -786,7 +824,7 @@ def _render(entries, root_name, lang, allow_structured):
             append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
         else:
             view = None
-            record_api = (e.service, e.operation) in RESOURCE_LABELS
+            record_api = e.record_shape
             per_nodes = max(MAX_VIEW_NODES, MAX_RECORD_NODES) if record_api else MAX_VIEW_NODES
             per_bytes = max(MAX_VIEW_BYTES, MAX_RECORD_BYTES) if record_api else MAX_VIEW_BYTES
             if (allow_structured

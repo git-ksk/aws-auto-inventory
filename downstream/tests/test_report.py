@@ -480,6 +480,32 @@ class StructuredViewTests(unittest.TestCase):
         with patch.object(report, "MAX_VIEW_TOTAL_NODES", 390):
             self.assertIn("data-lazy hidden", report.render(entries, self.root.name, "en"))
 
+    def test_generic_complete_matrix_preserves_all_columns_and_types(self):
+        import json
+        data = [{"Name": "same", "Size": i, "flag": False, "text": "false",
+                 "empty": None} for i in range(65)]
+        self.write("us-east-1/new-service-get_resources.json", json.dumps(data))
+        entries = report.read_snapshot(self.root)
+        self.assertTrue(entries[0].record_shape)
+        self.assertEqual(entries[0].view_nodes, 391)
+        doc = report.render(entries, self.root.name, "ja")
+        self.assertIn("data-complete-matrix", doc)
+        self.assertIn("レコード 65", doc)
+        self.assertNotIn("レコード 65 ·", doc)
+        matrix = doc.split('<section class="compact"')[1].split("</section>")[0]
+        self.assertEqual(matrix.count('<th scope="row">'), 65)
+        self.assertEqual(matrix.count("<td>"), 65 * 5)
+        self.assertIn('>false</code>', matrix)
+        self.assertIn('>&quot;false&quot;</code>', matrix)
+        self.assertIn('>null</code>', matrix)
+        self.assertIn('&quot;Size&quot;', matrix)
+        parser = Extract()
+        parser.feed(doc)
+        self.assertEqual(parser.values, [entries[0].value])
+        for v in ([{"x": 1}, {"x": None, "y": 2}], [{"x": []}] * 65,
+                  [{"x": "x" * 81}] * 65, [{"x": 1}] * 251):
+            self.assertFalse(report.complete_matrix(report.parse(json.dumps(v).encode())))
+
     def test_nested_records_preserve_wrappers_unique_ordinals(self):
         value = report.parse(b'[{"Instances":[{"InstanceId":"dup","State":{"Name":"running"}}],"ReservationId":"r-one"},{"Instances":[],"OwnerId":"000000000001"},{"Instances":[{"InstanceId":"dup","State":{"Name":"stopped"}}]}]')
         e = report.Entry("us-east-1/ec2-describe_instances.json", service="ec2", operation="describe_instances")
