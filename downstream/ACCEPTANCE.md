@@ -160,3 +160,109 @@ Anonymous release downloads and checksum matched exactly. Fictional eight-file
 Pages allowlist updated at 8c2a1f358c561afc16f1812a71a8ca852a33e1f4; Python
 3.14/3.9 demo generation was identical, seven publicly served files matched
 local bytes. No real inventory or credentials published, no extra workflow.
+
+
+### 0.2.5 foundation candidate (not published)
+
+Rechecked scope and frozen mixed service benchmark contract in SERVICE_VIEWS.md
+and browser/PERFORMANCE.md before implementation. Added immutable section/table
+profiles to the operation registry (six operations), bounded service_capture
+with exact root/envelope/wrapper paths, complete residual source partition
+including structural nodes and continuation tokens, and ordered service_sections
+with non-overlapping ownership. Kept 0.2.4 fallback selection unchanged, including
+the new route-table definition being invisible to the legacy resolver. Focused
+renderer tests 44/44 on Python 3.14 and 3.9, demo 4/4, all four generated demo
+reports byte-identical to 0.2.4. These tests validate only the planning model;
+nested-table rendering, actual collector-shaped demo expansion, allocation
+reservation, integrated view selection and final user-task/scale acceptance
+remain pending. No public demo or version change.
+
+
+### 0.2.5 integrated service-view candidate (not published)
+
+Six optional service-aware profiles now use the shared record/list/section
+renderer and nested tables. Legacy allocation is reserved before optional
+enhancement, existing complete matrices are retained, and the complete
+generic tree is available on demand without duplicating static records.
+Actual emitted HTML leaf-path/literal equality verified for synthetic
+SG envelope, nested peers, residuals, hostile input, duplicate tags and
+continuation token. Forced aggregate-budget boundary preserves later generic
+views. Python renderer 46/46 on 3.14 and 3.9; demo 4/4; workflow policy 4/4.
+Mixed 96-file fixture produces 48 enhanced and 48 generic static complete
+views (1,612,574 bytes, 432 ms local preliminary generation including reading).
+Canonical hosted CI now includes the mixed workload without changing limits
+or adding a workflow. These preliminary figures are not full browser or RSS
+acceptance. Same-input 0.2.4/0.2.5 HTML previews were generated, but targeted
+visual Pueue job 75 was stopped before launching browsers by Resource Guard
+(exit 75, sustained high load). No bypass. Human visual comparison, actual
+PDF inspection, integrated browser results and final acceptance remain
+pending. No release or public-demo replacement.
+
+### 0.2.5 semantic cross-review (candidate)
+
+Official API references checked for all six profile operations and guardrails
+for later RDS/S3/IAM/Lambda profiles recorded in SERVICE_VIEWS.md. Corrected
+direction-specific peer column labels and ambiguous port-only headings via
+validated reusable grouped columns. Route destination/target/state/origin
+are separate groups, including alternate observed targets. Added scoped
+semantic labels for VPC/subnet/EC2/EBS, no inference of public reachability,
+effective permissions or defaults. Focused renderer test count 47; both
+Python versions passed. Prior exact 166bc56 hosted CI passed, but its actual
+visual review was not accepted (PR #40 comment 7645983006). New grouped
+columns require fresh CI, responsive layout and actual print/visual
+inspection; this is not a release or final acceptance.
+
+### 0.2.5 independent review remediation (candidate)
+
+Addressed Astra Medium M1-M3 and L1-L2 from exact 5b2b632 review:
+operation/path-scoped vocabulary (including neutral unknown residuals),
+precise missing recognized-field markers, leaf-level observed search terms,
+correct return button, and bounded fallback notices. Semantic registry is
+keyed by (service, operation); synthetic future operation renders through
+the shared code. Added grouped cell, unknown field, mixed protocol, and
+budget/fallback tests plus bilingual browser search, print leaf-path/value
+and no-JS assertions. Reflow nested table rows on narrow screens using the
+same DOM, improve column proportions and concise hierarchical keys, and keep
+ordinary short print rules together. Focused 49/49 tests on Python 3.14 and
+3.9, demo 4/4, workflow policy check and JS syntax passed. Full hosted CI,
+targeted visual job 89 and independent limited re-review remain pending.
+No release approval or final acceptance.
+
+### 0.2.5 final scoped functional and visual acceptance (candidate)
+
+Exact runtime candidate fd1eccce3931f75b5608dd11a8b5c8b12c973c66:
+[CI 48945313937](https://github.com/git-ksk/aws-auto-inventory/actions/runs/48945313937)
+all steps PASS: downstream 74, minimum Python 50, Moto 2, pinned dependencies,
+standalone distribution, Chromium/WebKit, bilingual print leaf/path equality,
+no-JS six enhanced sheets, all three fixed performance gates and A4 dense/detail
+3/22 pages. The earlier 2d8a127 failed quoted-string search case was repaired
+by decoding only marked JSON strings for an additional search term; original
+lexical JSON and numbers unchanged.
+
+Independent Codex GPT-6.3 Astra Medium final restricted review: ACCEPT;
+all five original findings closed across recorded reviews. See PR #40
+[review record](https://github.com/git-ksk/aws-auto-inventory/pull/40#issuecomment-7646995725).
+No new material regression identified in the reviewed delta.
+
+Actual visual jobs 97 and 100 completed; sampled comparison of SG, route and
+EC2 desktop/mobile against 0.2.4, and both pages of actual SG A4 PDF inspected.
+Three pages reduced to two; all ten sampled values verified in extracted
+PDF text, typical rules no longer split and narrow nested tables stack
+vertically. Final fd1eccce targeted job 106 on the same expanded single-account
+fixture: both engines, both languages, 1280/390 widths, six operations each
+(48/48 candidate and 48/48 baseline). Open chapter disclosure, activate
+file link from contents using keyboard Enter, locate expected values in
+visible parameters; explicit raw view only for VPC unknown-field source task
+and return to parameters. Observed VPC/subnet/route references inspected in
+their own files, not inferred joins. Actual Japanese desktop and English
+mobile screenshots for all six generated; VPC/subnet/EBS screenshots
+inspected in this turn plus preceding SG/route/EC2 review. Both versions
+provide access to the expected values; candidate groups named sections and
+directional columns, improving scanability rather than reducing navigation
+steps. Some redundant headings, technical labels and whitespace remain.
+Same-input 96-file comparison (job 106) recorded in browser/PERFORMANCE.md;
+all 96 complete views retained and hosted gates passed. No exhaustive visual
+certification, live AWS, CloudShell or physical printing; inherited upstream
+dependency alerts remain separately tracked. No new runtime dependencies or
+workflows. Scoped ACCEPT on reviewed runtime; final documentation-only
+candidate CI and explicit publication approval required before release.

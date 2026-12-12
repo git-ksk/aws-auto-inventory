@@ -35,7 +35,7 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("downstream-ci.yml", "      - name: Run offline browser E2E and performance gates\n", "      - name: Run offline browser E2E and performance gates\n        continue-on-error: true\n"),
             ("downstream-ci.yml", "runs-on: ubuntu-24.04", "runs-on: self-hosted"),
             ("downstream-ci.yml", "  pull_request:\n    branches: [main]", "  pull_request:\n    branches: [other]"),
-            ("downstream-ci.yml", "run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 65", "run: echo skipped"),
+            ("downstream-ci.yml", "run: python3 downstream/tools/run_unittest.py downstream/tests --minimum 74", "run: echo skipped"),
             ("downstream-ci.yml", "  workflow-policy:", "  renamed-policy:"),
             ("downstream-ci.yml", "      - name: Audit locked test dependencies (fail closed)\n", "      - name: Audit locked test dependencies (fail closed)\n        if: false\n"),
             ("downstream-ci.yml", "      - name: Build and verify standalone distribution\n", "      - name: Build and verify standalone distribution\n        if: false\n"),
@@ -61,7 +61,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         scripts = json.loads((ROOT / "downstream/browser/package.json").read_text(encoding="utf-8"))["scripts"]
         self.assertEqual(scripts["test"], "node test-report.mjs")
         self.assertEqual(scripts["benchmark"], "node benchmark.mjs")
-        self.assertEqual(scripts["ci"], "npm test && npm run benchmark && npm run benchmark -- --structured")
+        self.assertEqual(scripts["ci"], "npm test && npm run benchmark && npm run benchmark -- --structured && npm run benchmark -- --mixed-service")
         workflow = (ROOT / ".github/workflows/downstream-ci.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count("run: env -u REPORT_BROWSER npm run ci"), 1)
 

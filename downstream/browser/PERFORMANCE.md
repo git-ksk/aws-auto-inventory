@@ -48,3 +48,41 @@ Versions: Chromium 159.0.8154.6, WebKit 27.2. Both fixtures matched exactly one 
 ## Remediation rerun
 
 Existing gates unchanged; additional lazy expansion gate <=3 s specified in STRUCTURED_VIEWS.md before execution. Baseline input 5,859,080 bytes, output 13,971,437 bytes, generation 2,121 ms, Python peak RSS 133,300,224 bytes. Chromium open/search/reset 1,729/91/1,636 ms, lazy first record 668 ms; WebKit 1,377/98/878 ms, lazy first record 137 ms. First/last record and only one active lazy tree verified. Structured fixture input 132,204 bytes, output 839,964 bytes, generation 126 ms, Python peak RSS 30,801,920 bytes; Chromium open/search/reset 97/43/72 ms; WebKit 221/47/160 ms; all 200 structured views. All gates passed, same Mac/browser versions, synthetic data only.
+
+## 0.2.5 mixed service-view gate (predeclared; executed)
+
+Reuse benchmark.mjs and its existing thresholds; add a mixed-service mode
+to the same npm run ci entry point, not a separate workflow. Synthetic
+Organizations: 4 fictional accounts, 2 scan regions per account, all 6
+profile operations once per account/region (48 eligible files, 3 records
+per file, 144 observed records), 48 unrelated small generic API files.
+Alternate full response envelopes and selected arrays; include representative
+route destinations/targets, SG peer kinds, EC2 reservation/interface data,
+EBS attachments, nested unknown fields and envelope siblings. The fixture
+must fit the existing 24,000-node/8 MiB shared derived limits without
+relaxing them. Require 48 complete service-aware views, 48 complete generic
+views, 96 source files, exactly one global search match and accessible
+record/detail, print and raw source; no fallback for these ordinary shapes.
+Compare same inputs with 0.2.4 (baseline source and measurement recorded in
+acceptance evidence); a profile cannot consume another file's baseline
+allocation. Also retain the existing two benchmark fixtures and 250-volume
+boundary and targeted forced-budget rollback tests. Gates unchanged:
+generation <= 15 s, output <= 40 MiB, load <= 20 s, search/reset <= 3 s,
+Python peak RSS <= 512 MiB, both engines. Measured acceptance follows.
+
+### Exact fd1eccce hosted CI (48945313937)
+
+| Fixture | Generation ms | HTML bytes | Python peak RSS bytes | Chromium open/search/reset ms | WebKit open/search/reset ms |
+| --- | ---: | ---: | ---: | --- | --- |
+| Baseline 1000 files | 1261 | 14123276 | 97300480 | 2847/87/2245 | 1496/104/933 |
+| Structured 200 files | 149 | 1319998 | 36179968 | 480/70/165 | 438/65/261 |
+| Mixed 96 files | 262 | 1846304 | 34213888 | 485/59/107 | 387/54/159 |
+
+All fixed gates passed. Mixed: 48 enhanced + 48 generic views. Guarded local
+same-input comparison on Mac (job 106; one targeted run, not a statistically
+controlled benchmark or a substitute for hosted CI): 0.2.4 vs fd1eccce,
+96 static complete files both; generation 147 vs 286 ms, bytes 1217042 vs
+1846304, RSS 33308672 vs 39682048 bytes, Chromium open/search/reset
+127/43/74 vs 302/37/79 ms, WebKit 375/60/144 vs 523/31/134 ms.
+Increased bytes/load are expected costs of richer presentation; no claim of
+performance improvement. Both stay inside fixed limits. No browser RSS measured.

@@ -125,6 +125,21 @@ Tracked by [#36](https://github.com/git-ksk/aws-auto-inventory/issues/36) and [m
 
 - [x] Publish [report-v0.2.4](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.4) and update [fictional public demo](https://git-ksk.github.io/aws-auto-inventory/); download/verify exact public bytes and SHA-256; post-merge CI passed.
 
+### 0.2.5 — Service-aware configuration sheets
+
+Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [milestone 5](https://github.com/git-ksk/aws-auto-inventory/milestone/5). Design/acceptance contract: [SERVICE_VIEWS.md](SERVICE_VIEWS.md). The 0.2.4 generic renderer remains the complete fallback; optimize the reader's actual tasks, not the number of translated keys.
+
+- [x] Decide product direction and freeze initial six-API scope.
+- [x] Review and refine exact-path, fidelity, transactional capacity and shared-renderer invariants.
+- [x] Integrate full-envelope and selected-array adapters, exact source paths and residual nodes; unsupported shapes fall back.
+- [x] Integrate reusable declarative sections and nested column groups; retain complete residuals, on-demand generic browsing and raw access; synthetic future-operation regression.
+- [x] Implement six profiles and deterministic fictional fixtures; no inferred topology.
+- [x] AWS semantic contract across all six APIs; official-source review, directional and path-scoped vocabulary, exact missingness and future-field tests; apply the same gate to later profiles.
+- [x] Functional, capacity, security and compatibility gates on exact fd1eccce (CI 48945313937); independent limited re-review ACCEPT, all five original findings closed. Same-input task comparison (48/48 per version) and sampled PC/mobile/actual A4 review complete; mixed-service baseline comparison recorded in ACCEPTANCE.md. Some redundant labels and whitespace remain as non-blocking polish.
+- [ ] Final documentation-candidate CI, explicit release approval, merge, verified standalone ZIP and public synthetic demo update; no new workflow or runtime dependency.
+
+After 0.2.5, integrate the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
+
 ### 0.3.0 — Explicitly selected comparison views
 
 The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2) tracks three open issues for [comparison PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12).
@@ -134,7 +149,7 @@ The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2)
 - [ ] [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16) Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
 - [ ] [#24](https://github.com/git-ksk/aws-auto-inventory/issues/24) High priority. Keep each column visibly linked to its source even when labels differ only in whitespace. Preserve the original labels and verify both languages on screen and in print without JavaScript.
 - [ ] [#26](https://github.com/git-ksk/aws-auto-inventory/issues/26) Read and parse each identical validated source once per comparison. Resolve pointers independently and preserve column order, diagnostics, source visibility, path checks and per-column byte accounting. Measure reads, parses, time and peak memory for repeated and distinct sources.
-- [ ] Incorporate the accepted 0.2.2 changes, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
+- [ ] Incorporate all accepted 0.2.x changes through 0.2.5, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
 
 ### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
@@ -145,6 +160,6 @@ The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2)
 
 - [ ] Reassess based on demonstrated adoption, actual supported-environment evidence, compatibility, security, performance and maintenance readiness.
 
-Excel output, mandatory per-service renderers, inferred resource relationships, automatic architecture diagrams, AI and hosted services are not in these milestones. Avoid feature expansion without approval. Each milestone requires a scoped implementation design, regression tests, review and explicit release authorization.
+Excel output, mandatory per-service renderers, inferred resource relationships, automatic architecture diagrams, AI and hosted services are not in these milestones. Optional service-aware views are additive under SERVICE_VIEWS.md. Avoid feature expansion without approval. Each milestone requires a scoped implementation design, regression tests, review and explicit release authorization.
 
 Collection and CloudShell operation remain independent of the renderer milestones. The separately deferred Inventory-first IaC vision is tracked in [PR #11](https://github.com/git-ksk/aws-auto-inventory/pull/11); it is not implementation authorization or a release commitment.

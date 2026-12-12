@@ -64,6 +64,17 @@ try {
     if(mode==='normal')execFileSync('python3',[join(repo,'downstream/report.py'),reliabilityRoot,'-o',path,'--lang',lang]);
     else execFileSync('python3',['-c','import runpy,sys,pathlib; m=runpy.run_path(sys.argv[1]); r=pathlib.Path(sys.argv[2]); pathlib.Path(sys.argv[3]).write_text(m["render_compact"](m["read_snapshot"](r),r.name,sys.argv[4],with_scope=sys.argv[5]=="compact"),encoding="utf-8")',join(repo,'downstream/report.py'),reliabilityRoot,path,lang,mode]);
   }
+  const termRoot=join(temp,'2026-01-05T12-00'),termDir=join(termRoot,'us-east-1');
+  mkdirSync(termDir,{recursive:true});
+  writeFileSync(join(termDir,'ec2-describe_security_groups.json'),JSON.stringify([
+    {GroupId:'sg-first',IpPermissions:[{IpProtocol:'tcp',FromPort:443,IpRanges:[{CidrIp:'10.0.0.0/8'}]},{IpProtocol:'-1'}],Unknown:{arr:[{v:1},[2]]}},
+    {GroupId:'sg-literal',Description:'[0] $[0]["IpPermissions"] No recognized field Not present キーなし 該当する既知項目なし quote:"x" slash:\\path\nlinebreak',IpPermissions:[{IpProtocol:'udp',FromPort:53}]}
+  ]));
+  const termReports={};
+  for(const lang of ['en','ja']){
+    termReports[lang]=join(temp,'terms-'+lang+'.html');
+    execFileSync('python3',[join(repo,'downstream/report.py'),termRoot,'-o',termReports[lang],'--lang',lang]);
+  }
   const demoSite=join(temp,'public-demo');
   const demoBuild=execFileSync('python3',[join(repo,'downstream/demo/build_demo.py'),demoSite],{encoding:'utf8'}).trim();
   const demoVersion=demoBuild.match(/v(\d+\.\d+\.\d+)$/)?.[1];
@@ -82,17 +93,98 @@ try {
         await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}}));
         await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
         assert.ok((await page.locator('body').innerText()).includes('v'+demoVersion));
+        for(const lang of ['en','ja']){
+          await page.goto(pathToFileURL(termReports[lang]).href);
+          const card=page.locator('article');
+          assert.ok(await card.locator('[data-service-aware]').isVisible());
+          for(const term of ['[0]','$[0]["IpPermissions"]','No recognized field','Not present','キーなし','該当する既知項目なし','quote:"x"','slash:\\path','\\\\path\\nlinebreak']){
+            await card.locator('.record-nav input').fill(term);
+            const matches=card.locator('.record-list tbody tr:visible');
+            assert.equal(await matches.count(),1,term);
+            assert.ok((await matches.innerText()).includes('sg-literal'),term);
+          }
+          await card.locator('.record-nav input').fill('10.0.0.0/8');
+          assert.ok((await card.locator('.record-list tbody tr:visible').innerText()).includes('sg-first'));
+        }
         for(const kind of ['single','organization'])for(const lang of ['en','ja']){
           await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
           await page.locator('a[href="'+kind+'-'+lang+'.html"]').click();
           assert.match(await page.locator('header').innerText(),lang==='en'?/Fictional sample data only/:/すべて架空/);
-          assert.equal(await page.locator('article').count(),kind==='single'?10:23);
+          assert.equal(await page.locator('article').count(),kind==='single'?12:27);
           const vpc=page.locator('article[data-operation=describe_vpcs]').first();
-          assert.ok(await vpc.locator('.sheet').first().isVisible());
-          assert.match(await vpc.locator('.record-title').first().innerText(),/VPC 1 · "vpc-fictional/);
-          assert.ok((await vpc.locator('.sheet').first().innerText()).includes('10.0.0.0/16'));
+          assert.ok(await vpc.locator('.record-detail .sheet').first().isVisible());
+          assert.match(await vpc.locator('.record-detail .record-title').first().innerText(),/VPC 1 · "vpc-fictional/);
+          assert.ok((await vpc.locator('.record-detail').first().innerText()).includes('10.0.0.0/16'));
           assert.ok(await page.locator('.chapter-index').isVisible());
           assert.ok(await page.locator('.chapter:visible').count()>1);
+          const sg=page.locator('article[data-operation=describe_security_groups]').first();
+          const rt=page.locator('article[data-operation=describe_route_tables]').first();
+          const ec2=page.locator('article[data-operation=describe_instances]').first();
+          const volumeDetail=page.locator('article[data-operation=describe_volumes][data-region=us-east-1]').first();
+          for(const [card, expected] of [[sg,['443','2001:db8::/64','sg-fictional-admin','pl-fictional','-1']],
+            [rt,['0.0.0.0/0','nat-fictional','tgw-fictional','blackhole','subnet-fictional']],
+            [ec2,['t3.micro','10.0.1.10','sg-fictional','/dev/xvda','vol-fictional']],
+            [volumeDetail,['30','3000','125','true','/dev/sdf']]]){
+            assert.equal(await card.locator('[data-service-aware]').count(),1);
+            const text=await card.locator('.record-detail:visible').innerText();
+            for(const v of expected)assert.ok(text.includes(v), 'missing displayed setting '+v);
+            assert.ok(await card.locator('.nested-sheet:visible').count()>0);
+          }
+          const sgTables=sg.locator('.nested-sheet');
+          const inboundHeaders=await sgTables.nth(0).locator('thead tr:last-child').innerText();
+          const outboundHeaders=await sgTables.nth(1).locator('thead tr:last-child').innerText();
+          assert.ok(inboundHeaders.includes(lang==='ja'?'通信元':'Source'));
+          assert.ok(!inboundHeaders.includes(lang==='ja'?'通信先':'Destination'));
+          assert.ok(outboundHeaders.includes(lang==='ja'?'通信先':'Destination'));
+          assert.ok(!outboundHeaders.includes(lang==='ja'?'通信元':'Source'));
+          assert.ok(inboundHeaders.includes('ICMP'));
+          const routeHeaders=await rt.locator('.nested-sheet').first().locator('thead tr:last-child').innerText();
+          for(const label of (lang==='ja'?['宛先','ターゲット','ルート状態']:['Destination','Target','Route state']))assert.ok(routeHeaders.includes(label));
+          assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('GiB'));
+          assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('MiB/s'));
+          assert.ok((await volumeDetail.locator('.source-wrapper').innerText()).includes('fictional-continuation'));
+          assert.ok((await vpc.locator('.record-detail:visible').innerText()).includes('FutureSetting'));
+          // No generated missing marker becomes a record-search hit.
+          await sg.locator('.record-nav input').fill(lang==='ja'?'該当する既知項目なし':'No recognized field');
+          assert.equal(await sg.locator('.record-list tbody tr:visible').count(),0);
+          for(const term of ['[0]','$["SecurityGroups"][0]["IpPermissions"]']){
+            await sg.locator('.record-nav input').fill(term);
+            assert.equal(await sg.locator('.record-list tbody tr:visible').count(),0);
+          }
+          await sg.locator('.record-nav input').fill('2001:db8::/64');
+          assert.equal(await sg.locator('.record-list tbody tr:visible').count(),1);
+          await sg.locator('.record-nav input').fill('');
+          // Mobile table is reflowed rather than horizontally clipped.
+          assert.equal(await sgTables.first().evaluate(t=>t.scrollWidth<=t.clientWidth+2),true);
+          assert.equal(await sgTables.first().locator('tbody td').first().evaluate(t=>getComputedStyle(t).display),'block');
+          await sg.locator('[data-lazy]').click();
+          assert.equal(await sg.locator('[data-lazy]').innerText(),lang==='ja'?'サービス別設定表に戻る':'Return to service-aware sheets');
+          assert.ok(await sg.locator('.lazy').isVisible());
+          assert.equal(await sg.locator('[data-service-aware]').isVisible(),false);
+          await sg.locator('[data-lazy]').click();
+          assert.ok(await sg.locator('[data-service-aware]').isVisible());
+          await page.emulateMedia({media:'print'});
+          assert.ok(await sg.locator('.nested-sheet').first().isVisible());
+          assert.ok(await volumeDetail.locator('.source-wrapper').isVisible());
+          for(const card of [vpc,sg,rt,ec2,volumeDetail]){
+            const actual=await card.locator('[data-service-aware]').evaluate(panel=>{
+              return [...panel.querySelectorAll('.literal')].map(l=>{
+                const owner=l.closest('.cell-value')||l.closest('tr');
+                const path=owner.querySelector('.field-path code');
+                return [path.textContent,l.textContent,l.getClientRects().length>0];
+              });
+            });
+            const source=JSON.parse(await card.locator('pre').textContent());
+            const expected=[];
+            function walk(v,path='$'){
+              if(v!==null&&typeof v==='object'&&Object.keys(v).length){
+                for(const [k,x] of Object.entries(v))walk(x,path+'['+(Array.isArray(v)?k:JSON.stringify(k))+']');
+              }else expected.push([path,JSON.stringify(v),true]);
+            }
+            walk(source);
+            assert.deepEqual(actual.sort((a,b)=>a[0].localeCompare(b[0])),expected.sort((a,b)=>a[0].localeCompare(b[0])));
+          }
+          await page.emulateMedia({media:'screen'});
           await page.locator('[data-filter=service]').selectOption('rds');
           assert.equal(await page.locator('article:visible').count(),kind==='single'?1:2);
           await page.locator('#q').fill('fictional-db');
@@ -106,7 +198,7 @@ try {
           await page.emulateMedia({media:'screen'});
           await page.locator('#q').fill('');
           await page.locator('[data-filter=service]').selectOption('');
-          const volumes=page.locator('article[data-operation=describe_volumes]').first();
+          const volumes=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').first();
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),25);
           assert.equal(await volumes.locator('.record-detail').count(),65);
           const matrix=volumes.locator('.compact[data-complete-matrix]');
@@ -153,7 +245,7 @@ try {
           assert.equal(await volumes.locator('.record-list tbody tr:visible').count(),1);
           assert.match(await volumes.locator('.record-detail:visible').innerText(),/000/);
           if(kind==='organization'){
-            const other=page.locator('article[data-operation=describe_volumes]').last();
+            const other=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').last();
             assert.equal(await other.locator('.record-nav input').inputValue(),'');
             assert.equal(await other.locator('.record-list tbody tr:visible').count(),25);
             // The account ID occurs in the print-only provenance header, not
@@ -211,7 +303,7 @@ try {
           await page.locator('#q').fill('no-matching-file-unique');
           assert.equal(await page.locator('#no-results').isVisible(),true);
           await page.locator('#reset').click();
-          assert.equal(await page.locator('article:visible').count(),kind==='single'?10:23);
+          assert.equal(await page.locator('article:visible').count(),kind==='single'?12:27);
           assert.equal(await page.locator('#no-results').isVisible(),false);
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
         }
@@ -490,7 +582,8 @@ try {
           const pageCount=pdf=>[...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length;
           await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
           await page.locator('[data-filter=operation]').selectOption('describe_volumes');
-          const volumes=page.locator('article[data-operation=describe_volumes]').first();
+          await page.locator('[data-filter=region]').selectOption('ap-northeast-1');
+          const volumes=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').first();
           await volumes.locator('.record-nav input').fill('064');
           const options={format:'A4',printBackground:true,margin:{top:'12mm',bottom:'12mm',left:'10mm',right:'10mm'}};
           const dense=await page.pdf(options);
@@ -514,11 +607,17 @@ try {
         assert.equal(await page.locator('button[data-lazy]:visible').count(),0);
         assert.equal(await page.locator('pre:visible').count(),5);
         await page.goto(pathToFileURL(join(demoSite,'single-ja.html')).href);
-        const volumes=page.locator('article[data-operation=describe_volumes]').first();
+        const volumes=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]').first();
         assert.equal(await volumes.locator('.record-detail:visible').count(),65);
         assert.ok(await volumes.locator('pre').isVisible());
         assert.equal(await volumes.locator('.record-nav').isVisible(),false);
-        console.log('PASS',name,'no JavaScript, all 65 records and canonical raw');
+        assert.equal(await page.locator('[data-service-aware]:visible').count(),6);
+        for(const card of await page.locator('article:has([data-service-aware])').all()){
+          assert.ok(await card.locator('pre').isVisible());
+          assert.ok(await card.locator('.record-detail:visible').count()>0);
+          assert.equal(await card.locator('[data-lazy]').isVisible(),false);
+        }
+        console.log('PASS',name,'no JavaScript, all 65 records, six enhanced sheets and canonical raw');
       } finally { await nojs.close(); }
     } finally { await browser.close(); }
   }
