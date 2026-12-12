@@ -31,9 +31,9 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
   - [x] Independent code review and limited re-review of two corrected resource-limit blockers; final code CI 48823825165 passed.
   - [x] Legacy upstream suite failure is a known collector limitation, outside the standalone renderer distribution; current Moto integration and downstream CI passed. No claim of full upstream regression.
 - [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
-- [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
+- [x] Document local operation, download/open behavior, supported Python versions and limitations. CloudShell is an optional execution environment, not a standalone report milestone.
   - [x] Standalone archive smoke test passed on local Python 3.9/3.13/3.14; synthetic CloudShell smoke steps documented.
-  - [ ] Actual CloudShell smoke execution; live scanner workflow remains separately gated.
+  - [ ] Optional CloudShell compatibility smoke if separately authorized; live scanner workflow remains separately gated. Not a release prerequisite for the offline renderer.
 - [x] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
   - [x] Independent code review and limited re-review completed.
   - [x] Prepare version 0.1.0 and separate release notes/allowlist.
@@ -51,7 +51,7 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 
 Out of scope initially: replacement scanners, new AWS API calls, persistent services, AI, Excel generation, architecture diagrams, automatic release publishing.
 
-## Next product milestones (direction agreed 2026-12-12 JST)
+## Next product milestones (revised 2026-12-12 JST)
 
 The 0.1.0 standalone renderer is the foundation. Retain offline operation, original values/types, low maintenance and upstream independence. Do not replace the generic renderer with service-specific templates. Version numbers below are planning targets, not release commitments.
 
@@ -71,20 +71,27 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [x] Reproduce resource-density and printed-scope concerns against released versions; implement explicit pre-parse bound and scope metadata while retaining legacy raw output capacity. Initial unit/browser/scale evidence in ACCEPTANCE.md.
 - [x] Focused maintainer self-review (user-approved for this patch); exact compact boundary strengthened.
 - [x] Final amended-head CI 48901459336 passed, authorized merge and [report-v0.2.1 release](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.1) complete.
-- [ ] Integrate the corrective release into the separate 0.3.0 comparison branch (PR #12).
+- [x] Integrate the corrective release into comparison PR #12 at aa2a02f; integrated CI 48903945635 passed.
 
-### 0.3.0 — CloudShell and workflow validation
+### 0.2.2 — Common renderer path safety and compatibility
 
-- [ ] Validate offline rendering in an authorized CloudShell session using synthetic data.
-- [ ] Separately assess collector dependencies, safe minimal scan definitions, IAM, data exposure and cost before supporting an integrated collection workflow. No live AWS API or paid operations without authorization.
+Tracked by [#15](https://github.com/git-ksk/aws-auto-inventory/issues/15), [milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1). Planned; not yet implemented or released. Review applies to the existing 0.1/0.2 family as well as the comparison branch.
 
-### 0.4.0 — Explicitly selected comparison views
+- [ ] Confirm intended resolved-path behavior and actual impact with synthetic reproduction; preserve legitimate OS and user-selected directory aliases (including macOS /tmp). Do not prohibit every parent symlink indiscriminately.
+- [ ] Correct demonstrated unsafe output behavior only; retain exclusive creation, private permissions, input-tree exclusion, no overwrite and existing report capacity.
+- [ ] Disposition the concurrent-mutation/TOCTOU finding against the documented stable-input contract. Implement only justified additional hardening; otherwise clarify residual limitations. No broad filesystem redesign.
+- [ ] Run relevant safety, normal-mode, capacity, browser and distribution regression tests; review and obtain explicit release approval. Integrate the accepted disposition into #12 before final 0.3.0 review.
 
-- [ ] Compare user-selected inputs/resources with settings vertically and selected environments or resources horizontally; no inferred environment identity or automatic matching by guessed resource keys.
-- [ ] Define matching/provenance rules, typed equality, arrays/order, absent vs null/empty, missing/uncollected outputs and observed differences without claiming a resource was deleted merely because its scan output is absent. Preserve source JSON and clearly label incomplete/ambiguous comparisons.
-- [ ] Keep comparison optional; maintain independent snapshot semantics in normal generation.
+### 0.3.0 — Explicitly selected comparison views
 
-### 0.5.0 — Sharing and audit support (subject to demonstrated need)
+Tracked by [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16), [PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12), [milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2). Initial implementation is on the PR, not main.
+
+- [x] Initial explicit source/subtree comparison, user-labeled columns and parameter paths. Preserve typed/lexical equality, array order, missing vs null/empty, unavailable sources and complete source JSON. No guessed identity or deletion.
+- [x] Integrated 0.2.1; initial independent static review identified common path-safety findings (moved to #15) and comparison-source provenance clarity (#16). Integrated CI passed at aa2a02f; independent acceptance remains pending.
+- [ ] Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
+- [ ] Incorporate the accepted 0.2.2 changes/disposition, test comparison and existing report behavior, then complete limited independent re-review, final CI and explicit merge/release approval.
+
+### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
 - [ ] Evaluate explicit masking rules and separate shareable reports; masking must cover all displayed/searchable/copied/printed/embedded data. Never claim automatic masking guarantees disclosure safety.
 - [ ] Evaluate output-scope controls with explicit selection and clear completeness caveats.
@@ -94,3 +101,5 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [ ] Reassess based on demonstrated adoption, actual supported-environment evidence, compatibility, security, performance and maintenance readiness.
 
 Excel output, mandatory per-service renderers, inferred resource relationships, automatic architecture diagrams, AI and hosted services are not in these milestones. Avoid feature expansion without approval. Each milestone requires a scoped implementation design, regression tests, review and explicit release authorization.
+
+Collection and CloudShell operation remain independent of the renderer milestones. The separately deferred Inventory-first IaC vision is tracked in [PR #11](https://github.com/git-ksk/aws-auto-inventory/pull/11); it is not implementation authorization or a release commitment.
