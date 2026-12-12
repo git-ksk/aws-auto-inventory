@@ -31,9 +31,9 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
   - [x] Independent code review and limited re-review of two corrected resource-limit blockers; final code CI 48823825165 passed.
   - [x] Legacy upstream suite failure is a known collector limitation, outside the standalone renderer distribution; current Moto integration and downstream CI passed. No claim of full upstream regression.
 - [x] Define scale limits and acceptance thresholds before formal acceptance; measure representative large synthetic fixtures and document limits in [browser/PERFORMANCE.md](browser/PERFORMANCE.md).
-- [ ] Document and validate CloudShell and local workflows, download/open behavior, supported Python versions, limitations, and cost/permission caveats.
+- [x] Document local operation, download/open behavior, supported Python versions and limitations. CloudShell is an optional execution environment, not a standalone report milestone.
   - [x] Standalone archive smoke test passed on local Python 3.9/3.13/3.14; synthetic CloudShell smoke steps documented.
-  - [ ] Optional CloudShell compatibility smoke when authorized; not a version milestone or a prerequisite for offline-only development. No claim of tested CloudShell support until executed. Live scanner workflow remains separately gated.
+  - [ ] Optional CloudShell compatibility smoke if separately authorized; live scanner workflow remains separately gated. Not a release prerequisite for the offline renderer.
 - [x] Publish initial standalone offline release after explicit merge/release approval and final candidate CI.
   - [x] Independent code review and limited re-review completed.
   - [x] Prepare version 0.1.0 and separate release notes/allowlist.
@@ -71,14 +71,41 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [x] Reproduce resource-density and printed-scope concerns against released versions; implement explicit pre-parse bound and scope metadata while retaining legacy raw output capacity. Initial unit/browser/scale evidence in ACCEPTANCE.md.
 - [x] Focused maintainer self-review (user-approved for this patch); exact compact boundary strengthened.
 - [x] Final amended-head CI 48901459336 passed, authorized merge and [report-v0.2.1 release](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.1) complete.
-- [x] Integrate the corrective release into the separate 0.3.0 comparison branch (PR #12).
+- [x] Integrate the corrective release into comparison PR #12 at aa2a02f; integrated CI 48903945635 passed.
+
+### 0.2.2 — Path safety, input coverage and report reliability
+
+Plan three PRs in order against the released renderer. The [0.2.2 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/1) tracks all seven issues. Verify each PR with synthetic regressions before proceeding.
+
+#### 1. Filesystem safety and compatibility (highest priority)
+
+- [ ] [#15](https://github.com/git-ksk/aws-auto-inventory/issues/15) Verify resolved paths and preserve ordinary aliases such as macOS /tmp. Keep output exclusive, private on POSIX and outside the input tree. Test the stable-input assumption and document residual risks. Limit changes to demonstrated problems.
+
+#### 2. Input coverage (high priority)
+
+- [ ] [#22](https://github.com/git-ksk/aws-auto-inventory/issues/22) Count mixed-case JSON extensions and diagnose unsupported spellings with the original path. Preserve file limits and ignore non-JSON logs.
+- [ ] [#23](https://github.com/git-ksk/aws-auto-inventory/issues/23) Indicate when Organizations metadata is the only input. Distinguish this from invalid results and valid empty arrays, including in print and without JavaScript. Preserve exit semantics unless separately approved. Do not infer a failed scan or absent resources.
+
+#### 3. Print, copy, search and narrow screens
+
+- [ ] [#18](https://github.com/git-ksk/aws-auto-inventory/issues/18) High priority. Keep distinct search whitespace visible in printed scope, including scoped compact output.
+- [ ] [#19](https://github.com/git-ksk/aws-auto-inventory/issues/19) High priority. Distinguish clipboard success from manual selection after retries and delayed responses. Keep the action accessible.
+- [ ] [#21](https://github.com/git-ksk/aws-auto-inventory/issues/21) Medium priority. Match stable report data and diagnostics in compact search. Copying must leave the filtered and printed subset unchanged.
+- [ ] [#20](https://github.com/git-ksk/aws-auto-inventory/issues/20) Medium priority. Bound indentation for deep prebuilt and on-demand views on narrow screens. If this requires a redesign, review scope and record any deferral before release.
+
+#### Release checks
+
+- [ ] Verify normal reports, supported Python versions, exact legacy capacity, offline Chromium and WebKit in both languages, print, no-JS, scale and archive regressions. Record evidence and limitations.
+- [ ] Complete CI, applicable independent security and compatibility review, and explicit merge and release approval. Integrate the accepted changes into [PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12) before final comparison review.
 
 ### 0.3.0 — Explicitly selected comparison views
 
-- [x] Compare explicitly selected JSON files or subtrees with parameter paths vertically and user-provided environment/resource labels horizontally. See [COMPARISON.md](COMPARISON.md).
-- [x] Preserve original JSON, source provenance, typed/lexical equality, array order, missing keys versus null/empty, and unavailable inputs. Do not infer resource correspondence or deletion.
-- [x] Keep comparison opt-in, bounded, offline and independent of ordinary snapshot rendering. Initial local unit, browser and scale regressions passed; see COMPARISON.md.
-- [ ] Final CI, independent review, usability acceptance and explicit merge/release authorization.
+Tracked by [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16), [PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12), [milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2). Initial implementation is on the PR, not main.
+
+- [x] Initial explicit source/subtree comparison, user-labeled columns and parameter paths. Preserve typed/lexical equality, array order, missing vs null/empty, unavailable sources and complete source JSON. No guessed identity or deletion.
+- [x] Integrated 0.2.1; initial independent static review identified common path-safety findings (moved to #15) and comparison-source provenance clarity (#16). Integrated CI passed at aa2a02f; independent acceptance remains pending.
+- [ ] Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
+- [ ] Incorporate the accepted 0.2.2 changes/disposition, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
 
 ### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
@@ -90,3 +117,5 @@ The 0.1.0 standalone renderer is the foundation. Retain offline operation, origi
 - [ ] Reassess based on demonstrated adoption, actual supported-environment evidence, compatibility, security, performance and maintenance readiness.
 
 Excel output, mandatory per-service renderers, inferred resource relationships, automatic architecture diagrams, AI and hosted services are not in these milestones. Avoid feature expansion without approval. Each milestone requires a scoped implementation design, regression tests, review and explicit release authorization.
+
+Collection and CloudShell operation remain independent of the renderer milestones. The separately deferred Inventory-first IaC vision is tracked in [PR #11](https://github.com/git-ksk/aws-auto-inventory/pull/11); it is not implementation authorization or a release commitment.
