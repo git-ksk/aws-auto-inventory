@@ -174,9 +174,11 @@ documented capture paths; unsupported shape/size falls back without loss.
 - The fallback ladder is service-aware (when complete and affordable),
   existing complete generic structured view, existing on-demand/raw view,
   and existing report-wide compact fallback. Clearly label selected view
-  and fallback reason without representing it as an input error. If a
-  separate generic view cannot fit the same budget, retain generic as the
-  default rather than shipping an incomplete alternative. No partial
+  and fallback reason without representing it as an input error. The complete generic alternative may use the existing bounded on-demand
+  tree over the same canonical JSON rather than a duplicate static tree.
+  Service sheets and raw JSON remain complete without JS; the generic tree
+  is an optional JS interaction. Retain an existing complete compact matrix
+  rather than replace it with a less dense or incomplete alternative. No partial
   profile application that silently excludes records.
 - Search and copy have stable data contracts independent of styling.
   Global search includes canonical JSON/provenance and visible localized
@@ -194,6 +196,60 @@ documented capture paths; unsupported shape/size falls back without loss.
   Keep mixed-profile and unknown-file cases, including the existing
   250-volume case and aggregate budget boundary, in permanent regression.
   See browser/PERFORMANCE.md for the predeclared mixed-service workload.
+
+## AWS meaning and terminology gate
+
+Reviewed against official AWS API references on 2026-12-12 JST.
+A presentation label must describe the exact API, record-relative field path,
+direction and object scope; a matching leaf name alone is not semantic evidence.
+Preserve every original key/literal, including unknown enum values and
+simultaneously observed variants. Do not turn a configuration observation into
+an assertion about effective network reachability, authorization, health,
+compliance or completeness. Missing, null, false, zero and empty remain distinct.
+
+| Operation | Required semantics and prohibited inference |
+| --- | --- |
+| describe_security_groups | Inbound peer fields are Source / 通信元; outbound peer fields are Destination / 通信先. Preserve IPv4, IPv6, referenced group/account and prefix list, per-peer descriptions and residuals. TCP/UDP FromPort/ToPort are range bounds; ICMP/ICMPv6 are type/code. IpProtocol -1 means all protocols. Preserve numeric/unknown protocol and omitted values, never invent range or effective permission. |
+| describe_route_tables | Group observed destination variants separately from target variants, route State and creation Origin. Include known target variants such as egress-only IGW, NAT instance, carrier/local gateways, core network ARN, next-hop IP and ODB network ARN; unknown fields remain residual. Multiple variants are shown together, not picked or paired by guess. blackhole is an unavailable target observation; active is not end-to-end reachability. Main is the main-route-table association flag, not a public-subnet flag. |
+| describe_vpcs | CidrBlock is primary IPv4 CIDR; preserve additional IPv4/IPv6 associations and association state. IsDefault and InstanceTenancy have their own meanings. DNS support/hostnames normally require DescribeVpcAttribute; show only explicitly captured values, not assumed defaults. |
+| describe_subnets | AvailableIpAddressCount counts available IPv4 addresses. MapPublicIpOnLaunch is automatic public IPv4 allocation at launch; AssignIpv6AddressOnCreation concerns IPv6 allocation on interface creation. Neither proves public reachability. Ipv6Native is IPv6-only; do not infer missing CIDRs or classify public/private from flags. |
+| describe_instances | Distinguish instance, interface, volume and metadata change states. IamInstanceProfile is not proof of effective permissions. HttpTokens and HttpEndpoint are observed IMDS configuration; pending is not applied. Block-device DeleteOnTermination deletes a volume; ENI Attachment.DeleteOnTermination deletes an interface at instance termination, not at stop. Do not confuse either with instance termination protection. Device names are observed EC2 mappings, not guest filesystem mount points. |
+| describe_volumes | Size in GiB; Throughput in MiB/s; Iops in operations/s, retaining the captured value rather than measured performance. Encrypted is volume encryption; not proof of backup, access control or all data protection. MultiAttachEnabled is configuration, not a count of attached instances. Attachment State and volume State are distinct. |
+
+The reusable ColumnGroup assigns multiple explicit, non-overlapping paths to a
+column without merging rows or discarding alternate values. Bilingual notes
+are static presentation metadata. Semantic field annotations use an exact
+operation and relative path (typed array-index slots), never global units
+based on the final key. Preserve complete generic and raw fallback; legacy
+generic labels remain neutral rather than acquiring guessed units.
+
+Official references (consulted for this review):
+- Security group rules: https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html
+- IpPermission: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_IpPermission.html
+- Route and association: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Route.html ; https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RouteTableAssociation.html
+- VPC and separate attributes: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Vpc.html ; https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeVpcAttribute.html
+- Subnet: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Subnet.html
+- EC2 and metadata: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeInstances.html ; https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_InstanceMetadataOptionsResponse.html ; https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_EbsInstanceBlockDevice.html
+- EBS: https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_Volume.html
+
+Before any later profile is implemented, record its API/field-path contract
+and add a bilingual semantic regression in the existing CI. Initial review
+of later profiles (not implementation scope of 0.2.5):
+
+| API | Guardrail |
+| --- | --- |
+| RDS describe_db_instances | AllocatedStorage GiB, BackupRetentionPeriod days, MultiAZ configuration distinct from read replicas or tested failover; PubliclyAccessible does not prove reachability. https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBInstance.html |
+| S3 list_buckets | Bucket listing only; separate observations required for encryption, versioning, policy and public access. Collection region is not proof of bucket location. https://docs.aws.amazon.com/AmazonS3/latest/userguide/list-buckets.html ; https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetBucketEncryption.html |
+| IAM list_roles | AssumeRolePolicyDocument is a trust policy, not the role's effective permissions. Do not infer granted actions or successful assumption. https://docs.aws.amazon.com/IAM/latest/APIReference/API_UpdateAssumeRolePolicy.html |
+| Lambda list_functions | MemorySize MB, Timeout seconds; function settings do not prove invocation success or effective permissions. https://docs.aws.amazon.com/lambda/latest/api/API_FunctionConfiguration.html |
+
+Regression requirements: inbound/outbound headings never interchanged,
+TCP/UDP and ICMP/ICMPv6 mixed with all/unknown protocols and absent fields;
+conflicting route variants, unknown targets, association flags; scoped EBS
+units (same-named unknown nested field must not inherit units), subnet IPv4
+count/assignment, VPC DNS absence, distinct EC2 deletion/IMDS state meanings.
+Check actual emitted bilingual HTML and print, not only definitions; repeat
+visual acceptance after column grouping or responsive changes.
 
 ## Acceptance (freeze before implementation)
 

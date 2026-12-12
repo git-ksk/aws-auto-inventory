@@ -106,6 +106,18 @@ try {
             for(const v of expected)assert.ok(text.includes(v), 'missing displayed setting '+v);
             assert.ok(await card.locator('.nested-sheet:visible').count()>0);
           }
+          const sgTables=sg.locator('.nested-sheet');
+          const inboundHeaders=await sgTables.nth(0).locator('thead tr:last-child').innerText();
+          const outboundHeaders=await sgTables.nth(1).locator('thead tr:last-child').innerText();
+          assert.ok(inboundHeaders.includes(lang==='ja'?'通信元':'Source'));
+          assert.ok(!inboundHeaders.includes(lang==='ja'?'通信先':'Destination'));
+          assert.ok(outboundHeaders.includes(lang==='ja'?'通信先':'Destination'));
+          assert.ok(!outboundHeaders.includes(lang==='ja'?'通信元':'Source'));
+          assert.ok(inboundHeaders.includes('ICMP'));
+          const routeHeaders=await rt.locator('.nested-sheet').first().locator('thead tr:last-child').innerText();
+          for(const label of (lang==='ja'?['宛先','ターゲット','ルート状態']:['Destination','Target','Route state']))assert.ok(routeHeaders.includes(label));
+          assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('GiB'));
+          assert.ok((await volumeDetail.locator('.record-detail:visible').innerText()).includes('MiB/s'));
           assert.ok((await volumeDetail.locator('.source-wrapper').innerText()).includes('fictional-continuation'));
           assert.ok((await vpc.locator('.record-detail:visible').innerText()).includes('FutureSetting'));
           await sg.locator('[data-lazy]').click();

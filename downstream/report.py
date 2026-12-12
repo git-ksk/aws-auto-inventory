@@ -437,6 +437,30 @@ class ViewLimit(ValueError):
 
 # Service profiles describe source paths, not executable rendering logic.
 @dataclass(frozen=True)
+class ColumnGroup:
+    en: str
+    ja: str
+    paths: tuple
+    note: tuple = ()
+
+    def __post_init__(self):
+        if self.note and (not isinstance(self.note, tuple) or len(self.note) != 2 or
+                          not all(isinstance(v, str) and v.strip() for v in self.note)):
+            raise ValueError("Invalid bilingual column note")
+        if not all(isinstance(v, str) and v.strip() for v in (self.en, self.ja)):
+            raise ValueError("Missing column label")
+        if not isinstance(self.paths, tuple) or not self.paths:
+            raise ValueError("Missing column paths")
+        if any(not isinstance(path, tuple) or not path or
+               any(not isinstance(k, str) or not k for k in path)
+               for path in self.paths):
+            raise ValueError("Invalid column group path")
+
+    def label(self, lang):
+        return self.ja if lang == "ja" else self.en
+
+
+@dataclass(frozen=True)
 class TableSpec:
     key: str
     columns: tuple  # ordered relative paths, one row per observed object
@@ -444,13 +468,18 @@ class TableSpec:
     def __post_init__(self):
         if not isinstance(self.key, str) or not self.key:
             raise ValueError("Invalid table key")
-        if not isinstance(self.columns, tuple) or not self.columns or any(
-                not isinstance(path, tuple) or not path or
-                any(not isinstance(k, str) or not k for k in path)
-                for path in self.columns):
-            raise ValueError("Invalid table column path")
+        if not isinstance(self.columns, tuple) or not self.columns:
+            raise ValueError("Invalid table columns")
+        paths = []
+        for column in self.columns:
+            if isinstance(column, ColumnGroup):
+                paths.extend(column.paths)
+            elif isinstance(column, tuple) and column and all(isinstance(k, str) and k for k in column):
+                paths.append(column)
+            else:
+                raise ValueError("Invalid table column path")
         if any(a == b[:len(a)] or b == a[:len(b)]
-               for i, a in enumerate(self.columns) for b in self.columns[i+1:]):
+               for i, a in enumerate(paths) for b in paths[i+1:]):
             raise ValueError("Duplicate or overlapping table column path")
 
 
@@ -534,6 +563,28 @@ def section(id, en, ja, keys, tables=()):
     return SectionSpec(id, en, ja, tuple(keys.split()), tables)
 
 
+def column_group(en, ja, *paths):
+    return ColumnGroup(en, ja, tuple((p,) if isinstance(p, str) else p for p in paths))
+
+
+def column_paths(column):
+    return column.paths if isinstance(column, ColumnGroup) else (column,)
+
+
+RULE_PROTOCOL = ColumnGroup("Protocol", "プロトコル", (("IpProtocol",),),
+    ("IpProtocol -1 means all protocols. Original protocol values are retained.",
+     "IpProtocol の -1 は全プロトコルを表します。取得した値をそのまま表示します。"))
+RULE_PORTS = ColumnGroup("Port range / ICMP type & code", "ポート範囲／ICMPタイプ・コード",
+    (("FromPort",), ("ToPort",)),
+    ("TCP/UDP: FromPort and ToPort are the port range; ICMP/ICMPv6: type and code. Missing fields are not filled in.",
+     "TCP/UDP：FromPort・ToPort はポート範囲。ICMP/ICMPv6：タイプ・コード。未取得項目は補完しません。"))
+PEER_KEYS = ("IpRanges", "Ipv6Ranges", "UserIdGroupPairs", "PrefixListIds")
+ROUTE_DESTINATIONS = column_group("Destination", "宛先", "DestinationCidrBlock", "DestinationIpv6CidrBlock", "DestinationPrefixListId")
+ROUTE_TARGETS = column_group("Target", "ターゲット", "GatewayId", "NatGatewayId", "TransitGatewayId",
+    "NetworkInterfaceId", "VpcPeeringConnectionId", "EgressOnlyInternetGatewayId",
+    "InstanceId", "CarrierGatewayId", "LocalGatewayId", "CoreNetworkArn", "IpAddress", "OdbNetworkArn")
+
+
 def table(key, *columns):
     # All paths are explicit tuples; no dot splitting or wildcard matching.
     return TableSpec(key, tuple((column,) if isinstance(column, str) else column for column in columns))
@@ -560,9 +611,9 @@ RESOURCE_PRESENTATIONS = {
         ServiceProfile("SecurityGroups", (
             section("identity", "Identity", "基本情報", "GroupId GroupName VpcId OwnerId Description"),
             section("ingress", "Inbound rules", "インバウンドルール", "IpPermissions",
-                    (table("IpPermissions", "IpProtocol", "FromPort", "ToPort"),)),
+                    (table("IpPermissions", RULE_PROTOCOL, RULE_PORTS, column_group("Source", "通信元", *PEER_KEYS)),)),
             section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
-                    (table("IpPermissionsEgress", "IpProtocol", "FromPort", "ToPort"),)),
+                    (table("IpPermissionsEgress", RULE_PROTOCOL, RULE_PORTS, column_group("Destination", "通信先", *PEER_KEYS)),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
         ))),
     ("ec2", "describe_volumes"): ResourcePresentation("EBS volume", "EBSボリューム", "VolumeId", (None,), ("VolumeType", "Size"),
@@ -579,7 +630,7 @@ RESOURCE_PRESENTATIONS = {
             section("identity", "Identity and compute", "基本情報・コンピュート", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
             section("network", "Network", "ネットワーク", "VpcId SubnetId PrivateIpAddress PublicIpAddress PrivateDnsName PublicDnsName NetworkInterfaces",
                     (table("NetworkInterfaces", "NetworkInterfaceId", "SubnetId", "VpcId", "PrivateIpAddress", "Status"),)),
-            section("security", "Security and identity", "セキュリティ・認証", "SecurityGroups IamInstanceProfile MetadataOptions KeyName",
+            section("security", "Security and identity configuration", "セキュリティ・IAM設定", "SecurityGroups IamInstanceProfile MetadataOptions KeyName",
                     (table("SecurityGroups", "GroupId", "GroupName"),)),
             section("storage", "Storage", "ストレージ", "RootDeviceName RootDeviceType BlockDeviceMappings EbsOptimized",
                     (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
@@ -594,8 +645,9 @@ RESOURCE_PRESENTATIONS = {
         ServiceProfile("RouteTables", (
             section("identity", "Identity", "基本情報", "RouteTableId VpcId OwnerId"),
             section("routes", "Routes", "ルート一覧", "Routes",
-                    (table("Routes", "DestinationCidrBlock", "DestinationIpv6CidrBlock", "DestinationPrefixListId",
-                           "GatewayId", "NatGatewayId", "TransitGatewayId", "NetworkInterfaceId", "VpcPeeringConnectionId", "State", "Origin"),)),
+                    (table("Routes", ROUTE_DESTINATIONS, ROUTE_TARGETS,
+                           column_group("Route state", "ルート状態", "State"),
+                           column_group("Origin", "ルート作成元", "Origin")),)),
             section("associations", "Associations", "関連付け", "Associations PropagatingVgws",
                     (table("Associations", "RouteTableAssociationId", "SubnetId", "GatewayId", "Main", ("AssociationState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
@@ -623,7 +675,7 @@ FIELD_JA = {"VpcId": "VPC ID", "CidrBlock": "CIDRブロック", "State": "状態
             "MemorySize": "メモリサイズ", "Timeout": "タイムアウト", "Name": "名前",
             "VolumeId": "ボリュームID", "VolumeType": "ボリュームタイプ", "Encrypted": "暗号化", "Size": "サイズ", "CreationDate": "作成日時", "Path": "パス"}
 SERVICE_FIELD_JA = dict(FIELD_JA, **{
-            "RouteTableId": "ルートテーブルID", "IpProtocol": "プロトコル", "FromPort": "開始ポート", "ToPort": "終了ポート",
+            "RouteTableId": "ルートテーブルID", "IpProtocol": "プロトコル",
             "IpPermissions": "インバウンドルール", "IpPermissionsEgress": "アウトバウンドルール",
             "DestinationCidrBlock": "宛先CIDR", "DestinationIpv6CidrBlock": "宛先IPv6 CIDR", "DestinationPrefixListId": "宛先プレフィックスリスト",
             "GatewayId": "ゲートウェイID", "NatGatewayId": "NATゲートウェイID", "TransitGatewayId": "トランジットゲートウェイID",
@@ -632,6 +684,57 @@ SERVICE_FIELD_JA = dict(FIELD_JA, **{
             "BlockDeviceMappings": "ブロックデバイス", "Tags": "タグ", "Key": "キー", "Value": "値",
             "Iops": "IOPS", "Throughput": "スループット", "KmsKeyId": "KMSキーID", "Device": "デバイス", "DeviceName": "デバイス名",
             "DeleteOnTermination": "終了時削除", "MapPublicIpOnLaunch": "起動時パブリックIP割当"})
+
+
+# Exact API and record-relative path. Labels describe observed fields,
+# never infer AWS defaults or effective connectivity/compliance.
+SEMANTIC_FIELDS = {
+    "describe_vpcs": {
+        ("CidrBlock",): ("Primary IPv4 CIDR", "プライマリIPv4 CIDR"),
+        ("InstanceTenancy",): ("Instance tenancy", "インスタンステナンシー"),
+        ("IsDefault",): ("Default VPC", "デフォルトVPC"),
+    },
+    "describe_subnets": {
+        ("CidrBlock",): ("IPv4 CIDR", "IPv4 CIDR"),
+        ("AvailableIpAddressCount",): ("Available IPv4 addresses", "利用可能IPv4アドレス数"),
+        ("MapPublicIpOnLaunch",): ("Auto-assign public IPv4 at launch", "起動時パブリックIPv4自動割当"),
+        ("AssignIpv6AddressOnCreation",): ("Auto-assign IPv6 on interface creation", "インターフェース作成時IPv6自動割当"),
+        ("Ipv6Native",): ("IPv6-only subnet", "IPv6専用サブネット"),
+        ("DefaultForAz",): ("Default subnet for AZ", "AZのデフォルトサブネット"),
+    },
+    "describe_volumes": {
+        ("Size",): ("Volume size (GiB)", "ボリューム容量（GiB）"),
+        ("Throughput",): ("Volume throughput (MiB/s)", "スループット（MiB/s）"),
+        ("Iops",): ("IOPS (operations/s)", "IOPS（操作/秒）"),
+        ("Encrypted",): ("Volume encryption", "ボリューム暗号化"),
+        ("MultiAttachEnabled",): ("Multi-Attach enabled", "Multi-Attach有効"),
+        ("Attachments", None, "DeleteOnTermination"): ("Delete volume on instance termination", "インスタンス終了時にボリューム削除"),
+    },
+    "describe_instances": {
+        ("State", "Name"): ("Instance state", "インスタンス状態"),
+        ("IamInstanceProfile", "Arn"): ("Instance profile ARN", "インスタンスプロファイルARN"),
+        ("MetadataOptions", "HttpTokens"): ("IMDS token requirement", "IMDSトークン要件"),
+        ("MetadataOptions", "HttpEndpoint"): ("IMDS HTTP endpoint", "IMDS HTTPエンドポイント"),
+        ("MetadataOptions", "State"): ("Metadata options change state", "メタデータ設定変更状態"),
+        ("Monitoring", "State"): ("Monitoring state", "モニタリング状態"),
+        ("BlockDeviceMappings", None, "Ebs", "DeleteOnTermination"): ("Delete volume on instance termination", "インスタンス終了時にボリューム削除"),
+        ("NetworkInterfaces", None, "Attachment", "DeleteOnTermination"): ("Delete network interface on instance termination", "インスタンス終了時にネットワークインターフェース削除"),
+    },
+    "describe_route_tables": {
+        ("Associations", None, "Main"): ("Main route table association", "メインルートテーブル関連付け"),
+        ("Associations", None, "AssociationState", "State"): ("Association state", "関連付け状態"),
+        ("Routes", None, "State"): ("Route state", "ルート状態"),
+        ("Routes", None, "Origin"): ("Route creation origin", "ルート作成元"),
+    },
+}
+
+
+def semantic_field(entry, relative, lang):
+    if entry is None or entry.service != "ec2":
+        return None
+    path = tuple(None if isinstance(k, int) else k for k in relative)
+    labels = SEMANTIC_FIELDS.get(entry.operation, {}).get(path)
+    return labels[lang == "ja"] if labels else None
 
 
 def complete_matrix(value, maximum=MAX_RECORDS):
@@ -821,19 +924,20 @@ def nested_table_plan(node, spec):
                 return _ABSENT
             value = value[key]
         return value
-    present = tuple(path for path in spec.columns
-                    if any(lookup(row, path) is not _ABSENT for row in node.value))
+    present = tuple(column for column in spec.columns
+                    if any(lookup(row, path) is not _ABSENT
+                           for path in column_paths(column) for row in node.value))
     # Keep narrow sheets printable. A fifth cell contains complete residuals.
-    # All peer families share that cell if the rule has protocol/port columns.
+    # Multi-path groups own all observed variants without merging values.
     columns = present[:4]
     if not columns:
         return None
     rows = []
     for i, row in enumerate(node.value):
         base = node.path + (i,)
-        cells = tuple(None if (v := lookup(row, path)) is _ABSENT
-                      else SourceNode(base + path, v) for path in columns)
-        roots = {cell.path for cell in cells if cell is not None}
+        cells = tuple(tuple(SourceNode(base + path, v) for path in column_paths(column)
+                            if (v := lookup(row, path)) is not _ABSENT) for column in columns)
+        roots = {cell.path for group in cells for cell in group}
         ancestors = {path[:j] for path in roots for j in range(len(base)+1, len(path))}
         residuals = []
         def rest(value, path):
@@ -852,9 +956,7 @@ def nested_table_plan(node, spec):
         expected = dict(parameter_nodes(row, base))
         del expected[base]
         actual = {}
-        for item in (*cells, *residuals):
-            if item is None:
-                continue
+        for item in (*[item for group in cells for item in group], *residuals):
             for path, value in (((item.path, item.value),) if item.structural else
                                 parameter_nodes(item.value, item.path)):
                 if path in actual or path not in expected or value is not expected[path]:
@@ -978,8 +1080,9 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         charge()
         key = path[-1] if path else None
         label = parameter_label(entry, path, lang, root, localized=not container(v))
-        if capture and ja and isinstance(key, str) and not container(v):
-            label = SERVICE_FIELD_JA.get(key, label)
+        if capture and isinstance(key, str) and not container(v) and base_path:
+            relative = path[len(base_path):]
+            label = semantic_field(entry, relative, lang) or (SERVICE_FIELD_JA.get(key, label) if ja and len(relative) == 1 else label)
         if container(v):
             kind = obj if isinstance(v, dict) else arr
             relative = path[len(base_path):]
@@ -996,15 +1099,24 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         charge()  # array root
         title = SERVICE_FIELD_JA.get(spec.key, spec.key) if ja else spec.key
         emit(f'<h5 class="nested-title display-label" data-record-term>{esc(title)}{path_markup(node.path)}</h5>')
+        for column in columns:
+            if isinstance(column, ColumnGroup) and column.note:
+                emit(f'<p class="record-count">{esc(column.note[1 if ja else 0])}</p>')
         emit('<div class="table-scroll nested-scroll"><table class="nested-sheet"><thead>')
         source = (entry.path + " · " if entry is not None else "") + field_path(record_path)
         emit(f'<tr class="print-record-heading"><th colspan="{len(columns)+2}">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
         emit('<tr><th scope="col">#</th>')
         for column in columns:
             charge()
-            label = SERVICE_FIELD_JA.get(column[-1], column[-1]) if ja else column[-1]
-            original = field_path(column)[1:]
-            emit(f'<th scope="col"><span class="display-label">{esc(label)}</span><small class="field-key">{esc(original)}</small></th>')
+            if isinstance(column, ColumnGroup):
+                label = column.label(lang)
+                original = ""
+            else:
+                label = semantic_field(entry, (spec.key, None, *column), lang) or (
+                    SERVICE_FIELD_JA.get(column[-1], column[-1]) if ja else column[-1])
+                original = field_path(column)[1:]
+            technical = f'<small class="field-key">{esc(original)}</small>' if original else ""
+            emit(f'<th scope="col"><span class="display-label">{esc(label)}</span>{technical}</th>')
         emit(f'<th scope="col">{("その他・追加設定" if ja else "Other observed fields")}</th></tr></thead><tbody data-record-term>')
 
         def cell(item, relative):
@@ -1020,18 +1132,24 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     kind = obj if isinstance(v, dict) else arr
                     emit(f'<div class="cell-group"><span class="display-label">{esc(context)}</span> · {kind} ({len(v)}){path_markup(path)}</div>')
                 else:
-                    sublabel = f'<span class="display-label">{esc(context)}</span>' if context else ""
+                    meaning = semantic_field(entry, path[len(record_path):], lang)
+                    sublabel = f'<span class="display-label">{esc(meaning)}</span>' if meaning else ""
+                    if context:
+                        sublabel += f'<span class="display-label">{esc(context)}</span>'
                     emit(f'<div class="cell-value">{sublabel}{path_markup(path)}<code class="literal">{literal(v)}</code></div>')
 
         for i, (path, cells, residuals) in enumerate(rows, 1):
             charge()  # observed object row
             emit(f'<tr><th scope="row">{i}{path_markup(path)}</th>')
-            for item in cells:
+            for column, group in zip(columns, cells):
                 emit('<td>')
-                if item is None:
+                if not group:
                     emit('<span class="missing">'+("キーなし" if ja else "Not present")+'</span>')
                 else:
-                    cell(item, item.path)
+                    for item in group:
+                        # Grouped fields keep their exact key/type and all
+                        # observed values, including conflicting variants.
+                        cell(item, path if isinstance(column, ColumnGroup) else item.path)
                 emit('</td>')
             emit('<td>')
             for item in residuals:

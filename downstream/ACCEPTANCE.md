@@ -197,3 +197,17 @@ visual Pueue job 75 was stopped before launching browsers by Resource Guard
 (exit 75, sustained high load). No bypass. Human visual comparison, actual
 PDF inspection, integrated browser results and final acceptance remain
 pending. No release or public-demo replacement.
+
+### 0.2.5 semantic cross-review (candidate)
+
+Official API references checked for all six profile operations and guardrails
+for later RDS/S3/IAM/Lambda profiles recorded in SERVICE_VIEWS.md. Corrected
+direction-specific peer column labels and ambiguous port-only headings via
+validated reusable grouped columns. Route destination/target/state/origin
+are separate groups, including alternate observed targets. Added scoped
+semantic labels for VPC/subnet/EC2/EBS, no inference of public reachability,
+effective permissions or defaults. Focused renderer test count 47; both
+Python versions passed. Prior exact 166bc56 hosted CI passed, but its actual
+visual review was not accepted (PR #40 comment 7645983006). New grouped
+columns require fresh CI, responsive layout and actual print/visual
+inspection; this is not a release or final acceptance.

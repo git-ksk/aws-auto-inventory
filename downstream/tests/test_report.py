@@ -762,6 +762,56 @@ class StructuredViewTests(unittest.TestCase):
         self.assertIn('class="structured" data-view-panel="parameters" data-service-aware',
                       report.render(entries, self.root.name, "en"))
 
+    def test_service_semantic_labels_and_direction(self):
+        def markup(operation, raw, lang):
+            entry = report.Entry("fixture", service="ec2", operation=operation)
+            value = report.parse(raw.encode())
+            capture = report.service_capture(value, entry)
+            self.assertIsNotNone(capture)
+            return report.structured(value, lang, report.MAX_RECORD_NODES, report.MAX_RECORD_BYTES,
+                                     entry=entry, capture=capture)[0]
+        sg = '[{"GroupId":"sg-x","IpPermissions":[{"IpProtocol":"icmp","FromPort":8,"ToPort":0,"IpRanges":[{"CidrIp":"10.0.0.0/8"}]},{"IpProtocol":"icmpv6","FromPort":-1,"ToPort":-1,"Ipv6Ranges":[{"CidrIpv6":"2001:db8::/64"}]}],"IpPermissionsEgress":[{"IpProtocol":"-1","PrefixListIds":[{"PrefixListId":"pl-x"}]},{"IpProtocol":"tcp","FromPort":443,"ToPort":443,"UserIdGroupPairs":[{"GroupId":"sg-y"}]}]}]'
+        for lang in ("ja", "en"):
+            text = markup("describe_security_groups", sg, lang)
+            inbound = text.split('class="nested-title display-label"')[1]
+            outbound = text.split('class="nested-title display-label"')[2]
+            self.assertIn("通信元" if lang == "ja" else ">Source<", inbound)
+            self.assertNotIn("通信先" if lang == "ja" else ">Destination<", inbound)
+            self.assertIn("通信先" if lang == "ja" else ">Destination<", outbound)
+            self.assertNotIn("通信元" if lang == "ja" else ">Source<", outbound)
+            self.assertIn("ICMP", inbound)
+            self.assertIn("FromPort", inbound)
+            self.assertIn("ToPort", inbound)
+            self.assertIn("2001:db8::/64", inbound)
+            self.assertIn("sg-y", outbound)
+            self.assertIn("pl-x", outbound)
+            self.assertNotIn("開始ポート", text)
+        route = markup("describe_route_tables", '[{"RouteTableId":"rtb-x","Routes":[{"DestinationCidrBlock":"0.0.0.0/0","NatGatewayId":"nat-x","TransitGatewayId":"tgw-conflicting","State":"blackhole","Origin":"CreateRoute","FutureTarget":"keep"},{"DestinationIpv6CidrBlock":"2001:db8::/32","EgressOnlyInternetGatewayId":"eigw-x"}],"Associations":[{"Main":false}]}]', "ja")
+        for value in ("宛先", "ターゲット", "ルート状態", "ルート作成元", "nat-x", "tgw-conflicting",
+                      "blackhole", "eigw-x", "FutureTarget", "メインルートテーブル関連付け"):
+            self.assertIn(value, route)
+        ebs = markup("describe_volumes", '[{"VolumeId":"vol-x","Size":20,"Throughput":125,"Iops":3000,"Unknown":{"Size":1,"Throughput":2}}]', "ja")
+        self.assertEqual(ebs.count("ボリューム容量（GiB）"), 1)
+        self.assertEqual(ebs.count("スループット（MiB/s）"), 1)
+        self.assertIn("IOPS（操作/秒）", ebs)
+        subnet = markup("describe_subnets", '[{"SubnetId":"subnet-x","MapPublicIpOnLaunch":false,"AvailableIpAddressCount":2,"Ipv6Native":false}]', "ja")
+        for label in ("起動時パブリックIPv4自動割当", "利用可能IPv4アドレス数", "IPv6専用サブネット"):
+            self.assertIn(label, subnet)
+        vpc = markup("describe_vpcs", '[{"VpcId":"vpc-x","CidrBlock":"10.0.0.0/16","IsDefault":false}]', "ja")
+        self.assertIn("プライマリIPv4 CIDR", vpc)
+        self.assertNotIn("取得済みDNS設定", vpc)
+        instance = markup("describe_instances", '[{"Instances":[{"InstanceId":"i-x","MetadataOptions":{"HttpTokens":"required","State":"pending"},"BlockDeviceMappings":[{"DeviceName":"/dev/x","Ebs":{"DeleteOnTermination":false}}],"NetworkInterfaces":[{"NetworkInterfaceId":"eni-x","Attachment":{"DeleteOnTermination":true}}]}]}]', "ja")
+        self.assertIn("IMDSトークン要件", instance)
+        self.assertIn("メタデータ設定変更状態", instance)
+        self.assertIn("インスタンス終了時にボリューム削除", instance)
+        self.assertIn("インスタンス終了時にネットワークインターフェース削除", instance)
+        self.assertNotIn("認証済み", instance)
+        # Groups reject ownership overlap across columns and inside groups.
+        with self.assertRaises(ValueError):
+            report.table("X", report.column_group("A", "あ", "a", ("a","b")))
+        with self.assertRaises(ValueError):
+            report.table("X", report.column_group("A", "あ", "a"), "a")
+
     def test_table_only_suitable_shapes(self):
         for raw, expected in [
             ('[{"b":1,"a":true},{"a":null,"b":2}]', True),

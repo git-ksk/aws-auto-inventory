@@ -10,7 +10,7 @@ dir = File.join(root, '.github', 'workflows')
 upstream = %w[build.yml codeql-analysis.yml hygiene.yml publish.yml release.yml]
 downstream = %w[downstream-ci.yml upstream-watch.yml]
 reviewed = {
-  'downstream-ci.yml' => '00a1b34bd552bafe6fbf215934c8d22223d20cb72b6a4e9f429f212aa454e86b',
+  'downstream-ci.yml' => 'dec1f7c149b2fd5da9bb0ccc931cc9fa33baee4dcdb35d99d92df4a53469c6c0',
   'upstream-watch.yml' => '44c4201d7e7961bc1d3b53a10ac904e2c7fb3d038385b154ecdcc2d7a6306eb4',
 }
 expected = (upstream + downstream).sort
