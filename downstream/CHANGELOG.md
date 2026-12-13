@@ -2,6 +2,14 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
+## 0.2.6 — 2026-12-13 (JST release candidate)
+
+- Resource-oriented account, scan-region, snapshot, design-domain and resource-kind contents with bounded direct record links and observed Name/ID-first headings.
+- Refine VPC, subnet, route table, security group, EC2 and EBS parameter sheets with bilingual exact-path labels, natural grouped columns, captured residuals and supplemental source information.
+- Retain complete original JSON, source identity and generic/matrix fallback; reserve released capacity before optional presentation upgrades. No inferred topology or settings.
+- Repeat section, record and source headings in print tables, keep ordinary rule groups together and improve dense table widths.
+- Same-input acceptance: 48/48 cases and 224/224 expected values per version, navigation actions 104→48, sampled A4 PDF and full CI passed. Independent static review accepted; see ACCEPTANCE.md. No new runtime dependencies or AWS calls.
+
 ## 0.2.5 — 2026-12-12 (JST)
 
 - Add optional service-aware sections and nested tables for six EC2/VPC operations with exact full-envelope and selected-array provenance, complete residuals, observed names and raw fallback.

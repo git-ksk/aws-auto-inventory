@@ -283,3 +283,166 @@ No real inventory or credentials published. Post-merge CI 48952608607
 was still running at the initial publication reconciliation check.
 Visual sampling, live AWS/CloudShell and physical-printer limitations and
 inherited upstream findings remain as recorded above.
+
+### 0.2.6 taxonomy foundation (candidate)
+
+Maintainer approved Astra Medium design-document plan; frozen scope and
+navigation/identity/budget/table/task contracts in DESIGN_DOCUMENT.md,
+issue #42 and milestone 6. Six immutable optional DesignKind descriptors,
+shared Name/ID-first heading with disambiguating ordinal, validated
+unambiguous bounded tag strings, and resource kind as accepted enhanced
+article heading. API remains searchable in provenance; generic and raw
+fallback retain their legacy headings. Focused tests 52/52 on Python 3.14
+and 3.9, demo 4/4, policy and JS syntax PASS. Existing main CI 48954273048
+attempt 2 PASS after transient runner apt failure; no bypass. Integrated
+0.2.6 CI, hierarchy/direct navigation, all six refined design tables and
+actual visual acceptance remain pending. No public release.
+
+### 0.2.6 document navigation candidate
+
+Initial taxonomy candidate 1edb9da passed exact hosted CI 48969237079.
+Plan released 0.2.5 views in original input order before optional navigation
+upgrades; retain bounded derived markup, not a parsed snapshot. Reserve
+accepted service and generic views before charging conservative scope/header
+overhead and complete per-file direct link lists to existing budgets.
+Display order is scope/domain/kind; source article IDs and record ordinals
+remain unchanged. Stable-ID file filtering and direct record restoration
+handle hidden local selections and raw/lazy switches. Use generic
+navigation for non-upgraded files; over-limit link lists use existing
+paginated record list. Added tests for ordering, same-name/ID isolation,
+budget rollback, link limits, source fidelity by stable file ID and browser
+navigation. Demo and Moto tests compare complete source mapping rather
+than requiring filename display order. Focused 54/54 both Python versions,
+demo 4/4, workflow policy and JS syntax PASS. Hosted exact-head CI,
+independent scoped review and actual visual/task/PDF acceptance pending.
+No release.
+
+### 0.2.6 first table refinement candidate
+
+Navigation remediation fbda9f1 and test-only 63256ec both passed hosted
+CI (48980196978, 48980367560). Independent Astra Medium re-review closed
+both original P2 findings; test subsequently waits for hashchange.
+VPC/subnet optional design sections preserve original ownership and
+released allocation; association state, address/placement/assignment
+and captured DHCP separated. Exact emitted leaf mapping tested against
+both views, including unknowns, malformed/empty arrays, null/false,
+lexical numbers and hostile values. Structural-only table ancestors
+remain once in related technical cells; actual extra leaves remain in
+residual columns. Focused 55/55 Python 3.14 and 3.9, demo 4/4, workflow
+policy and JS syntax pass.
+
+Initial same-input local visual task 156 (Resource Guard/Pueue heavy)
+passed 16/16 resource tasks per version (2 kinds x 2 languages x 2 engines
+x 2 widths), no horizontal overflow; actual Japanese VPC screenshot
+showed residual-column scaffolding and duplicated tag title. Corrected
+both without losing leaves; final comparison job 160 is queued behind
+other approved heavy work and is not yet evidence. Exact candidate full
+CI, independent review, route/SG and EC2/EBS, final full task/print
+acceptance pending. No release.
+
+### Route/SG refinement candidate
+
+VPC/subnet review found a missing original-key search term, fixed in
+70b8e57; limited Astra re-review CLOSED and exact CI 48986947546 PASS.
+Visual task 160 finished 2026-12-13 00:22 JST with 16/16 checks per version
+and no horizontal overflow on the preceding appearance candidate
+(before the hidden technical-key search fix). Japanese Chromium VPC
+height 1204→1078 desktop, 1743→1528 mobile; subnet 807→755 and 1014→919.
+Not final all-resource visual acceptance.
+
+Route/SG optional sections and exact vocabulary implemented. Preserve
+raw typed literals/paths in old/new actual markup, including malformed
+arrays, conflicting target/association variants, peer descriptions,
+unknown residuals, and source keys. Existing direction assertions
+retained; updated test selectors for redundant technical titles and
+association-first ordering. 56/56 focused tests in Python 3.14 and 3.9,
+demo 4/4, policy and JS syntax PASS. Guarded same-input visual task 165
+and exact hosted CI, independent scoped review pending. EC2/EBS not yet
+refined. No merge or publication.
+
+Route/SG candidate 79f6fa9: exact hosted CI 49001988575 PASS.
+Independent Astra Medium scoped static review ACCEPT, no mandatory
+findings; low test coverage recommendation for same-direction peer
+description pairing. Added browser assertion of two distinct IPv4 peers
+in one permission: exact paths, literal order, and shared source cell.
+This is test-only; candidate runtime unchanged. Latest CI and guarded
+visual task 165 pending. No final acceptance or publication.
+
+### EC2/EBS refinement candidate
+
+Route/SG test-only follow-up ee77be2 exact CI 49002298342 PASS; visual
+task 165 still queued at start of this work. EC2/EBS optional design
+sections and exact-path vocabulary implemented, preserving old profiles
+and all emitted typed leaves in both views. Added fixtures for distinct
+ENI/instance SG and deletion settings, IMDS change state and original
+search terms, managed volume attachments with null instance/device,
+malformed arrays and unknown residuals. Focused 57/57 Python 3.14 and
+3.9, demo 4/4, JS syntax and workflow policy PASS. Hosted exact-head CI,
+independent scoped review, all-six final same-input visual/task/print
+acceptance pending. No merge or release.
+
+### 0.2.6 integrated visual and print remediation
+
+All-six runtime 4c8efff exact CI 49003372673 PASS and independent
+Astra Medium scoped ACCEPT (detached execution, exit 0, final response
+recovered in 75 seconds). Low malformed-container-label test suggestion
+covered by the new focused regression. Route/SG visual 165 passed 16/16
+per version, no horizontal overflow. All-six same-input job 175 passed
+48/48 cases per version, 224/224 expected values per version, navigation
+actions 104→48, median automated elapsed 255→131 ms (includes navigation
+and value extraction, not a human usability study). Direct link to the
+non-first subnet requires one action instead of three. 96 actual screen
+captures and 24 A4 PDFs produced (Chromium PDF, two languages).
+No screen table overflow or network requests.
+
+Actual PDF render inspection identified orphaned inbound-rule heading
+and notes and excess whitespace from whole-record keep-together.
+Refined print section names and notes now live in repeating table headers;
+screen headings stay unchanged, ordinary rows may paginate. Job 178
+repeated 48/48 and 224/224 per version, 104→48 actions, median 256→137 ms.
+Japanese subnet 3→2 pages vs the first candidate; inspected SG rules and
+headings together, subnet no large first-page blank, EC2 identity/source
+preserved. Twelve new PDFs: sampled configuration values and source
+paths present (pdftotext raw/layout, whitespace normalized). EC2's
+crowded ENI print table prompted a further print-only width adjustment
+for five data columns; final guarded job 182 pending. No claim of
+physical-printer or complete visual coverage. Focused 58/58 in Python
+3.14 and 3.9, demo 4/4, syntax and policy pass; latest hosted CI and
+final integrated review pending. No merge or release.
+
+Final integrated Astra Medium independent static review of 9e2f57d
+against 82046c0: ACCEPT, exit 0, no Blocker/P2, one Low recommendation.
+No material identity/source, allocation, navigation/search, security,
+fallback or print-specific issue found. Exact CI 49045838779 PASS.
+Low: subnet omitted from full printed literal/path/visibility assertion.
+Reused the six-profile refinedCards collection to cover every profile
+in that assertion. Test-only follow-up, no renderer change. Exact
+follow-up CI and final guarded PDF job 182 still required.
+
+### 0.2.6 final candidate acceptance (2026-12-13 JST)
+
+Runtime/test candidate b23b6d4ad6a2ec081ac14d6bc49028fa062e1d42:
+exact hosted Downstream CI 49046419983 PASS, including the subnet print
+coverage follow-up. Final independent Astra Medium static ACCEPT on
+9e2f57d; zero Blocker/P2, one Low test omission corrected in b23b6d4,
+with identical report.py. Detached review exit 0 and result recovered.
+
+Guarded local job 182 completed successfully at 09:42:02 JST. Its ja/en
+candidate HTML was independently regenerated from b23b6d4 and compared
+byte-for-byte before the run. Same input vs report-v0.2.5:
+48/48 cases each (6 resources × 2 languages × 2 engines × 2 widths),
+224/224 expected setting values each, navigation actions 104→48
+(no case worsened), automated median 230.5→128.5 ms (not human timing).
+96 screen captures and 24 actual A4 PDFs generated; no observed screen
+table overflow or network requests. All 12 new PDFs checked for sampled
+values and source filename, using raw/layout text extraction with
+whitespace normalization; no sampled omission. EC2 3 pages in each
+language, all other resources 2 pages. Final rendered-page samples
+confirm improved EC2 ENI column widths in both languages, subnet first
+page populated, SG section heading remains attached to its rule table
+(after earlier job 178 inspection, unchanged print section logic).
+PDF inspection is sampled, not a physical printer certification.
+CI provides complete emitted typed literal/path/visibility checks for
+all six profiles; no inference or runtime dependency changes.
+No outstanding mandatory review finding. Candidate accepted for
+explicit merge/release approval; no merge or publication performed.
