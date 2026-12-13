@@ -81,6 +81,29 @@ def verify(archive):
             raise ValueError("Packaged sample values missing")
         if os.name == "posix" and output.stat().st_mode & 0o077:
             raise ValueError("Sample output permissions are not private")
+        folder=Path(temp)/"multi"
+        command=[sys.executable,"-I",str(root/"downstream/report.py"),
+                 str(root/SAMPLE),"--output-dir",str(folder),"--lang","ja"]
+        subprocess.run(command,cwd=root,env=env,check=True,timeout=30)
+        expected={"index.html","p-00001.html","p-00002.html"}
+        if {p.name for p in folder.iterdir()} != expected:
+            raise ValueError("Packaged multi-page sample paths mismatch")
+        index=(folder/"index.html").read_text(encoding="utf-8")
+        details=[]
+        for n in (1,2):
+            page=folder/f"p-{n:05d}.html"
+            text=page.read_text(encoding="utf-8")
+            if f'p-{n:05d}.html#group-{n}' not in index or f'index.html#group-{n}' not in text:
+                raise ValueError("Packaged multi-page sample link missing")
+            details.append(text)
+        if not all(any(value in page for page in details) for value in ("Synthetic VPC","fictional-inventory-example")):
+            raise ValueError("Packaged multi-page sample values missing")
+        if os.name=="posix" and any(p.stat().st_mode&0o077 for p in [folder,*folder.iterdir()]):
+            raise ValueError("Packaged multi-page output permissions are not private")
+        before={p.name:hashlib.sha256(p.read_bytes()).digest() for p in folder.iterdir()}
+        collision=subprocess.run(command,cwd=root,env=env,capture_output=True,timeout=30)
+        if collision.returncode!=1 or before!={p.name:hashlib.sha256(p.read_bytes()).digest() for p in folder.iterdir()}:
+            raise ValueError("Packaged multi-page output collision not safely rejected")
     print(f"Standalone ZIP PASS: {len(FILES)} files, Python {sys.version.split()[0]}, SHA256 {hashlib.sha256(archive.read_bytes()).hexdigest()}")
 
 

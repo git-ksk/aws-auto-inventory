@@ -154,6 +154,17 @@ class ReportTests(unittest.TestCase):
                     with self.assertRaisesRegex(report.InvalidSnapshot, "file count limit"):
                         report.read_snapshot(root)
 
+    def test_actual_input_file_limit(self):
+        self.assertEqual(report.MAX_FILES,10000)
+        for i in range(10000):
+            self.write(f"us-east-1/future-get_{i}.json","{}")
+        entries=report.read_snapshot(self.root)
+        self.assertEqual(len(entries),10000)
+        self.assertTrue(all(not e.error for e in entries))
+        self.write("us-east-1/future-get_10000.json","{}")
+        with self.assertRaisesRegex(report.InvalidSnapshot,"file count limit"):
+            report.read_snapshot(self.root)
+
     def test_metadata_only_coverage_and_exit_contract(self):
         org = self.parent / "organization-2026-01-01T13-00"
         org.mkdir()
@@ -434,6 +445,282 @@ class ReportTests(unittest.TestCase):
         self.assertIn("default-src &#x27;none&#x27;", a)
 
 
+class MultiPageTests(unittest.TestCase):
+    setUp = ReportTests.setUp
+    write = ReportTests.write
+
+    def fixture(self):
+        self.write("ap-northeast-1/ec2-describe_vpcs.json",'[{"VpcId":"v","Tags":[{"Key":"Name","Value":"<& hostile"}]}]')
+        self.write("ap-northeast-1/ec2-describe_volumes.json",'[{"VolumeId":"vol-x","Size":10}]')
+        self.write("ap-northeast-1/s3-list_buckets.json",'[{"Name":"bucket"}]')
+        self.write("us-east-1/ec2-describe_vpcs.json",'{"Vpcs":[]}')
+        self.write("us-east-1/unknown-get_a.json",'{"x":900719925474099312345}')
+        self.write("us-east-1/unknown-get_b.json",'{"x":false}')
+        self.write("us-east-1/iam-list_roles.json","bad JSON")
+        self.write("invalid.json","[]")
+        return report.read_snapshot(self.root)
+
+    def test_multi_page_canonical_values_groups_and_relative_links(self):
+        entries=self.fixture()
+        for lang in ("ja","en"):
+            dest=self.parent/("multi-"+lang)
+            self.assertEqual(report.generate_multi(self.root,dest,lang),2)
+            groups=report.classified_groups(report.classify_sources(entries,self.root.name))
+            self.assertEqual({p.name for p in dest.iterdir()},{"index.html"}|{report.page_name(g.group_id) for g in groups})
+            index=(dest/"index.html").read_text()
+            self.assertNotIn("<article",index)
+            self.assertNotIn("<script",index)
+            self.assertNotIn("900719925474099312345",index)
+            index_links=report.verify_page_links(index,"index.html",())
+            raw_by_source={}
+            total_links=0
+            for group in groups:
+                path=dest/report.page_name(group.group_id)
+                text=path.read_text()
+                detail=report.verify_page_links(text,path.name,group.article_ids,index_links.ids)
+                for href in index_links.links:
+                    target,_,anchor=href.partition("#")
+                    if target==path.name:self.assertIn(anchor,detail.ids)
+                self.assertIn(f'index.html#group-{group.group_id}',text)
+                self.assertIn("このページ内を検索・印刷" if lang=="ja" else "Search and print apply only to this page",text)
+                parser=Extract();parser.feed(text)
+                expected=[n for n in group.article_ids if not entries[n-1].error]
+                self.assertEqual(len(parser.values),len(expected))
+                raw_by_source.update(zip(expected,parser.values))
+                total_links+=text.count('data-record-link href=')
+                if report.os.name=="posix":
+                    self.assertEqual(path.stat().st_mode&0o077,0)
+            self.assertEqual(raw_by_source,{n:e.value for n,e in enumerate(entries,1) if not e.error})
+            self.assertLessEqual(total_links,report.MAX_DESIGN_LINKS)
+            if report.os.name=="posix":
+                self.assertEqual(dest.stat().st_mode&0o077,0)
+                self.assertEqual((dest/"index.html").stat().st_mode&0o077,0)
+            second=self.parent/("again-"+lang)
+            self.assertEqual(report.generate_multi(self.root,second,lang),2)
+            self.assertEqual({p.name:p.read_bytes() for p in dest.iterdir()},
+                             {p.name:p.read_bytes() for p in second.iterdir()})
+
+    def test_multi_page_empty_metadata_and_cli_contract(self):
+        dest=self.parent/"empty"
+        self.assertEqual(report.generate_multi(self.root,dest,"en"),2)
+        self.assertEqual([p.name for p in dest.iterdir()],["index.html"])
+        org=self.parent/"organization-2026-01-01T12-00"
+        self.write("accounts.json","[]",org)
+        self.assertEqual(report.generate_multi(org,self.parent/"metadata","en"),0)
+        for args in ([],["-o",str(self.output),"--output-dir",str(dest)]):
+            with self.assertRaises(SystemExit) as err:
+                report.main([str(self.root),*args])
+            self.assertEqual(err.exception.code,2)
+        cli=self.parent/"cli"
+        self.assertEqual(report.main([str(self.root),"--output-dir",str(cli)]),2)
+        self.assertIn('lang="en"',(cli/"index.html").read_text())
+
+    def test_multi_page_limits_and_failure_leave_no_published_index(self):
+        self.fixture()
+        entries=report.read_snapshot(self.root)
+        groups=report.classified_groups(report.classify_sources(entries,self.root.name))
+        dest=self.parent/"too-many"
+        with patch.object(report,"MAX_DETAIL_PAGES",len(groups)-1):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"page limit"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertFalse(dest.exists())
+        baseline=self.parent/"baseline"
+        self.assertEqual(report.generate_multi(self.root,baseline,"en"),2)
+        size=sum(p.stat().st_size for p in baseline.iterdir())
+        with patch.object(report,"MAX_DETAIL_PAGES",len(groups)),patch.object(report,"MAX_RENDERED",size):
+            self.assertEqual(report.generate_multi(self.root,self.parent/"exact","en"),2)
+        # The formerly fatal optional-navigation overflow must preserve
+        # the accepted views, canonical articles and required links.
+        minimum_plan=report.plan_document(entries,self.root.name,"en",True)
+        minimum_plan=report.replace(minimum_plan,design={n:report.replace(nav,links=())
+                                       for n,nav in minimum_plan.design.items()})
+        minimum=len(report.render_multi_index(entries,self.root.name,"en",minimum_plan).encode())
+        minimum+=sum(len(report._render(entries,self.root.name,"en",True,plan=minimum_plan,
+                         page_group=g,page_source_links=False).encode()) for g in groups)
+        self.assertLess(minimum,size)
+        for cap in (size-1,minimum):
+            reduced=self.parent/f"reduced-{cap}"
+            with patch.object(report,"MAX_RENDERED",cap):
+                self.assertEqual(report.generate_multi(self.root,reduced,"en"),2)
+            self.assertLessEqual(sum(p.stat().st_size for p in reduced.iterdir()),cap)
+            for group in groups:
+                path=report.page_name(group.group_id)
+                full=report.PageLinks();full.feed((baseline/path).read_text())
+                small=report.PageLinks();small.feed((reduced/path).read_text())
+                self.assertEqual(full.articles,small.articles)
+                self.assertEqual(full.ids,small.ids)
+                f=Extract();f.feed((baseline/path).read_text())
+                r=Extract();r.feed((reduced/path).read_text())
+                self.assertEqual(f.values,r.values)
+        partial=self.parent/"partial"
+        with patch.object(report,"MAX_RENDERED",minimum-1):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"Aggregate HTML byte limit"):
+                report.generate_multi(self.root,partial,"en")
+        self.assertTrue(partial.exists())
+        self.assertFalse((partial/"index.html").exists())
+        self.assertTrue((partial/".index.html.pending").exists())
+        failed=self.parent/"no-hardlink"
+        with patch.object(report.os,"link",side_effect=OSError("unsupported")):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"incomplete"):
+                report.generate_multi(self.root,failed,"en")
+        self.assertFalse((failed/"index.html").exists())
+
+    def test_multi_page_midwrite_and_staging_cleanup_failure(self):
+        self.fixture()
+        real=report.write_exclusive
+        incomplete=self.parent/"midwrite"
+        def fail(path,data):
+            if path.name=="p-00002.html":
+                real(path,data[:17])
+                raise OSError("simulated partial write")
+            return real(path,data)
+        with patch.object(report,"write_exclusive",side_effect=fail):
+            self.assertEqual(report.main([str(self.root),"--output-dir",str(incomplete)]),1)
+        self.assertTrue((incomplete/"p-00001.html").is_file())
+        self.assertEqual((incomplete/"p-00002.html").stat().st_size,17)
+        self.assertFalse((incomplete/"index.html").exists())
+        cleanup=self.parent/"cleanup"
+        unlink=Path.unlink
+        def fail_unlink(path,*args,**kwargs):
+            if path.name==".index.html.pending":
+                raise OSError("simulated cleanup failure")
+            return unlink(path,*args,**kwargs)
+        with patch.object(Path,"unlink",fail_unlink):
+            self.assertEqual(report.main([str(self.root),"--output-dir",str(cleanup)]),1)
+        self.assertTrue((cleanup/"index.html").samefile(cleanup/".index.html.pending"))
+        index=report.verify_page_links((cleanup/"index.html").read_text(),"index.html",())
+        for link in index.links:
+            target,_,anchor=link.partition("#")
+            detail=report.PageLinks();detail.feed((cleanup/target).read_text())
+            self.assertIn(anchor,detail.ids)
+
+    def test_multi_page_actual_aggregate_byte_limit(self):
+        import json
+        import shutil
+        mib=1024*1024
+        self.assertEqual(report.MAX_RENDERED,128*mib)
+        # Large ASCII scalar sources remain raw-only in every case.
+        # Use actual JSON with escaped HTML characters to reach the output
+        # cap without exceeding the independent 64 MiB input cap.
+        names=[f"test-{i}-1/future-get_data.json" for i in range(8)]
+        seed="x"*(2*mib+10)
+        for name in names:self.write(name,json.dumps(seed))
+        entries=report.read_snapshot(self.root)
+        plan=report.plan_document(entries,self.root.name,"en",True)
+        overhead=len(report.render_multi_index(entries,self.root.name,"en",plan).encode())
+        overhead+=sum(len(report._render(entries,self.root.name,"en",True,plan=plan,
+                          page_group=g,page_source_links=False).encode()) for g in plan.groups)
+        overhead-=len(seed)*len(names)
+        del entries,plan,seed
+        total=report.MAX_RENDERED-overhead
+        per,remainder=divmod(total,len(names))
+        for i,name in enumerate(names):
+            expanded=per+(remainder if i==len(names)-1 else 0)
+            plain=5*mib
+            escaped,rest=divmod(expanded-plain,5)
+            self.write(name,json.dumps("x"*(plain+rest)+"&"*escaped))
+        self.assertLess(sum(p.stat().st_size for p in self.root.rglob("*.json")),report.MAX_TOTAL)
+        exact=self.parent/"actual-cap"
+        self.assertEqual(report.generate_multi(self.root,exact,"en"),0)
+        self.assertEqual(sum(p.stat().st_size for p in exact.iterdir()),report.MAX_RENDERED)
+        shutil.rmtree(exact)
+        last=self.root/names[-1]
+        # Add one plain byte without changing source structure or shell.
+        with last.open("r+b") as stream:
+            stream.seek(-1,2)
+            stream.write(b'x"')
+        over=self.parent/"actual-over"
+        with self.assertRaisesRegex(report.InvalidSnapshot,"Aggregate HTML byte limit"):
+            report.generate_multi(self.root,over,"en")
+        self.assertFalse((over/"index.html").exists())
+
+    def test_multi_page_real_page_count_boundaries(self):
+        for i in range(499):
+            self.write(f"us-east-1/service{i:03d}-get_result.json","{}")
+        for n in (499,500):
+            if n==500:
+                self.write("us-east-1/service499-get_result.json","{}")
+            dest=self.parent/f"pages-{n}"
+            self.assertEqual(report.generate_multi(self.root,dest,"en"),0)
+            self.assertEqual(len(list(dest.iterdir())),n+1)
+            self.assertTrue((dest/report.page_name(n)).is_file())
+        self.write("us-east-1/service500-get_result.json","{}")
+        dest=self.parent/"pages-501"
+        with self.assertRaisesRegex(report.InvalidSnapshot,"page limit"):
+            report.generate_multi(self.root,dest,"en")
+        self.assertFalse(dest.exists())
+
+    def test_multi_page_missing_return_and_commit_collision(self):
+        self.fixture()
+        original=report._render
+        def missing(*args,**kwargs):
+            return original(*args,**kwargs).replace('href="index.html#group-1"','')
+        dest=self.parent/"missing-return"
+        with patch.object(report,"_render",side_effect=missing):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"Missing generated return"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertFalse((dest/"index.html").exists())
+        dest=self.parent/"index-collision"
+        link=report.os.link
+        def collision(src,target):
+            target.write_text("keep")
+            return link(src,target)
+        with patch.object(report.os,"link",side_effect=collision):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"incomplete"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertEqual((dest/"index.html").read_text(),"keep")
+
+    def test_multi_page_rejects_existing_and_unsafe_destinations(self):
+        self.fixture()
+        existing=self.parent/"existing"
+        existing.mkdir()
+        sentinel=existing/"keep.txt";sentinel.write_text("keep")
+        for dest in (existing,self.root/"inside"):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate_multi(self.root,dest,"en")
+        self.assertEqual(sentinel.read_text(),"keep")
+        alias=self.parent/"alias"
+        alias.symlink_to(self.root,target_is_directory=True)
+        dangling=self.parent/"dangling";dangling.symlink_to(self.parent/"missing")
+        for dest in (alias,alias/"inside",dangling):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate_multi(self.root,dest,"en")
+        self.assertTrue(dangling.is_symlink())
+        original=report.write_exclusive
+        blocked=self.parent/"collision"
+        def collision(path,data):
+            if path.name=="p-00001.html":
+                path.write_text("keep")
+            return original(path,data)
+        with patch.object(report,"write_exclusive",side_effect=collision):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"incomplete"):
+                report.generate_multi(self.root,blocked,"en")
+        self.assertEqual((blocked/"p-00001.html").read_text(),"keep")
+        self.assertFalse((blocked/"index.html").exists())
+
+    def test_multi_page_changed_parent_and_broken_link_fail_closed(self):
+        self.fixture()
+        a=self.parent/"a";b=self.parent/"b";a.mkdir();b.mkdir()
+        alias=self.parent/"out-alias";alias.symlink_to(a,target_is_directory=True)
+        original=report.render_multi_index
+        def retarget(*args):
+            result=original(*args)
+            alias.unlink();alias.symlink_to(b,target_is_directory=True)
+            return result
+        with patch.object(report,"render_multi_index",side_effect=retarget):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"changed"):
+                report.generate_multi(self.root,alias/"out","en")
+        self.assertFalse((a/"out").exists())
+        self.assertFalse((b/"out").exists())
+        dest=self.parent/"broken"
+        def broken(*args):
+            return original(*args).replace("p-00001.html#group-1","p-00001.html#missing")
+        with patch.object(report,"render_multi_index",side_effect=broken):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"Unreachable"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertFalse(dest.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -511,6 +798,265 @@ class StructuredViewTests(unittest.TestCase):
         value = {"VpcId":"v","Tags":[{"Key":"Name","Value":"東京<name>"}]}
         self.assertEqual(report.design_heading(rule,value,"ja",1), '"東京<name>" · "v" · VPC 1')
         self.assertEqual(report.design_heading(rule,{"VpcId":"x"*121},"en",7),"VPC 7")
+
+    def test_classification_exact_registry_and_view_independence(self):
+        from dataclasses import replace
+        expected = {
+            ("ec2", "describe_vpcs"): ("network", "vpc"),
+            ("ec2", "describe_subnets"): ("network", "subnet"),
+            ("ec2", "describe_route_tables"): ("network", "route-table"),
+            ("ec2", "describe_security_groups"): ("security", "security-group"),
+            ("ec2", "describe_instances"): ("compute", "instance"),
+            ("ec2", "describe_volumes"): ("storage", "volume"),
+            ("iam", "list_roles"): ("security", "iam-role"),
+            ("lambda", "list_functions"): ("compute", "lambda-function"),
+            ("s3", "list_buckets"): ("storage", "s3-bucket"),
+            ("rds", "describe_db_instances"): ("database", "db-instance"),
+        }
+        self.assertEqual(set(report.OPERATION_KINDS), set(expected))
+        self.assertEqual(len(report.DESIGN_DOMAINS), 13)
+        self.assertEqual(len(set(v[0] for v in report.DESIGN_DOMAINS.values())), 13)
+        for (service, operation), (domain, kind) in expected.items():
+            with self.subTest(service=service, operation=operation):
+                e = report.Entry("synthetic", service=service, operation=operation)
+                subject = report.classify_subject(e)
+                self.assertEqual((subject.domain, subject.kind.id), (domain, kind))
+                self.assertEqual(subject.basis, "exact-operation")
+                self.assertEqual(subject.group_type, "kind")
+                self.assertTrue(subject.kind.en and subject.kind.ja)
+                rule = report.RESOURCE_PRESENTATIONS[(service, operation)]
+                if rule.design:
+                    self.assertIs(rule.design, subject.kind)
+                else:
+                    self.assertIsNone(rule.profile)
+                for value in ("[]", "{}", "null", "true", '[{"Unexpected":1}]'):
+                    self.assertEqual(report.classify_subject(replace(e, value=value)), subject)
+                self.assertEqual(report.classify_subject(replace(e, error="invalid JSON")), subject)
+                with patch.object(report, "MAX_VIEW_TOTAL_NODES", 0):
+                    self.assertEqual(report.classify_subject(e), subject)
+
+    def test_classification_reviewed_defaults_unknown_and_scope_notes(self):
+        defaults = {
+            ("iam", "list_users"): "security",
+            ("iam", "list_groups"): "security",
+            ("lambda", "list_versions_by_function"): "compute",
+            ("s3", "get_bucket_location"): "storage",
+            ("rds", "describe_db_clusters"): "database",
+        }
+        self.assertEqual(report.REVIEWED_DEFAULTS, defaults)
+        for (service, operation), domain in defaults.items():
+            subject = report.classify_subject(report.Entry("x", service=service, operation=operation))
+            self.assertEqual((subject.domain, subject.basis, subject.group_type, subject.group_key),
+                             (domain, "reviewed-default", "service", service))
+        for service, operation, basis in (
+            ("ec2", "future_vpc", "ambiguous"),
+            ("iam", "future_api", "unknown-operation"),
+            ("s3", "future_api", "unknown-operation"),
+            ("future-service", "describe_instances", "unknown-service"),
+            ("future-service", "describe_db_clusters", "unknown-service"),
+        ):
+            subject = report.classify_subject(report.Entry("x", service=service, operation=operation))
+            self.assertEqual((subject.domain, subject.basis, subject.group_key),
+                             ("unclassified", basis, service))
+            self.assertIsNone(subject.kind)
+            self.assertEqual(subject.scope_note, "")
+        for (service, operation), note in {
+            ("iam", "list_roles"): "iam-global",
+            ("iam", "list_users"): "iam-global",
+            ("iam", "list_groups"): "iam-global",
+            ("s3", "list_buckets"): "s3-list-not-location",
+            ("s3", "get_bucket_location"): "",
+        }.items():
+            subject = report.classify_subject(report.Entry("x", service=service, operation=operation))
+            self.assertEqual(subject.scope_note, note)
+
+    def test_classified_groups_preserve_scope_source_and_diagnostic_identity(self):
+        org = self.parent / "organization-2026-01-01T12-00"
+        self.write("accounts.json", "[]", org)
+        a, b = "000000000001", "000000000002"
+        self.write(f"{a}/account_info.json", "{}", org)
+        for account, stamp, region in ((a, "2026-01-01T12-01", "ap-northeast-1"),
+                                        (a, "2026-01-01T12-01", "us-east-1"),
+                                        (b, "2026-01-01T12-02", "ap-northeast-1")):
+            prefix = f"{account}/{stamp}/{region}/"
+            self.write(prefix+"ec2-describe_volumes.json", '[{"VolumeId":"same"}]', org)
+            self.write(prefix+"iam-list_roles.json", "[]", org)
+            self.write(prefix+"ec2-describe_vpcs.json", "bad JSON", org)
+            self.write(prefix+"ec2-unknown.json", "[]", org)
+        self.write("invalid.json", "{}", org)
+        entries = report.read_snapshot(org)
+        sources = report.classify_sources(entries, org.name)
+        groups = report.classified_groups(sources)
+        self.assertEqual(sources, report.classify_sources(entries, org.name))
+        self.assertEqual(groups, report.classified_groups(sources))
+        self.assertEqual(sorted(i for g in groups for i in g.article_ids),
+                         list(range(1, len(entries)+1)))
+        self.assertEqual([g.group_id for g in groups], list(range(1,len(groups)+1)))
+        self.assertEqual(sum(g.domain=="metadata" for g in groups), 2)
+        self.assertEqual(sum(g.domain=="diagnostics" for g in groups), 1)
+        self.assertEqual(sum(g.domain=="storage" for g in groups), 3)
+        self.assertEqual(sum(g.domain=="network" for g in groups), 3)
+        self.assertEqual(sum(g.domain=="unclassified" for g in groups), 3)
+        for source, entry in zip(sources, entries):
+            self.assertEqual((source.scope.account, source.scope.region, source.scope.stamp),
+                             (entry.account, entry.region, entry.stamp))
+            if entry.operation == "describe_vpcs":
+                self.assertTrue(entry.error)
+                self.assertEqual(source.subject.kind.id, "vpc")
+            elif entry.operation == "list_roles":
+                self.assertEqual(source.subject.scope_note, "iam-global")
+        for group in groups:
+            self.assertTrue(all(sources[i-1].scope == group.scope for i in group.article_ids))
+
+    def test_invalid_filename_retains_valid_region_and_separate_groups(self):
+        for region in ("us-east-1","ap-northeast-1","invalid"):
+            self.write(region+"/bad.json","{}")
+        entries=report.read_snapshot(self.root)
+        self.assertEqual({e.region for e in entries},{"","us-east-1","ap-northeast-1"})
+        groups=report.classified_groups(report.classify_sources(entries,self.root.name))
+        self.assertEqual(len(groups),3)
+        self.assertTrue(all(g.domain=="diagnostics" for g in groups))
+
+    def test_view_mode_is_not_inferred_from_untrusted_markup(self):
+        import json
+        text='data-complete-matrix class="record-list"'
+        self.write("us-east-1/future-get_data.json",json.dumps([{"value":text},{"value":"another"}]))
+        self.write("us-east-1/future-get_other.json",json.dumps({"value":text}))
+        entries=report.read_snapshot(self.root)
+        doc=report.render(entries,self.root.name,"en")
+        self.assertEqual(doc.count('data-view-mode="generic"'),2)
+        self.assertNotIn('data-view-mode="matrix"',doc)
+        self.assertNotIn('data-view-mode="records"',doc)
+
+    def test_classification_counts_independent_of_display_budget(self):
+        from dataclasses import replace
+        cases = [
+            ("ec2", "describe_vpcs", "[]", 0),
+            ("ec2", "describe_vpcs", '{"Vpcs":[],"NextToken":"more"}', 0),
+            ("ec2", "describe_vpcs", "{}", None),
+            ("ec2", "describe_vpcs", "null", None),
+            ("ec2", "describe_vpcs", '{"Unexpected":[]}', None),
+            ("ec2", "describe_instances", '{"Reservations":[{"Instances":[]},{"Instances":[{"InstanceId":"same"},{"InstanceId":"same"}]}]}', 2),
+            ("ec2", "describe_instances", '[{"Instances":[{"Unknown":1}]}]', None),
+            ("ec2", "describe_instances", '[{"Instances":[]}]', 0),
+            ("s3", "list_buckets", '{"Buckets":[{"Name":"b"}],"Other":true}', 1),
+            ("iam", "list_roles", '{"Roles":[{"RoleName":"r"}]}', 1),
+            ("rds", "describe_db_instances", '{"DBInstances":[{"DBInstanceIdentifier":"db"}]}', 1),
+            ("lambda", "list_functions", '{"Functions":[{"FunctionName":"fn"}]}', 1),
+            ("unknown", "describe_vpcs", "[]", None),
+        ]
+        for service, operation, raw, expected in cases:
+            e = report.Entry("fictional", service=service, operation=operation)
+            value = report.parse(raw.encode())
+            with self.subTest(service=service, operation=operation, raw=raw):
+                self.assertEqual(report.observed_record_count(value,e), expected)
+                with patch.object(report,"MAX_RECORDS",0), patch.object(report,"MAX_VIEW_TOTAL_NODES",0):
+                    self.assertEqual(report.observed_record_count(value,e), expected)
+                self.assertIsNone(report.observed_record_count(value,replace(e,error="invalid")))
+
+    def test_classification_render_mixed_and_fallback(self):
+        import json
+        from collections import Counter
+        fixtures = {
+            "ec2-describe_vpcs": "[]",
+            "ec2-describe_security_groups": '[{"GroupId":"sg"}]',
+            "ec2-describe_volumes": json.dumps([{"VolumeId":f"vol-{i}","Size":20} for i in range(65)]),
+            "iam-list_roles": '[{"RoleName":"r"}]',
+            "lambda-list_functions": '[{"FunctionName":"fn"}]',
+            "s3-list_buckets": '[{"Name":"b"}]',
+            "rds-describe_db_instances": '[{"DBInstanceIdentifier":"db"}]',
+            "ec2-future_api": "true",
+            "future-describe_instances": "false",
+            "iam-future_api": "[]",
+            "ec2-describe_subnets": "bad JSON",
+        }
+        for key, raw in fixtures.items():
+            self.write("ap-northeast-1/"+key+".json",raw)
+        self.write("us-east-1/ec2-describe_vpcs.json",'{"Vpcs":[]}')
+        self.write("us-east-1/ec2-describe_volumes.json",'{"Volumes":[{"VolumeId":"v"}],"NextToken":"more"}')
+        entries = report.read_snapshot(self.root)
+        class Sections(Extract):
+            def __init__(self):
+                super().__init__()
+                self.articles = {}
+                self.chapter_links = Counter()
+            def handle_starttag(self, tag, attrs):
+                super().handle_starttag(tag, attrs)
+                a = dict(attrs)
+                if tag=="article":
+                    self.articles[a["id"]] = a
+                if tag=="li" and "data-chapter-link" in a:
+                    self.chapter_links[a["data-chapter-link"]] += 1
+        sources = report.classify_sources(entries,self.root.name)
+        for lang in ("ja","en"):
+            for structured in (True,False):
+                doc=report._render(entries,self.root.name,lang,structured)
+                parser=Sections();parser.feed(doc)
+                self.assertEqual(len(parser.articles),len(entries))
+                self.assertEqual(len(parser.chapter_links),8)
+                self.assertTrue(all(n==1 for n in parser.chapter_links.values()))
+                self.assertNotIn("Amazon EC2 / VPC",doc)
+                for source in sources:
+                    attrs=parser.articles[f"file-{source.article_id}"]
+                    self.assertEqual(attrs["data-subject-domain"],source.subject.domain)
+                    self.assertEqual(attrs["data-subject-kind"],source.subject.kind.id if source.subject.kind else "")
+                self.assertIn("65 取得レコード" if lang=="ja" else "65 observed records",doc)
+                self.assertIn("0 取得レコード" if lang=="ja" else "0 observed records",doc)
+                self.assertIn("IAMの対象範囲：グローバル" if lang=="ja" else "IAM resource scope: global",doc)
+                self.assertIn("収集リージョンはバケットの所在を示しません" if lang=="ja" else "scan region does not establish bucket location",doc)
+                self.assertEqual(Counter(parser.values),Counter(e.value for e in entries if not e.error))
+            with patch.object(report,"MAX_VIEW_TOTAL_NODES",0):
+                fallback=report.render(entries,self.root.name,lang)
+                self.assertIn('data-subject-domain="storage"',fallback)
+                self.assertIn('data-subject-kind="volume"',fallback)
+            scoped=report.render_compact(entries,self.root.name,lang,with_scope=True)
+            self.assertIn('data-subject-domain="storage"',scoped)
+            self.assertIn('data-subject-kind="volume"',scoped)
+            legacy=report.render_compact(entries,self.root.name,lang)
+            self.assertNotIn('data-subject-domain=',legacy)
+
+    def test_shared_document_plan_overview_budget_and_reachability(self):
+        for i in range(10):
+            self.write(f"us-east-{i+1}/future-get_a.json", '{"a":1}')
+        self.write("us-east-1/future-get_b.json", '{"b":2}')
+        self.write("us-east-1/ec2-describe_vpcs.json", "bad JSON")
+        self.write("us-east-1/ec2-describe_subnets.json", "bad JSON")
+        entries = report.read_snapshot(self.root)
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids, self.links, self.articles, self.groups = [], [], [], []
+                self.open_scopes = 0
+            def handle_starttag(self,tag,attrs):
+                a=dict(attrs)
+                if "id" in a: self.ids.append(a["id"])
+                if tag=="a" and a.get("href","").startswith("#"):
+                    self.links.append(a["href"][1:])
+                if tag=="article": self.articles.append(a["id"])
+                if tag=="li" and "data-group-link" in a: self.groups.append(a["data-group-link"])
+                if tag=="details" and "open" in a: self.open_scopes += 1
+        for lang in ("ja","en"):
+            plan=report.plan_document(entries,self.root.name,lang,True)
+            self.assertGreaterEqual(plan.nodes_left,0)
+            self.assertGreaterEqual(plan.bytes_left,0)
+            doc=report._render(entries,self.root.name,lang,True,plan=plan)
+            minimal=report._render(entries,self.root.name,lang,True,plan=plan,optional_overview=False)
+            with patch.object(report,"MAX_OVERVIEW_NODES",0):
+                self.assertEqual(report._render(entries,self.root.name,lang,True,plan=plan),minimal)
+            self.assertLess(len(minimal.encode()),len(doc.encode()))
+            with patch.object(report,"MAX_RENDERED",len(minimal.encode())):
+                self.assertEqual(report.render(entries,self.root.name,lang),minimal)
+            for text in (doc,minimal):
+                parser=Links();parser.feed(text)
+                self.assertEqual(len(parser.ids),len(set(parser.ids)))
+                self.assertTrue(set(parser.links)<=set(parser.ids))
+                self.assertEqual(set(parser.articles),{f"file-{i}" for i in range(1,len(entries)+1)})
+                self.assertEqual(len(parser.groups),len(plan.groups))
+                self.assertEqual(parser.open_scopes,8)
+                for i,e in enumerate(entries,1):
+                    if e.error:
+                        self.assertGreaterEqual(parser.links.count(f"file-{i}"),2)
+                self.assertIn('data-view-mode="diagnostic"',text)
 
     def test_design_headings_only_for_accepted_projection(self):
         self.write("us-east-1/ec2-describe_route_tables.json",
@@ -730,6 +1276,66 @@ class StructuredViewTests(unittest.TestCase):
         self.assertIsNone(report.plan_records(value, entry))
         with self.assertRaises(ValueError):
             report.ResourcePresentation("Bad", "不正", "Id", (None, "x", "y", None), ())
+
+    def test_actual_direct_link_and_record_count_boundaries(self):
+        import json
+        self.assertEqual((report.MAX_DESIGN_LINKS_PER_FILE,report.MAX_DESIGN_LINKS,report.MAX_RECORDS),(25,500,250))
+        def records(n):
+            return [{"VpcId":f"v-{i}","Tags":[{"Key":"Name","Value":"fictional"}]} for i in range(n)]
+        e=report.Entry("fixture",service="ec2",operation="describe_vpcs")
+        for n in (249,250,251):
+            planned=report.plan_records(records(n),e)
+            self.assertEqual(len(planned.records) if planned else None,n if n<=250 else None)
+            self.assertEqual(report.observed_record_count(records(n),e),n)
+        for n in (24,25,26):
+            self.write("us-east-1/ec2-describe_vpcs.json",json.dumps(records(n)))
+            entries=report.read_snapshot(self.root)
+            plan=report.plan_document(entries,self.root.name,"en",True)
+            self.assertEqual(len(plan.design[1].links),n if n<=25 else 0)
+        # All-or-none admission: 19 x 25 + 24/25 + 1. At 501 the last
+        # one is rejected, not the prior 500; all source articles remain.
+        (self.root/"us-east-1"/"ec2-describe_vpcs.json").unlink()
+        for i in range(19):
+            self.write(f"test-{i:02d}-1/ec2-describe_vpcs.json",json.dumps(records(25)))
+        for n,tail,want in ((24,0,499),(25,0,500),(25,1,500)):
+            self.write("test-19-1/ec2-describe_vpcs.json",json.dumps(records(n)))
+            last=self.root/"test-20-1"/"ec2-describe_vpcs.json"
+            if tail:
+                self.write(str(last.relative_to(self.root)),json.dumps(records(tail)))
+            entries=report.read_snapshot(self.root)
+            plan=report.plan_document(entries,self.root.name,"en",True)
+            self.assertEqual(sum(len(nav.links) for nav in plan.design.values()),want)
+            self.assertEqual(len(plan.sources),20+tail)
+            if tail:self.assertEqual(len(plan.design[21].links),0)
+
+    def test_actual_shared_derived_budget_boundaries(self):
+        import json
+        self.assertEqual((report.MAX_VIEW_TOTAL_NODES,report.MAX_VIEW_TOTAL_BYTES),(24000,8*1024*1024))
+        # 93 x 256 + 192 = 24,000 actual admitted nodes.
+        for i in range(94):
+            self.write(f"us-east-1/future-get_{i:03d}.json",json.dumps([0]*(255 if i<93 else 191)))
+        self.write("us-east-1/future-get_094.json","true")
+        entries=report.read_snapshot(self.root)
+        plan=report.plan_document(entries,self.root.name,"en",True)
+        self.assertEqual(plan.nodes_left,0)
+        self.assertEqual(sum(v[0][1] for v in plan.views if v[0]),24000)
+        self.assertIsNone(plan.views[-1][0])
+        for path in self.root.rglob("*.json"):path.unlink()
+        # ASCII value lengths make the exact byte budget reproducible.
+        # Keep per-file bytes and source limits below their actual caps.
+        e=report.Entry("fixture",service="future",operation="get_data")
+        overhead=report.structured({"text":"x"*1000},"en",entry=e)[2]-1000
+        chunk=120000
+        whole,tail=divmod(report.MAX_VIEW_TOTAL_BYTES,chunk)
+        for i,n in enumerate([chunk]*whole+[tail]):
+            self.assertGreater(n,overhead)
+            self.write(f"us-east-1/future-get_{i:03d}.json",json.dumps({"text":"x"*(n-overhead)}))
+        self.write(f"us-east-1/future-get_{whole+1:03d}.json","true")
+        entries=report.read_snapshot(self.root)
+        plan=report.plan_document(entries,self.root.name,"en",True)
+        self.assertEqual(plan.bytes_left,0)
+        self.assertEqual(sum(v[0][2] for v in plan.views if v[0]),report.MAX_VIEW_TOTAL_BYTES)
+        self.assertIsNone(plan.views[-1][0])
 
     def test_semantic_search_markers_preserve_record_capacity(self):
         # The prior candidate fits 250 short five-column volume records.

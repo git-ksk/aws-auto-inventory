@@ -32,6 +32,8 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("downstream-ci.yml", "    runs-on: ubuntu-24.04", "    permissions: write-all\n    runs-on: ubuntu-24.04"),
             ("downstream-ci.yml", "      - name: Run downstream unit tests\n", "      - name: Run downstream unit tests\n        if: false\n"),
             ("downstream-ci.yml", "    timeout-minutes: 30", "    continue-on-error: true\n    timeout-minutes: 30"),
+            ("downstream-ci.yml", "      - name: Install PDF text and rendering tools\n", "      - name: Install PDF text and rendering tools\n        if: false\n"),
+            ("downstream-ci.yml", "sudo apt-get install --no-install-recommends -y poppler-utils fonts-noto-cjk", "echo skipped"),
             ("downstream-ci.yml", "      - name: Run offline browser E2E and performance gates\n", "      - name: Run offline browser E2E and performance gates\n        continue-on-error: true\n"),
             ("downstream-ci.yml", "runs-on: ubuntu-24.04", "runs-on: self-hosted"),
             ("downstream-ci.yml", "  pull_request:\n    branches: [main]", "  pull_request:\n    branches: [other]"),
@@ -57,11 +59,12 @@ class WorkflowPolicyTests(unittest.TestCase):
                 result = self.check(root)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
 
-    def test_canonical_browser_suite_includes_both_performance_fixtures(self):
+    def test_canonical_browser_suite_includes_all_performance_and_acceptance_gates(self):
         scripts = json.loads((ROOT / "downstream/browser/package.json").read_text(encoding="utf-8"))["scripts"]
         self.assertEqual(scripts["test"], "node test-report.mjs")
         self.assertEqual(scripts["benchmark"], "node benchmark.mjs")
-        self.assertEqual(scripts["ci"], "npm test && npm run benchmark && npm run benchmark -- --structured && npm run benchmark -- --mixed-service")
+        self.assertEqual(scripts["acceptance:027"], "node acceptance-027.mjs")
+        self.assertEqual(scripts["ci"], "npm test && npm run benchmark && npm run benchmark -- --structured && npm run benchmark -- --mixed-service && npm run acceptance:027")
         workflow = (ROOT / ".github/workflows/downstream-ci.yml").read_text(encoding="utf-8")
         self.assertEqual(workflow.count("run: env -u REPORT_BROWSER npm run ci"), 1)
 

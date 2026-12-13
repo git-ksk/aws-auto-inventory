@@ -51,7 +51,7 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 
 Out of scope initially: replacement scanners, new AWS API calls, persistent services, AI, Excel generation, architecture diagrams, automatic release publishing.
 
-## Next product milestones (revised 2026-12-12 JST)
+## Next product milestones (revised 2026-12-13 JST)
 
 The 0.1.0 standalone renderer is the foundation. Retain offline operation, original values/types, low maintenance and upstream independence. Do not replace the generic renderer with service-specific templates. Version numbers below are planning targets, not release commitments.
 
@@ -138,7 +138,7 @@ Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [m
 - [x] Functional, capacity, security and compatibility gates on exact fd1eccce (CI 48945313937); independent limited re-review ACCEPT, all five original findings closed. Same-input task comparison (48/48 per version) and sampled PC/mobile/actual A4 review complete; mixed-service baseline comparison recorded in ACCEPTANCE.md. Some redundant labels and whitespace remain as non-blocking polish.
 - [x] Final documentation-candidate CI (48946106926), explicit release approval, merge #40, verified [standalone ZIP](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.5) and [public synthetic demo](https://git-ksk.github.io/aws-auto-inventory/); no new workflow or runtime dependency.
 
-After 0.2.5, complete the focused 0.2.6 design-document milestone before integrating the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
+After the released 0.2.6 design-document milestone, complete 0.2.7 navigation and optional multi-page output before integrating the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
 
 ### 0.2.6 — Resource-oriented AWS configuration design document
 
@@ -153,7 +153,33 @@ Deepen six existing profiles; retain 0.2.5 and generic fallback contracts.
 - [x] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance. All six implemented; scoped independent reviews and exact CI through 4c8efff passed.
 - [x] Compare same-input 0.2.5 task results, screenshots, sampled A4 PDF and performance; final job 182 passed 48/48 per version, 224/224 expected values and 104→48 navigation actions. Final independent static ACCEPT; exact product/test CI 49046419983 PASS (b23b6d4).
 - [x] Explicit merge/release approval, archive/demo publication and merged feature-branch cleanup. Report-v0.2.6 released; public demo bytes verified.
-- [ ] Integrate accepted base into PR #12 as separate 0.3.0 work.
+- [ ] Integrate accepted base through 0.2.7 into PR #12 as separate 0.3.0 work.
+
+### 0.2.7 — Overview-first navigation and optional multi-page design document
+
+Tracked by [#45](https://github.com/git-ksk/aws-auto-inventory/issues/45) and
+[milestone 7](https://github.com/git-ksk/aws-auto-inventory/milestone/7).
+Prioritize whole-document discoverability over adding new resource profiles.
+The existing single-HTML CLI and default output remain supported.
+Frozen contract: [DESIGN_DOCUMENT_027.md](DESIGN_DOCUMENT_027.md) (Astra Medium revised design, separate assistant review, maintainer-directed freeze).
+
+- [x] WP1: freeze architecture, taxonomy and acceptance against released 0.2.6, including page partition, bounded index, generated safe filenames/relative links, output-directory safety, failure behavior, search/print scope and aggregate resource limits. Targets are unmeasured; implementation-side independent security/compatibility and final review remain required.
+- [ ] WP2: implement the frozen shared, bilingual design taxonomy independent of optional resource profiles and rendering budgets, before the 0.2.7 navigation/partition implementation. Use [AWS services by category](https://docs.aws.amazon.com/whitepapers/latest/aws-overview/amazon-web-services-cloud-platform.html), [AWS documentation categories](https://aws.amazon.com/documentation-overview/) and [EC2 API actions/resources](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ec2.html) as references; adapt them to configuration-design chapters rather than copying product marketing categories. The frozen contract defines 13 stable domains, 10 exact operation mappings and five reviewed default operation pairs; unknown/ambiguous operations remain unclassified.
+  - [x] WP2-A implementation: use declarative exact service/operation overrides before reviewed unambiguous service defaults; ambiguous or unknown operations/services stay explicitly unclassified. EC2 API namespace spans VPC/subnets/routes (network), security groups (security), instances (compute) and EBS (storage); never use a catch-all EC2/VPC heading as a design domain. IAM belongs to security/identity, Lambda to compute, S3 to storage and RDS to database, including their generic views. Classify metadata/diagnostics explicitly without inventing resources or counts.
+  - [x] WP2-B initial integration: classify all input sources and stable primary groups before view planning, project common groups into the single HTML chapters regardless of profile acceptance, retain the scoped compact classification and exact legacy compact fallback. Add operation-specific observed counts and IAM/S3 scope notes; classification and existing report/demo unit tests passed locally.
+  - [x] WP2-C/WP3 implementation (hosted acceptance pending): extract the shared document/view plan and canonical source article renderer; bound optional group source links with residual overview budget and retry the minimal overview before degrading views. Complete the shared rendering/overview integration: use the same account/scan-region/snapshot/domain/kind-or-service hierarchy for specialized and generic entries, including budget/shape fallbacks; group repeated headings within a captured scope, not across distinct scopes. Keep source service/API labels and exact provenance available; distinguish documented global service scope from scan region without relocating or merging captures. No inferred ownership, topology, coverage or identity.
+  - [ ] Share the taxonomy and grouping plan between single HTML, multi-page index/detail, and fictional demo; preserve generic coverage for new services without mandatory profiles, stable source anchors, resource limits and all canonical data. Test bilingual mixed specialized/generic, generic-only, fallback, unknown/ambiguous services, multiple scopes/snapshots, global-service labels, repeated EC2 namespace, ordering and link integrity; each source belongs to one primary chapter and remains reachable.
+- [x] Accept WP3 single-HTML contents at `321ec06`: hosted workflow-policy [run 49056042626](https://github.com/git-ksk/aws-auto-inventory/actions/runs/49056042626) passed both browser engines and existing performance gates.  overview-first layout is implemented, with no sticky/nested scroll trap, native scope disclosures (at most eight initially open), grouped source links, complete diagnostic links and filter synchronization. Confirm hosted Chromium/WebKit mobile/desktop geometry, keyboard/no-JS, and regressions; do not claim acceptance before CI.
+- [x] WP4 implementation (acceptance pending): optional static multi-page output through the shared renderer, exclusive `--output-dir`, per-group pages, generated local links, shared aggregate view/output budgets, exclusive private files, staged atomic no-replace index publication, no payload duplication. Local multi-page safety/fidelity tests and browser test source added. Original scope: top-level index, resource-kind lists and detail, breadcrumbs and return links, generic/diagnostic pages. Group by captured scope; decide granularity using evidence, not one file per individual resource by default. Preserve exact source paths, typed values, duplicate identity isolation, copy and fallback. No server, file:// fetch, new runtime dependencies or AWS calls. Explicit page-local versus cross-page search and print scope; retain single HTML for complete report printing. No silent omissions or partitioning around existing aggregate safety limits.
+- [ ] WP4 acceptance: hosted multi-page browser tests passed at d9ac84f (run 49056701273); expanded performance/relative gates, exact boundaries and independent implementation security/compatibility review.
+- [x] WP5 implementation (acceptance pending): use the same product output mode for the fictional public demo. Retain existing single-report URLs, English/Japanese and single/Organizations choices. Fixed synthetic input and verified static allowlist only; update distribution/usage docs. Separate authorized publication.
+- [ ] WP5 acceptance: exact 90-file allowlist, byte equality and SHA-256 record, both CLI forms on Python 3.9 and runner Python; publication remains separately authorized.
+- [ ] WP6: compare same synthetic input against 0.2.6 (prior exact-head run 49059429206 passed 480 cases/32 PDFs/three performance gates; independent final review HOLD at 1f8c654, three blockers, three non-blockers and two enhancements; remediation adds mandatory byte reservation, actual boundaries, anchor/viewport and 36 PDF checks, candidate digest comparison, and multi-page lazy timing; exact-head CI and limited re-review pending): six kinds, both layouts/languages/engines/widths; keyboard/no-JS, clear whole overview, exact typed leaf/path coverage across pages, source/selection scope, relative-link integrity, duplicate IDs, hostile paths, metadata-only, generic fallback and large-list cases. Measure generation time, memory and output size against predeclared limits; sample actual A4 PDFs. Preserve existing single-HTML capacity, full CI and security gates; independent review and explicit release approval.
+
+No new resource profiles, inference, comparison expansion or hosted service
+in this milestone. Cross-page full-text search and automatic complete-export
+are deferred; single HTML remains the complete-report path. Implement WP2–WP6
+against the frozen contract; no merge or release without explicit approval.
 
 ### 0.3.0 — Explicitly selected comparison views
 
@@ -164,7 +190,7 @@ The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2)
 - [ ] [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16) Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
 - [ ] [#24](https://github.com/git-ksk/aws-auto-inventory/issues/24) High priority. Keep each column visibly linked to its source even when labels differ only in whitespace. Preserve the original labels and verify both languages on screen and in print without JavaScript.
 - [ ] [#26](https://github.com/git-ksk/aws-auto-inventory/issues/26) Read and parse each identical validated source once per comparison. Resolve pointers independently and preserve column order, diagnostics, source visibility, path checks and per-column byte accounting. Measure reads, parses, time and peak memory for repeated and distinct sources.
-- [ ] Incorporate all accepted 0.2.x changes through 0.2.5, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
+- [ ] Incorporate all accepted 0.2.x changes through planned 0.2.7, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
 
 ### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
