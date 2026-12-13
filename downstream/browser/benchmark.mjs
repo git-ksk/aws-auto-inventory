@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
-import {mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync, readdirSync} from 'node:fs';
 import {tmpdir, platform, arch, totalmem} from 'node:os';
 import {join, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {chromium, webkit} from 'playwright';
+import {baseline} from './baseline.mjs';
 
 const repo=fileURLToPath(new URL('../../',import.meta.url));
 const temp=mkdtempSync(join(tmpdir(),'inventory-benchmark-'));
@@ -28,13 +29,42 @@ try {
     const data=JSON.stringify(structured?Object.fromEntries(Array.from({length:20},(_,j)=>["parameter"+j,i===177&&j===0?"unique-search-marker":"東京 example "+j])):rows);
     writeFileSync(p,data); input+=Buffer.byteLength(data);
   }
-  const t=performance.now();
-  const rss=Number(execFileSync('python3',['-c',
-    'import resource,runpy,sys; m=runpy.run_path(sys.argv[1]); rc=m["generate"](sys.argv[2],sys.argv[3],"ja"); assert rc==0; print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=="darwin" else 1024))',
-    join(repo,'downstream/report.py'),root,output],{encoding:'utf8'}).trim());
-  const generation=performance.now()-t, size=statSync(output).size;
-  console.log(JSON.stringify({platform:platform(),arch:arch(),ramBytes:totalmem(),fixture:mixed?"mixed-service":structured?"structured":"baseline",files:fileCount,records:mixed?144:fileCount*recordCount,inputBytes:input,outputBytes:size,generationMs:Math.round(generation),pythonPeakRssBytes:rss}));
-  assert.ok(generation<=limits.generation,'generation limit'); assert.ok(size<=limits.output,'output limit'); assert.ok(rss<=limits.rss,'RSS limit');
+  const released=baseline(repo,temp), candidate=join(repo,'downstream/report.py');
+  const multiOutput=join(temp,'multi');
+  function measure(renderer,mode,path){
+    const t=performance.now();
+    const rss=Number(execFileSync('python3',['-c',
+      'import resource,runpy,sys; m=runpy.run_path(sys.argv[1]); rc=m[sys.argv[4]](sys.argv[2],sys.argv[3],"ja"); assert rc==0; print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss*(1 if sys.platform=="darwin" else 1024))',
+      renderer,root,path,mode==='multi'?'generate_multi':'generate'],{encoding:'utf8'}).trim());
+    const generation=performance.now()-t;
+    const size=mode==='multi'?readdirSync(path).reduce((n,f)=>n+statSync(join(path,f)).size,0):statSync(path).size;
+    return {generation,size,rss};
+  }
+  const runs={released:[],single:[],multi:[]};
+  for(let i=0;i<3;i++){
+    for(const kind of ['released','single','multi']){
+      const path=kind==='single'&&i===2?output:kind==='multi'&&i===2?multiOutput:join(temp,kind+'-'+i+(kind==='multi'?'':'.html'));
+      const result=measure(kind==='released'?released:candidate,kind,path);
+      runs[kind].push(result);
+      console.log(JSON.stringify({fixture:mixed?'mixed-service':structured?'structured':'baseline',kind,run:i+1,files:fileCount,inputBytes:input,...result}));
+      assert.ok(result.generation<=limits.generation,'generation limit');
+      assert.ok(result.size<=limits.output,'output limit');
+      assert.ok(result.rss<=limits.rss,'RSS limit');
+      if(!(i===2&&kind!=='released'))rmSync(path,{recursive:true,force:true});
+    }
+  }
+  const median=(kind,key)=>runs[kind].map(x=>x[key]).sort((a,b)=>a-b)[1];
+  const base={generation:median('released','generation'),size:median('released','size'),rss:median('released','rss')};
+  const single={generation:median('single','generation'),size:median('single','size'),rss:median('single','rss')};
+  const multi={generation:median('multi','generation'),size:median('multi','size'),rss:median('multi','rss')};
+  console.log(JSON.stringify({platform:platform(),arch:arch(),ramBytes:totalmem(),fixture:mixed?"mixed-service":structured?"structured":"baseline",base,single,multi}));
+  assert.ok(single.size<=base.size*1.10+64*1024,'relative single bytes');
+  assert.ok(single.generation<=base.generation*1.25+250,'relative single generation');
+  assert.ok(single.rss<=base.rss*1.20+16*mib,'relative single RSS');
+  assert.ok(multi.generation<=base.generation*2+500,'relative multi generation');
+  assert.ok(multi.rss<=base.rss*1.25+32*mib,'relative multi RSS');
+  const detailPages=readdirSync(multiOutput).filter(n=>/^p-\d{5}\.html$/.test(n));
+  assert.equal(detailPages.length,mixed?56:2);
   for(const [name,engine] of Object.entries({chromium,webkit})){
     const browser=await engine.launch({headless:true,timeout:30000});
     try{
@@ -81,6 +111,32 @@ try {
         assert.ok(await page.locator('[data-lazy-row]').count()<=2000);
         console.log(JSON.stringify({browser:name,lazyExpansionMs:Math.round(lazy),firstLastVerified:true}));
       }
+      const indexStart=performance.now();
+      await page.goto(pathToFileURL(join(multiOutput,'index.html')).href,{waitUntil:'load',timeout:limits.open});
+      const indexMs=performance.now()-indexStart;
+      assert.equal(await page.locator('#contents a').count(),detailPages.length);
+      assert.ok(indexMs<=limits.open,'multi index load');
+      const allIds=new Set();
+      let markerMatches=0, maxLoad=0, maxSearch=0, maxReset=0;
+      for(const file of detailPages){
+        const t=performance.now();
+        await page.goto(pathToFileURL(join(multiOutput,file)).href,{waitUntil:'load',timeout:limits.open});
+        maxLoad=Math.max(maxLoad,performance.now()-t);
+        const ids=await page.locator('article').evaluateAll(es=>es.map(e=>e.id));
+        for(const id of ids){assert.ok(!allIds.has(id),'duplicate multi source');allIds.add(id);}
+        assert.ok(ids.length>0);
+        let now=performance.now();
+        await page.locator('#q').fill('unique-search-marker');
+        markerMatches+=await page.locator('article:visible').count();
+        maxSearch=Math.max(maxSearch,performance.now()-now);
+        now=performance.now();
+        await page.locator('#reset').click();
+        assert.equal(await page.locator('article:visible').count(),ids.length);
+        maxReset=Math.max(maxReset,performance.now()-now);
+      }
+      assert.equal(allIds.size,fileCount);assert.equal(markerMatches,1);
+      assert.ok(maxLoad<=limits.open&&maxSearch<=limits.search&&maxReset<=limits.search,'multi browser limits');
+      console.log(JSON.stringify({browser:name,multiPages:detailPages.length,indexMs,maxLoad,maxSearch,maxReset,markerMatches}));
       await context.close();
     }finally{await browser.close();}
   }

@@ -2821,6 +2821,8 @@ def generate_multi(root, output_dir, lang):
             doc = _render(entries, resolved.name, lang, True, plan=plan,
                           page_group=group, page_source_links=optional_sources)
             detail = verify_page_links(doc, name, group.article_ids, parsed.ids)
+            if f"index.html#group-{group.group_id}" not in detail.links:
+                raise InvalidSnapshot("Missing generated return link")
             if not page_targets[name] <= detail.ids:
                 raise InvalidSnapshot("Broken index-to-detail anchor")
             data = doc.encode("utf-8")

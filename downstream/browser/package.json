@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node test-report.mjs",
     "benchmark": "node benchmark.mjs",
-    "ci": "npm test && npm run benchmark && npm run benchmark -- --structured && npm run benchmark -- --mixed-service"
+    "ci": "npm test && npm run benchmark && npm run benchmark -- --structured && npm run benchmark -- --mixed-service && npm run acceptance:027",
+    "acceptance:027": "node acceptance-027.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2"

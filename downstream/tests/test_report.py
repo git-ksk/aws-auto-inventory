@@ -531,6 +531,42 @@ class MultiPageTests(unittest.TestCase):
                 report.generate_multi(self.root,failed,"en")
         self.assertFalse((failed/"index.html").exists())
 
+    def test_multi_page_real_page_count_boundaries(self):
+        for i in range(499):
+            self.write(f"us-east-1/service{i:03d}-get_result.json","{}")
+        for n in (499,500):
+            if n==500:
+                self.write("us-east-1/service499-get_result.json","{}")
+            dest=self.parent/f"pages-{n}"
+            self.assertEqual(report.generate_multi(self.root,dest,"en"),0)
+            self.assertEqual(len(list(dest.iterdir())),n+1)
+            self.assertTrue((dest/report.page_name(n)).is_file())
+        self.write("us-east-1/service500-get_result.json","{}")
+        dest=self.parent/"pages-501"
+        with self.assertRaisesRegex(report.InvalidSnapshot,"page limit"):
+            report.generate_multi(self.root,dest,"en")
+        self.assertFalse(dest.exists())
+
+    def test_multi_page_missing_return_and_commit_collision(self):
+        self.fixture()
+        original=report._render
+        def missing(*args,**kwargs):
+            return original(*args,**kwargs).replace('href="index.html#group-1"','')
+        dest=self.parent/"missing-return"
+        with patch.object(report,"_render",side_effect=missing):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"Missing generated return"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertFalse((dest/"index.html").exists())
+        dest=self.parent/"index-collision"
+        link=report.os.link
+        def collision(src,target):
+            target.write_text("keep")
+            return link(src,target)
+        with patch.object(report.os,"link",side_effect=collision):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"incomplete"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertEqual((dest/"index.html").read_text(),"keep")
+
     def test_multi_page_rejects_existing_and_unsafe_destinations(self):
         self.fixture()
         existing=self.parent/"existing"
