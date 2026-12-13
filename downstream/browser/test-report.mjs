@@ -21,10 +21,12 @@ try {
     mkdirSync(dirname(path), {recursive:true});
     writeFileSync(path, JSON.stringify(value));
   }
-  const reports = {};
+  const reports = {}, multiReports = {};
   for (const lang of ['en','ja']) {
     reports[lang] = join(temp, lang+'.html');
     execFileSync('python3',[join(repo,'downstream/report.py'),snapshot,'-o',reports[lang],'--lang',lang]);
+    multiReports[lang] = join(temp,'multi-'+lang);
+    execFileSync('python3',[join(repo,'downstream/report.py'),snapshot,'--output-dir',multiReports[lang],'--lang',lang]);
   }
   const lazyRoot=join(temp,'2026-01-02T12-00');
   const lazyDir=join(lazyRoot,'us-east-1');
@@ -509,6 +511,59 @@ try {
         assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
         console.log('PASS',name,'public demo index, four reports, mobile, search, filters, copy, print, lazy, offline');
       } finally {await demoContext.close();}
+      for(const js of [true,false]){
+        const context=await browser.newContext({offline:true,javaScriptEnabled:js,viewport:{width:390,height:800}});
+        try{
+          const page=await context.newPage(), errors=[],requests=[];
+          page.on('pageerror',e=>errors.push(e.message));
+          page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
+          for(const lang of ['en','ja']){
+            const index=pathToFileURL(join(multiReports[lang],'index.html')).href;
+            await page.goto(index);
+            assert.equal(await page.locator('article,pre,#q').count(),0);
+            assert.equal(await page.locator('script').count(),0);
+            const links=await page.locator('#contents a').evaluateAll(as=>as.map(a=>a.getAttribute('href')));
+            assert.equal(links.length,3);
+            assert.equal(new Set(links).size,3);
+            assert.ok(links.every(h=>/^p-\d{5}\.html#group-\d+$/.test(h)));
+            await page.emulateMedia({media:'print'});
+            assert.ok(await page.locator('#contents').isVisible());
+            await page.emulateMedia({media:'screen'});
+            const got={};
+            for(const href of links){
+              const a=page.locator('a[href="'+href+'"]');
+              await a.focus();await page.keyboard.press('Enter');
+              await page.waitForURL(new URL(href,index).href);
+              assert.equal(await page.locator('article').count(),1);
+              const card=page.locator('article'),id=await card.getAttribute('id');
+              assert.equal(await page.locator('#'+href.split('#')[1]).count(),1);
+              assert.ok(!Object.hasOwn(got,id));
+              got[id]=JSON.parse(await card.locator('pre.raw').textContent());
+              assert.match(await page.locator('.page-scope').innerText(),lang==='ja'?/このページ内/:/only to this page/);
+              if(js){
+                await page.locator('#q').fill('absent-marker-unique');
+                assert.equal(await card.isVisible(),false);
+                await page.locator('#reset').click();
+                assert.equal(await card.isVisible(),true);
+                await page.emulateMedia({media:'print'});
+                assert.match(await page.locator('.print-scope').innerText(),/1\/1/);
+                await page.emulateMedia({media:'screen'});
+              }else{
+                assert.ok(await card.locator('pre.raw').isVisible());
+                assert.equal(await page.locator('.controls').isVisible(),false);
+              }
+              const back=page.locator('a[href^="index.html#group-"]');
+              await back.click();
+              await page.waitForURL(index+'#'+href.split('#')[1]);
+            }
+            const sourceOrder=[...values].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+            assert.deepEqual(got,Object.fromEntries(sourceOrder.map(([,v],i)=>['file-'+(i+1),v])));
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+          }
+          assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+          console.log('PASS',name,'multi-page relative links, exact source coverage, print/search scope, offline, JS='+js);
+        }finally{await context.close();}
+      }
       const metadataContext=await browser.newContext({offline:true,javaScriptEnabled:false});
       try {
         const page=await metadataContext.newPage();

@@ -434,6 +434,154 @@ class ReportTests(unittest.TestCase):
         self.assertIn("default-src &#x27;none&#x27;", a)
 
 
+class MultiPageTests(unittest.TestCase):
+    setUp = ReportTests.setUp
+    write = ReportTests.write
+
+    def fixture(self):
+        self.write("ap-northeast-1/ec2-describe_vpcs.json",'[{"VpcId":"v","Tags":[{"Key":"Name","Value":"<& hostile"}]}]')
+        self.write("ap-northeast-1/ec2-describe_volumes.json",'[{"VolumeId":"vol-x","Size":10}]')
+        self.write("ap-northeast-1/s3-list_buckets.json",'[{"Name":"bucket"}]')
+        self.write("us-east-1/ec2-describe_vpcs.json",'{"Vpcs":[]}')
+        self.write("us-east-1/unknown-get_a.json",'{"x":900719925474099312345}')
+        self.write("us-east-1/unknown-get_b.json",'{"x":false}')
+        self.write("us-east-1/iam-list_roles.json","bad JSON")
+        self.write("invalid.json","[]")
+        return report.read_snapshot(self.root)
+
+    def test_multi_page_canonical_values_groups_and_relative_links(self):
+        entries=self.fixture()
+        for lang in ("ja","en"):
+            dest=self.parent/("multi-"+lang)
+            self.assertEqual(report.generate_multi(self.root,dest,lang),2)
+            groups=report.classified_groups(report.classify_sources(entries,self.root.name))
+            self.assertEqual({p.name for p in dest.iterdir()},{"index.html"}|{report.page_name(g.group_id) for g in groups})
+            index=(dest/"index.html").read_text()
+            self.assertNotIn("<article",index)
+            self.assertNotIn("<script",index)
+            self.assertNotIn("900719925474099312345",index)
+            index_links=report.verify_page_links(index,"index.html",())
+            raw_by_source={}
+            total_links=0
+            for group in groups:
+                path=dest/report.page_name(group.group_id)
+                text=path.read_text()
+                detail=report.verify_page_links(text,path.name,group.article_ids,index_links.ids)
+                for href in index_links.links:
+                    target,_,anchor=href.partition("#")
+                    if target==path.name:self.assertIn(anchor,detail.ids)
+                self.assertIn(f'index.html#group-{group.group_id}',text)
+                self.assertIn("このページ内を検索・印刷" if lang=="ja" else "Search and print apply only to this page",text)
+                parser=Extract();parser.feed(text)
+                expected=[n for n in group.article_ids if not entries[n-1].error]
+                self.assertEqual(len(parser.values),len(expected))
+                raw_by_source.update(zip(expected,parser.values))
+                total_links+=text.count('data-record-link href=')
+                if report.os.name=="posix":
+                    self.assertEqual(path.stat().st_mode&0o077,0)
+            self.assertEqual(raw_by_source,{n:e.value for n,e in enumerate(entries,1) if not e.error})
+            self.assertLessEqual(total_links,report.MAX_DESIGN_LINKS)
+            if report.os.name=="posix":
+                self.assertEqual(dest.stat().st_mode&0o077,0)
+                self.assertEqual((dest/"index.html").stat().st_mode&0o077,0)
+            second=self.parent/("again-"+lang)
+            self.assertEqual(report.generate_multi(self.root,second,lang),2)
+            self.assertEqual({p.name:p.read_bytes() for p in dest.iterdir()},
+                             {p.name:p.read_bytes() for p in second.iterdir()})
+
+    def test_multi_page_empty_metadata_and_cli_contract(self):
+        dest=self.parent/"empty"
+        self.assertEqual(report.generate_multi(self.root,dest,"en"),2)
+        self.assertEqual([p.name for p in dest.iterdir()],["index.html"])
+        org=self.parent/"organization-2026-01-01T12-00"
+        self.write("accounts.json","[]",org)
+        self.assertEqual(report.generate_multi(org,self.parent/"metadata","en"),0)
+        for args in ([],["-o",str(self.output),"--output-dir",str(dest)]):
+            with self.assertRaises(SystemExit) as err:
+                report.main([str(self.root),*args])
+            self.assertEqual(err.exception.code,2)
+        cli=self.parent/"cli"
+        self.assertEqual(report.main([str(self.root),"--output-dir",str(cli)]),2)
+        self.assertIn('lang="en"',(cli/"index.html").read_text())
+
+    def test_multi_page_limits_and_failure_leave_no_published_index(self):
+        self.fixture()
+        entries=report.read_snapshot(self.root)
+        groups=report.classified_groups(report.classify_sources(entries,self.root.name))
+        dest=self.parent/"too-many"
+        with patch.object(report,"MAX_DETAIL_PAGES",len(groups)-1):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"page limit"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertFalse(dest.exists())
+        baseline=self.parent/"baseline"
+        self.assertEqual(report.generate_multi(self.root,baseline,"en"),2)
+        size=sum(p.stat().st_size for p in baseline.iterdir())
+        with patch.object(report,"MAX_DETAIL_PAGES",len(groups)),patch.object(report,"MAX_RENDERED",size):
+            self.assertEqual(report.generate_multi(self.root,self.parent/"exact","en"),2)
+        partial=self.parent/"partial"
+        with patch.object(report,"MAX_RENDERED",size-1):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"Aggregate HTML byte limit"):
+                report.generate_multi(self.root,partial,"en")
+        self.assertTrue(partial.exists())
+        self.assertFalse((partial/"index.html").exists())
+        self.assertTrue((partial/".index.html.pending").exists())
+        failed=self.parent/"no-hardlink"
+        with patch.object(report.os,"link",side_effect=OSError("unsupported")):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"incomplete"):
+                report.generate_multi(self.root,failed,"en")
+        self.assertFalse((failed/"index.html").exists())
+
+    def test_multi_page_rejects_existing_and_unsafe_destinations(self):
+        self.fixture()
+        existing=self.parent/"existing"
+        existing.mkdir()
+        sentinel=existing/"keep.txt";sentinel.write_text("keep")
+        for dest in (existing,self.root/"inside"):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate_multi(self.root,dest,"en")
+        self.assertEqual(sentinel.read_text(),"keep")
+        alias=self.parent/"alias"
+        alias.symlink_to(self.root,target_is_directory=True)
+        dangling=self.parent/"dangling";dangling.symlink_to(self.parent/"missing")
+        for dest in (alias,alias/"inside",dangling):
+            with self.assertRaises(report.InvalidSnapshot):
+                report.generate_multi(self.root,dest,"en")
+        self.assertTrue(dangling.is_symlink())
+        original=report.write_exclusive
+        blocked=self.parent/"collision"
+        def collision(path,data):
+            if path.name=="p-00001.html":
+                path.write_text("keep")
+            return original(path,data)
+        with patch.object(report,"write_exclusive",side_effect=collision):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"incomplete"):
+                report.generate_multi(self.root,blocked,"en")
+        self.assertEqual((blocked/"p-00001.html").read_text(),"keep")
+        self.assertFalse((blocked/"index.html").exists())
+
+    def test_multi_page_changed_parent_and_broken_link_fail_closed(self):
+        self.fixture()
+        a=self.parent/"a";b=self.parent/"b";a.mkdir();b.mkdir()
+        alias=self.parent/"out-alias";alias.symlink_to(a,target_is_directory=True)
+        original=report.render_multi_index
+        def retarget(*args):
+            result=original(*args)
+            alias.unlink();alias.symlink_to(b,target_is_directory=True)
+            return result
+        with patch.object(report,"render_multi_index",side_effect=retarget):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"changed"):
+                report.generate_multi(self.root,alias/"out","en")
+        self.assertFalse((a/"out").exists())
+        self.assertFalse((b/"out").exists())
+        dest=self.parent/"broken"
+        def broken(*args):
+            return original(*args).replace("p-00001.html#group-1","p-00001.html#missing")
+        with patch.object(report,"render_multi_index",side_effect=broken):
+            with self.assertRaisesRegex(report.InvalidSnapshot,"Unreachable"):
+                report.generate_multi(self.root,dest,"en")
+        self.assertFalse(dest.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
 

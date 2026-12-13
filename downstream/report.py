@@ -9,6 +9,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 
 VERSION = "0.2.6"
@@ -2231,6 +2232,7 @@ def subject_file_label(subject, entry, lang):
 MAX_OVERVIEW_NODES = 4096
 MAX_OVERVIEW_BYTES = 1024 * 1024
 MAX_OPEN_SCOPES = 8
+MAX_DETAIL_PAGES = 500
 
 
 def group_label(group, sources, entries, lang):
@@ -2390,7 +2392,149 @@ def render_article(append, e, source, chapter_id, group_id, plan, nav, lang, all
     append('</article>')
 
 
-def _render(entries, root_name, lang, allow_structured, service_aware=True, design_document=True, sources=None, plan=None, optional_overview=True):
+def page_name(group_id):
+    return f"p-{group_id:05d}.html"
+
+
+def page_source_link(entries, plan, n, lang):
+    e = entries[n-1]
+    title = subject_file_label(plan.sources[n-1].subject,e,lang)
+    if e.observed_count is not None and not e.error:
+        title += f' · {e.observed_count} ' + ("取得レコード" if lang=="ja" else "observed records")
+    attr = " data-design-file-link" if n in plan.design else ""
+    return f'<li data-file-link="{n}"><a{attr} href="#file-{n}">{esc(title)}</a>'
+
+
+def render_page_navigation(append, entries, plan, group, lang, optional_sources=False):
+    """Local links; record links are emitted once, on the owning page."""
+    label = "このページの入力ファイル" if lang == "ja" else "Input files on this page"
+    append(f'<div class="report-layout"><nav id="contents" class="chapter-index" aria-label="{label}"><strong>{label}</strong><ul><li data-chapter-link="1"><a href="#chapter-1">{esc(group_label(group,plan.sources,entries,lang))}</a><ul>')
+    for n in group.article_ids:
+        nav = plan.design.get(n)
+        # Single-source navigation is structural; existing direct design
+        # links are already charged. Extra source links in a multi-source
+        # page use the globally allocated optional overview budget.
+        if len(group.article_ids)>1 and not nav and not optional_sources:
+            continue
+        append(page_source_link(entries,plan,n,lang))
+        if nav and nav.links:
+            append('<ul class="design-records">')
+            for link in nav.links:
+                append(link)
+            append('</ul>')
+        elif nav:
+            note = "個別レコードは一覧から選択" if lang=="ja" else "Select records in the list"
+            append(f'<small class="nav-limit">{note}</small>')
+        append('</li>')
+    append('</ul></li></ul></nav>')
+
+
+def render_multi_index(entries, root_name, lang, plan):
+    """Static index contains navigation and counts only, never source JSON."""
+    title, _, account, _, _, _, files, diagnostics, unknown, meta, _, warning, empty, invalid = LABELS[lang]
+    index_label = "構成目次" if lang=="ja" else "Contents"
+    note = ("設定値の検索・印刷は各詳細ページ内のみ。全体には単一HTMLを使用してください。"
+            if lang=="ja" else "Configuration search and print are page-local. Use single HTML for the complete report.")
+    # Print the overview itself, including normally collapsed scopes.
+    style = STYLE + """@media print{.chapter-index{display:block!important}.chapter-index>ul{display:block}.chapter-index details::details-content{content-visibility:visible!important;display:block!important;block-size:auto!important}.chapter-index details{break-inside:auto}}"""
+    csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
+           f"style-src 'sha256-{sha(style)}'")
+    out = [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
+           f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
+           f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · {index_label}</title><style>{style}</style></head><body>',
+           f'<header><h1>{esc(title)} · {index_label}</h1><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
+           f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
+           f'<p class="page-scope">{esc(note)}</p></header>']
+    if metadata_only(entries):
+        out.append('<p>' + ("メタデータのパスのみ確認。API結果ファイルはありません。" if lang=="ja" else "Only metadata paths observed; no API result files.") + '</p>')
+    if not entries:
+        out.append(f'<p>{esc(empty)}</p>')
+    owner = {n:g.group_id for g in plan.groups for n in g.article_ids}
+    out.append(f'<nav id="contents" class="chapter-index" aria-label="{index_label}"><strong>{index_label}</strong>')
+    if any(e.error for e in entries):
+        out.append(f'<details class="diagnostic-overview"><summary>{esc(diagnostics)}</summary><ul>')
+        for n,e in enumerate(entries,1):
+            if e.error:
+                out.append(f'<li><a href="{page_name(owner[n])}#file-{n}">{esc(e.path)}</a></li>')
+        out.append('</ul></details>')
+    out.append('<ul>')
+    previous = None
+    scope_count = 0
+    for _, (scope, _, domain_title, _, groups) in enumerate(
+            document_chapters(plan.groups,lang,account,unknown,meta,invalid),1):
+        if previous != scope:
+            if previous is not None:
+                out.append('</ul></details></li>')
+            previous = scope
+            scope_count += 1
+            opened = " open" if scope_count<=MAX_OPEN_SCOPES else ""
+            if scope[1] or scope[2]:
+                region_label = "収集リージョン" if lang=="ja" else "Scan region"
+                heading = f'{account}: {scope[0] or unknown} · {region_label}: {scope[1] or unknown} · {scope[2]}'
+            elif scope[0]:
+                heading = f'{account}: {scope[0]}'
+            else:
+                heading = "収集メタデータ・範囲不明の入力" if lang=="ja" else "Capture metadata and unscoped inputs"
+            out.append(f'<li class="design-scope"><details{opened}><summary>{esc(heading)}</summary><ul>')
+        out.append(f'<li>{esc(domain_title)}<ul class="design-kinds">')
+        for group in groups:
+            label = group_label(group,plan.sources,entries,lang)
+            ids = group.article_ids
+            label += f' · {len(ids)} ' + ("入力ファイル" if lang=="ja" else "input files")
+            if len(ids)==1:
+                e=entries[ids[0]-1]
+                if e.observed_count is not None and not e.error:
+                    label += f' · {e.observed_count} ' + ("取得レコード" if lang=="ja" else "observed records")
+            out.append(f'<li id="group-{group.group_id}"><a href="{page_name(group.group_id)}#group-{group.group_id}">{esc(label)}</a></li>')
+        out.append('</ul></li>')
+    if previous is not None:
+        out.append('</ul></details></li>')
+    out.append('</ul></nav></body></html>')
+    return "\n".join(out)
+
+
+class PageLinks(HTMLParser):
+    """Verify generated local anchors without interpreting source JSON or JS."""
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.ids = set()
+        self.links = set()
+        self.articles = set()
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if "id" in a:
+            if a["id"] in self.ids:
+                raise InvalidSnapshot("Duplicate generated page ID")
+            self.ids.add(a["id"])
+        if tag == "article":
+            self.articles.add(a.get("id"))
+        if tag == "a" and "href" in a:
+            self.links.add(a["href"])
+
+
+def verify_page_links(doc, name, expected_sources, index_ids=None):
+    parser = PageLinks()
+    parser.feed(doc)
+    parser.close()
+    if parser.articles != {f"file-{n}" for n in expected_sources}:
+        raise InvalidSnapshot("Incomplete page source coverage")
+    for href in parser.links:
+        target, separator, anchor = href.partition("#")
+        if not separator or not anchor:
+            raise InvalidSnapshot("Unexpected generated link")
+        if not target or target == name:
+            if anchor not in parser.ids:
+                raise InvalidSnapshot("Broken generated local link")
+        elif index_ids is not None:
+            if target != "index.html" or anchor not in index_ids:
+                raise InvalidSnapshot("Broken return link")
+        elif not re.fullmatch(r"p-[0-9]{5}\.html",target):
+            raise InvalidSnapshot("Unexpected index link")
+    return parser
+
+
+def _render(entries, root_name, lang, allow_structured, service_aware=True, design_document=True, sources=None, plan=None, optional_overview=True, page_group=None, page_source_links=False):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
            f"script-src 'sha256-{sha(SCRIPT)}'; style-src 'sha256-{sha(STYLE)}'")
@@ -2400,7 +2544,12 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
         plan = plan_document(entries, root_name, lang, allow_structured, service_aware,
                              design_document, sources)
     sources, plans, design = plan.sources, plan.views, plan.design
-    chapters = document_chapters(plan.groups, lang, account, unknown, meta, invalid)
+    chapters = document_chapters(plan.groups if page_group is None else (page_group,),
+                                 lang, account, unknown, meta, invalid)
+    active_ids = range(1, len(entries)+1) if page_group is None else page_group.article_ids
+    active_entries = entries if page_group is None else tuple(entries[i-1] for i in active_ids)
+    page_scope = ("このページ内を検索・印刷します。全体の検索・印刷には単一HTMLを使用してください。"
+                  if lang == "ja" else "Search and print apply only to this page. Use single HTML for the complete report.")
     parameters, compact, raw_label, fallback, print_note, _, _, _, view_label = VIEW_LABELS[lang]
     copy = "元のJSONをコピー／選択" if lang == "ja" else "Copy / select source JSON"
     if allow_structured and not service_aware and any(
@@ -2419,16 +2568,23 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
             raise InvalidSnapshot("Complete HTML byte limit exceeded")
         out.append(fragment)
 
+    page_note = ""
+    if page_group is not None:
+        search = "このページ内を検索" if lang=="ja" else "Search this page"
+        back = "構成目次に戻る" if lang == "ja" else "Back to contents"
+        global_count = "レポート全体の入力ファイル" if lang == "ja" else "Report-wide input files"
+        page_note = (f'<p><a href="index.html#group-{page_group.group_id}">{back}</a></p>'
+                     f'<p class="page-scope">{esc(page_scope)} · {global_count}: {len(entries)}</p>')
     for fragment in [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
            f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
            f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{STYLE}</style></head><body>',
            f'<header><h1>{esc(title)}</h1><p class="document-subtitle">{("構成パラメータシート" if lang == "ja" else "Configuration parameter sheets")}</p><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
-           f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
-           f'<p class="print-note">{esc(print_note)}</p><p class="muted">{("検索・絞り込みは入力ファイル単位。コピーは元のJSON全体。" if lang == "ja" else "Report search and filters select input files. Copy uses the complete source JSON.")}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(entries)) + "/" + str(len(entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
+           f'{page_note}<p>{esc(warning)}</p><p>{esc(files)}: {len(active_entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in active_entries)}</p>',
+           f'<p class="print-note">{esc(print_note)}</p><p class="muted">{("検索・絞り込みは入力ファイル単位。コピーは元のJSON全体。" if lang == "ja" else "Report search and filters select input files. Copy uses the complete source JSON.")}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(active_entries)) + "/" + str(len(active_entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
         append(fragment)
     operation_kinds = {}
-    for source in sources:
-        subject = source.subject
+    for article_id in active_ids:
+        subject = sources[article_id-1].subject
         operation_kinds.setdefault(subject.operation, set()).add(
             subject.kind.label(lang) if subject.kind else None)
     operation_labels = {op: next(iter(labels)) for op, labels in operation_kinds.items()
@@ -2436,7 +2592,7 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
     operation_label = ("リソース種別／API" if lang=="ja" else "Resource kind / API") if operation_labels else "API"
     for key, label in (("account", account), ("region", region), ("service", service), ("operation", operation_label)):
         append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
-        for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
+        for val in sorted({getattr(e, key) or "~unknown" for e in active_entries}):
             option = unknown if val == "~unknown" else val
             if key == "operation":
                 option = operation_labels.get(val, option)
@@ -2447,7 +2603,10 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
     if not entries:
         append(f'<p>{esc(empty)}</p>')
     if chapters:
-        render_overview(append, entries, plan, chapters, lang, optional_overview)
+        if page_group is None:
+            render_overview(append, entries, plan, chapters, lang, optional_overview)
+        else:
+            render_page_navigation(append, entries, plan, page_group, lang, page_source_links)
         append('<main>')
     for i, (scope, scope_title, group_title, _, groups) in enumerate(chapters, 1):
         chapter_title = scope_title + (" · " + scope[2] if scope[2] else "") + " · " + group_title
@@ -2592,13 +2751,104 @@ def generate(root, output, lang):
     return 2 if not entries or any(e.error for e in entries) else 0
 
 
+def write_exclusive(path, data):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(data)
+
+
+def generate_multi(root, output_dir, lang):
+    """Generate a private, static folder; index is published only on success."""
+    root, output = Path(root), Path(output_dir)
+    if root.is_symlink() or output.is_symlink():
+        raise InvalidSnapshot("Symlink input or output is not supported")
+    if not re.fullmatch(r"(?:organization-)?" + STAMP, root.name):
+        raise InvalidSnapshot("Select exactly one timestamp or organization-timestamp directory")
+    resolved = root.resolve(strict=True)
+    parent = output.parent.resolve(strict=True)
+    dest = parent / output.name
+    if any(directory.samefile(resolved) for directory in (parent, *parent.parents)):
+        raise InvalidSnapshot("Output must be outside the input snapshot")
+    if os.path.lexists(dest):
+        raise InvalidSnapshot("Output directory must not exist")
+    entries = read_snapshot(resolved)
+    sources = classify_sources(entries, resolved.name)
+    groups = classified_groups(sources)
+    if len(groups) > MAX_DETAIL_PAGES:
+        raise InvalidSnapshot("Detail page limit exceeded; use single HTML")
+    if sorted(n for g in groups for n in g.article_ids) != list(range(1,len(entries)+1)):
+        raise InvalidSnapshot("Incomplete source partition")
+    plan = plan_document(entries, resolved.name, lang, True, sources=sources)
+    index = render_multi_index(entries, resolved.name, lang, plan)
+    parsed = verify_page_links(index, "index.html", ())
+    page_targets = {page_name(g.group_id):set() for g in groups}
+    for href in parsed.links:
+        target, _, anchor = href.partition("#")
+        if target not in page_targets:
+            raise InvalidSnapshot("Unknown generated detail page")
+        page_targets[target].add(anchor)
+    for g in groups:
+        if f"group-{g.group_id}" not in page_targets[page_name(g.group_id)]:
+            raise InvalidSnapshot("Unreachable generated detail page")
+    index_data = index.encode("utf-8")
+    total = len(index_data)
+    if total > MAX_RENDERED:
+        raise InvalidSnapshot("Aggregate HTML byte limit exceeded; use single HTML")
+    if root.resolve(strict=True) != resolved or output.parent.resolve(strict=True) != parent:
+        raise InvalidSnapshot("Input or output directory changed during generation")
+    # mkdir and every file creation are exclusive. Use resolved absolute
+    # paths thereafter, under the existing stable-filesystem contract.
+    os.mkdir(dest, 0o700)
+    staging = dest / ".index.html.pending"
+    try:
+        write_exclusive(staging, index_data)
+        del index_data, index
+        nodes_left = min(MAX_OVERVIEW_NODES, plan.nodes_left)
+        bytes_left = min(MAX_OVERVIEW_BYTES, plan.bytes_left)
+        for group in groups:
+            name = page_name(group.group_id)
+            optional_sources = False
+            if len(group.article_ids)>1:
+                extra_ids = tuple(n for n in group.article_ids if n not in plan.design)
+                cost_nodes = 2*len(extra_ids)
+                if cost_nodes<=nodes_left:
+                    cost_bytes = sum(len(page_source_link(entries,plan,n,lang).encode("utf-8"))+7
+                                     for n in extra_ids)
+                    if cost_bytes<=bytes_left:
+                        optional_sources = True
+                        nodes_left -= cost_nodes
+                        bytes_left -= cost_bytes
+            doc = _render(entries, resolved.name, lang, True, plan=plan,
+                          page_group=group, page_source_links=optional_sources)
+            detail = verify_page_links(doc, name, group.article_ids, parsed.ids)
+            if not page_targets[name] <= detail.ids:
+                raise InvalidSnapshot("Broken index-to-detail anchor")
+            data = doc.encode("utf-8")
+            total += len(data)
+            if total > MAX_RENDERED:
+                raise InvalidSnapshot("Aggregate HTML byte limit exceeded; use single HTML")
+            write_exclusive(dest / name, data)
+            del doc, data, detail
+        # No replacing rename: hard-link publication is atomic and fails
+        # closed on collisions or filesystems without this capability.
+        os.link(staging, dest / "index.html")
+        staging.unlink()
+    except (OSError, InvalidSnapshot, ValueError, RecursionError) as err:
+        raise InvalidSnapshot(f"Multi-page generation incomplete; private output may remain: {err}") from err
+    return 2 if not entries or any(e.error for e in entries) else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
-    parser.add_argument("-o", "--output", type=Path, required=True)
+    destination = parser.add_mutually_exclusive_group(required=True)
+    destination.add_argument("-o", "--output", type=Path)
+    destination.add_argument("--output-dir", type=Path)
     parser.add_argument("--lang", choices=sorted(LABELS), default="en")
     args = parser.parse_args(argv)
     try:
+        if args.output_dir is not None:
+            return generate_multi(args.snapshot, args.output_dir, args.lang)
         return generate(args.snapshot, args.output, args.lang)
     except (OSError, InvalidSnapshot, ValueError, RecursionError) as err:
         print(f"Report generation failed: {err}", file=sys.stderr)
