@@ -12,7 +12,7 @@ From a clean, explicitly reviewed release commit:
 
     python3 downstream/demo/build_demo.py /path/to/new-demo-directory
 
-The 0.2.7 candidate output must consist of exactly 90 regular files and four
+The 0.2.7 released output must consist of exactly 90 regular files and four
 directories. The eight existing root files are retained: `.nojekyll`,
 `index.html`, `single-en.html`, `single-ja.html`, `organization-en.html`,
 `organization-ja.html`, `LICENSE`, `NOTICE`. The four new directories are
@@ -56,10 +56,11 @@ files outside the site tree. For example, after building a new directory:
     python3 -c 'import pathlib,hashlib,sys; r=pathlib.Path(sys.argv[1]); print("\n".join(hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.relative_to(r).as_posix() for p in sorted(r.rglob("*")) if p.is_file()))' /path/to/new-demo-directory
 
 The hash list is verification evidence, not another published file.
-Until exact-head acceptance and separate publication approval, the
-0.2.6 eight-file deployed site remains unchanged.
+The 0.2.7 site was published with separate approval on 2026-12-13 JST.
+All 90 public HTTPS file hashes matched the reviewed candidate manifest.
 
 WP5 development evidence: [0.2.7-wp5-candidate.sha256](0.2.7-wp5-candidate.sha256)
 records the 90 paths and hashes from two identical local candidate builds.
-It is not an allowlist replacement or proof of deployment. Regenerate the
-verification evidence on the final reviewed candidate if the renderer changes.
+It is not an allowlist replacement. The released site was independently
+verified against these exact hashes; see ACCEPTANCE.md. Regenerate the
+verification evidence for future reviewed renderer changes.
