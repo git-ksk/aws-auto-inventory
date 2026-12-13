@@ -328,7 +328,25 @@ try {
           assert.equal(await sg.locator('[data-service-aware]').isVisible(),false);
           await sg.locator('[data-lazy]').click();
           assert.ok(await sg.locator('[data-service-aware]').isVisible());
+          const refinedCards=[vpc,subnet,sg,rt,ec2,volumeDetail];
+          for(const card of refinedCards){
+            const headers=card.locator('[data-design-refined] .print-section-heading');
+            assert.ok(await headers.count()>0);
+            assert.equal(await card.locator('.print-section-heading:visible').count(),0);
+          }
           await page.emulateMedia({media:'print'});
+          for(const card of refinedCards){
+            const tables=card.locator('[data-design-refined] .record-detail .sheet,[data-design-refined] .record-detail .nested-sheet');
+            assert.ok(await tables.count()>0);
+            for(const table of await tables.all()){
+              assert.ok(await table.locator('thead .print-section-heading').isVisible());
+              assert.ok(await table.locator('thead .print-record-heading').isVisible());
+            }
+            assert.equal(await card.locator('[data-design-refined] .profile-section:visible,[data-design-refined] .nested-title:visible,[data-design-refined] .screen-table-note:visible').count(),0);
+          }
+          const printedRules=sg.locator('.nested-sheet').first().locator('thead .print-section-heading');
+          assert.ok((await printedRules.innerText()).includes(lang==='ja'?'インバウンドルール':'Inbound rules'));
+          assert.ok((await printedRules.innerText()).includes('ICMP'));
           assert.ok(await sg.locator('.nested-sheet').first().isVisible());
           assert.ok(await volumeDetail.locator('.source-wrapper').isVisible());
           for(const card of [vpc,sg,rt,ec2,volumeDetail]){

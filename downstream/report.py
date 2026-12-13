@@ -333,6 +333,10 @@ STYLE += """ .design-scope>span{display:block;font-size:.82rem;font-weight:600;c
 # The raw key is still in the same DOM, searchable, printable in technical
 # mode, and visible without JavaScript.
 STYLE += """body.enhanced:not(.technical) [data-design-refined] .technical-key{display:none}[data-design-refined] .profile-section{margin-top:.65rem}[data-design-refined] .sheet{margin-bottom:.7rem}"""
+# Print labels inside the repeating table header, not in disconnected
+# preceding blocks. Refined records may split at ordinary row boundaries.
+# Keep screen layout, no-JS raw keys and baseline allocation unchanged.
+STYLE += """ .print-section-heading{display:none}@media print{[data-design-refined] .profile-section,[data-design-refined] .nested-title,[data-design-refined] .screen-table-note{display:none!important}[data-design-refined] .record-detail[data-print-short]{break-inside:auto;page-break-inside:auto}[data-design-refined] .print-section-heading{display:table-row!important}[data-design-refined] .print-section-heading th{background:#e7edf3!important;color:#183b56;font-size:9pt;text-align:left;width:auto;overflow-wrap:anywhere}[data-design-refined] .print-table-note{display:block;font-weight:400;font-size:8pt;white-space:pre-wrap;margin:.12rem 0}[data-design-refined] .nested-sheet:has(.column-heading>th:nth-child(6)) .wide-column{width:22%}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -1445,11 +1449,13 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
     base_path = ()
     owned_keys = frozenset(k for sec in profile.sections for k in sec.keys) if profile else frozenset()
 
-    def table_start(heading=None, path=(), searchable=False):
+    def table_start(heading=None, path=(), searchable=False, section_label=None):
         emit('<table class="sheet"><thead>')
         if heading:
             source = (entry.path + " · " if entry is not None else "") + field_path(path)
             emit(f'<tr class="print-record-heading"><th colspan="2">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
+        if refined and section_label:
+            emit(f'<tr class="print-section-heading"><th colspan="2">{esc(section_label)}</th></tr>')
         search = ' data-record-term' if searchable and not capture else ""
         emit(f'<tr><th scope="col">{settings}</th><th scope="col">{setting_value}</th></tr></thead><tbody{search}>')
 
@@ -1534,7 +1540,8 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit(f'<h5 class="nested-title{redundant}"><span class="display-label" data-record-term>{esc(title)}</span>{original}{path_markup(node.path)}</h5>')
         for column in columns:
             if isinstance(column, ColumnGroup) and column.note:
-                emit(f'<p class="record-count">{esc(column.note[1 if ja else 0])}</p>')
+                note_class = "record-count screen-table-note" if refined else "record-count"
+                emit(f'<p class="{note_class}">{esc(column.note[1 if ja else 0])}</p>')
         # Structural ancestor-only residuals retain their path evidence;
         # suppress the extra column only when there is no residual at all.
         has_rest = any(residuals for _, _, residuals in rows)
@@ -1549,6 +1556,11 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         emit('<div class="table-scroll nested-scroll"><table class="nested-sheet" role="table">')
         source = (entry.path + " · " if entry is not None else "") + field_path(record_path)
         emit(f'<thead role="rowgroup"><tr class="print-record-heading" role="row"><th colspan="{len(columns)+1+int(has_rest)}">{heading}<small class="print-source">{esc(source)}</small></th></tr>')
+        if refined:
+            print_label = section_label if title == section_label else section_label + " · " + title
+            notes = "".join(f'<small class="print-table-note">{esc(col.note[1 if ja else 0])}</small>'
+                            for col in columns if isinstance(col, ColumnGroup) and col.note)
+            emit(f'<tr class="print-section-heading" role="row"><th colspan="{len(columns)+1+int(has_rest)}">{esc(print_label)}{notes}</th></tr>')
         emit('<tr role="row" class="column-heading"><th scope="col" role="columnheader">#</th>')
         for column, (label, original) in zip(columns, labels):
             charge()
@@ -1716,7 +1728,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                             section_table(node, table_spec, heading, path, nested, label)
                         else:
                             if not open_sheet:
-                                table_start(heading, path, searchable=True)
+                                table_start(heading, path, searchable=True, section_label=label)
                                 open_sheet = True
                             for child_path, child in parameter_nodes(node.value, node.path):
                                 visit(child, child_path)

@@ -380,3 +380,32 @@ malformed arrays and unknown residuals. Focused 57/57 Python 3.14 and
 3.9, demo 4/4, JS syntax and workflow policy PASS. Hosted exact-head CI,
 independent scoped review, all-six final same-input visual/task/print
 acceptance pending. No merge or release.
+
+### 0.2.6 integrated visual and print remediation
+
+All-six runtime 4c8efff exact CI 49003372673 PASS and independent
+Astra Medium scoped ACCEPT (detached execution, exit 0, final response
+recovered in 75 seconds). Low malformed-container-label test suggestion
+covered by the new focused regression. Route/SG visual 165 passed 16/16
+per version, no horizontal overflow. All-six same-input job 175 passed
+48/48 cases per version, 224/224 expected values per version, navigation
+actions 104→48, median automated elapsed 255→131 ms (includes navigation
+and value extraction, not a human usability study). Direct link to the
+non-first subnet requires one action instead of three. 96 actual screen
+captures and 24 A4 PDFs produced (Chromium PDF, two languages).
+No screen table overflow or network requests.
+
+Actual PDF render inspection identified orphaned inbound-rule heading
+and notes and excess whitespace from whole-record keep-together.
+Refined print section names and notes now live in repeating table headers;
+screen headings stay unchanged, ordinary rows may paginate. Job 178
+repeated 48/48 and 224/224 per version, 104→48 actions, median 256→137 ms.
+Japanese subnet 3→2 pages vs the first candidate; inspected SG rules and
+headings together, subnet no large first-page blank, EC2 identity/source
+preserved. Twelve new PDFs: sampled configuration values and source
+paths present (pdftotext raw/layout, whitespace normalized). EC2's
+crowded ENI print table prompted a further print-only width adjustment
+for five data columns; final guarded job 182 pending. No claim of
+physical-printer or complete visual coverage. Focused 58/58 in Python
+3.14 and 3.9, demo 4/4, syntax and policy pass; latest hosted CI and
+final integrated review pending. No merge or release.

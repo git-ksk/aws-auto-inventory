@@ -1009,6 +1009,30 @@ class StructuredViewTests(unittest.TestCase):
             self.assertEqual(parsed.leaves,{report.field_path(path):report.pretty(x)
                 for path,x in report.parameter_nodes(v) if not report.container(x)})
 
+    def test_refined_malformed_container_labels_keep_raw_keys(self):
+        fixtures = (
+            ("describe_vpcs", "VpcId", "CidrBlockAssociationSet", "IPv4 CIDR associations", "IPv4 CIDR関連付け"),
+            ("describe_subnets", "SubnetId", "Ipv6CidrBlockAssociationSet", "IPv6 CIDR associations", "IPv6 CIDR関連付け"),
+            ("describe_route_tables", "RouteTableId", "Routes", "Routes", "経路一覧"),
+            ("describe_security_groups", "GroupId", "IpPermissions", "Inbound rules", "インバウンドルール"),
+        )
+        for op,ident,key,en,ja in fixtures:
+            entry=report.Entry("fixture",service="ec2",operation=op)
+            value=[{ident:"fixture",key:[None,{"Unexpected":False}]}]
+            capture=report.service_capture(value,entry)
+            self.assertIsNotNone(capture)
+            for lang,label in (("en",en),("ja",ja)):
+                m=report.structured(value,lang,report.MAX_RECORD_NODES,report.MAX_RECORD_BYTES,
+                                    entry=entry,capture=capture)[0]
+                self.assertNotIn('class="nested-sheet"',m)
+                self.assertIn('class="display-label" data-record-term>'+label+'</span>',m)
+                if key!=label:
+                    self.assertIn('class="field-key technical-key" data-record-term>'+key+'</small>',m)
+                parser=LeafExtract();parser.feed(m)
+                self.assertEqual(parser.leaves,{report.field_path(path):report.pretty(x)
+                    for path,x in report.parameter_nodes(value) if not report.container(x)})
+                self.assertIn('data-record-term>Unexpected</span>',m)
+
     def test_ec2_ebs_refined_design_sheets_exact_coverage(self):
         import re
         fixtures = (
