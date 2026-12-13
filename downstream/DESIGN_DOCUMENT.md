@@ -1,5 +1,7 @@
 # 0.2.6 — Resource-oriented AWS configuration design document
 
+**Version note:** This is the released 0.2.6 contract. The frozen [0.2.7 design](DESIGN_DOCUMENT_027.md) supersedes its navigation/grouping decisions while retaining its profile and fidelity contracts.
+
 Tracking: [#42](https://github.com/git-ksk/aws-auto-inventory/issues/42),
 [milestone 6](https://github.com/git-ksk/aws-auto-inventory/milestone/6).
 Approved direction: GPT-6.3 Astra Medium read-only architecture plan on
