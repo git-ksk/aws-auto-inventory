@@ -418,3 +418,31 @@ Low: subnet omitted from full printed literal/path/visibility assertion.
 Reused the six-profile refinedCards collection to cover every profile
 in that assertion. Test-only follow-up, no renderer change. Exact
 follow-up CI and final guarded PDF job 182 still required.
+
+### 0.2.6 final candidate acceptance (2026-12-13 JST)
+
+Runtime/test candidate b23b6d4ad6a2ec081ac14d6bc49028fa062e1d42:
+exact hosted Downstream CI 49046419983 PASS, including the subnet print
+coverage follow-up. Final independent Astra Medium static ACCEPT on
+9e2f57d; zero Blocker/P2, one Low test omission corrected in b23b6d4,
+with identical report.py. Detached review exit 0 and result recovered.
+
+Guarded local job 182 completed successfully at 09:42:02 JST. Its ja/en
+candidate HTML was independently regenerated from b23b6d4 and compared
+byte-for-byte before the run. Same input vs report-v0.2.5:
+48/48 cases each (6 resources × 2 languages × 2 engines × 2 widths),
+224/224 expected setting values each, navigation actions 104→48
+(no case worsened), automated median 230.5→128.5 ms (not human timing).
+96 screen captures and 24 actual A4 PDFs generated; no observed screen
+table overflow or network requests. All 12 new PDFs checked for sampled
+values and source filename, using raw/layout text extraction with
+whitespace normalization; no sampled omission. EC2 3 pages in each
+language, all other resources 2 pages. Final rendered-page samples
+confirm improved EC2 ENI column widths in both languages, subnet first
+page populated, SG section heading remains attached to its rule table
+(after earlier job 178 inspection, unchanged print section logic).
+PDF inspection is sampled, not a physical printer certification.
+CI provides complete emitted typed literal/path/visibility checks for
+all six profiles; no inference or runtime dependency changes.
+No outstanding mandatory review finding. Candidate accepted for
+explicit merge/release approval; no merge or publication performed.

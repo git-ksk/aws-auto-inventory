@@ -151,7 +151,7 @@ Deepen six existing profiles; retain 0.2.5 and generic fallback contracts.
 - [x] Implement declarative document taxonomy and shared resource-first headings; exact shape/heading regressions pass locally, hosted integrated CI pending.
 - [x] Integrate account/region/domain/resource-kind navigation and direct record links with transactional budget and generic fallback. Astra limited re-review closed both findings; exact hosted CI 48980367560 passed.
 - [x] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance. All six implemented; scoped independent reviews and exact CI through 4c8efff passed.
-- [ ] Compare same-input 0.2.5 task results, screenshots, A4 PDF and performance; existing full CI and independent review. All 48 tasks per version passed in jobs 175/178; print fixes made after inspection, final job 182 and exact CI/review pending.
+- [x] Compare same-input 0.2.5 task results, screenshots, sampled A4 PDF and performance; final job 182 passed 48/48 per version, 224/224 expected values and 104→48 navigation actions. Final independent static ACCEPT; exact product/test CI 49046419983 PASS (b23b6d4).
 - [ ] Explicit merge/release approval, archive/demo publication and cleanup. Integrate accepted base into PR #12 afterwards.
 
 ### 0.3.0 — Explicitly selected comparison views
