@@ -1,4 +1,4 @@
-# Public synthetic HTML demo (0.2.3)
+# Public synthetic HTML demo
 
 This demo is part of the unofficial downstream renderer, not a live AWS environment.
 The generator uses only fixed fictional Python literals and the reviewed renderer.
