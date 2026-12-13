@@ -22,7 +22,7 @@ comparison on all three fixtures (three runs per output form, fixed relative
 and absolute gates), verifies the union of multi-page sources and exact
 search matches, and executes the 480-case navigation/source matrix and
 32 actual Chromium A4 PDF text checks. `pdftotext` is required (Poppler);
-missing tools fail rather than skip. `baseline.mjs` fetches only the
+missing tools fail rather than skip. Hosted CI installs Poppler and Noto CJK fonts from the runner distribution repositories; these are test-only OS packages, not renderer or archive dependencies. `baseline.mjs` fetches only the
 public immutable release commit if absent, verifies its renderer SHA-256
 before executing it on fictional fixtures, and does not check it out.
 Browser contexts remain offline. No artifacts are uploaded.

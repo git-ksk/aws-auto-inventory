@@ -32,6 +32,8 @@ class WorkflowPolicyTests(unittest.TestCase):
             ("downstream-ci.yml", "    runs-on: ubuntu-24.04", "    permissions: write-all\n    runs-on: ubuntu-24.04"),
             ("downstream-ci.yml", "      - name: Run downstream unit tests\n", "      - name: Run downstream unit tests\n        if: false\n"),
             ("downstream-ci.yml", "    timeout-minutes: 30", "    continue-on-error: true\n    timeout-minutes: 30"),
+            ("downstream-ci.yml", "      - name: Install PDF text and rendering tools\n", "      - name: Install PDF text and rendering tools\n        if: false\n"),
+            ("downstream-ci.yml", "sudo apt-get install --no-install-recommends -y poppler-utils fonts-noto-cjk", "echo skipped"),
             ("downstream-ci.yml", "      - name: Run offline browser E2E and performance gates\n", "      - name: Run offline browser E2E and performance gates\n        continue-on-error: true\n"),
             ("downstream-ci.yml", "runs-on: ubuntu-24.04", "runs-on: self-hosted"),
             ("downstream-ci.yml", "  pull_request:\n    branches: [main]", "  pull_request:\n    branches: [other]"),
