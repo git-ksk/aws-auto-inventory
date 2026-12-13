@@ -512,6 +512,202 @@ class StructuredViewTests(unittest.TestCase):
         self.assertEqual(report.design_heading(rule,value,"ja",1), '"東京<name>" · "v" · VPC 1')
         self.assertEqual(report.design_heading(rule,{"VpcId":"x"*121},"en",7),"VPC 7")
 
+    def test_classification_exact_registry_and_view_independence(self):
+        from dataclasses import replace
+        expected = {
+            ("ec2", "describe_vpcs"): ("network", "vpc"),
+            ("ec2", "describe_subnets"): ("network", "subnet"),
+            ("ec2", "describe_route_tables"): ("network", "route-table"),
+            ("ec2", "describe_security_groups"): ("security", "security-group"),
+            ("ec2", "describe_instances"): ("compute", "instance"),
+            ("ec2", "describe_volumes"): ("storage", "volume"),
+            ("iam", "list_roles"): ("security", "iam-role"),
+            ("lambda", "list_functions"): ("compute", "lambda-function"),
+            ("s3", "list_buckets"): ("storage", "s3-bucket"),
+            ("rds", "describe_db_instances"): ("database", "db-instance"),
+        }
+        self.assertEqual(set(report.OPERATION_KINDS), set(expected))
+        self.assertEqual(len(report.DESIGN_DOMAINS), 13)
+        self.assertEqual(len(set(v[0] for v in report.DESIGN_DOMAINS.values())), 13)
+        for (service, operation), (domain, kind) in expected.items():
+            with self.subTest(service=service, operation=operation):
+                e = report.Entry("synthetic", service=service, operation=operation)
+                subject = report.classify_subject(e)
+                self.assertEqual((subject.domain, subject.kind.id), (domain, kind))
+                self.assertEqual(subject.basis, "exact-operation")
+                self.assertEqual(subject.group_type, "kind")
+                self.assertTrue(subject.kind.en and subject.kind.ja)
+                rule = report.RESOURCE_PRESENTATIONS[(service, operation)]
+                if rule.design:
+                    self.assertIs(rule.design, subject.kind)
+                else:
+                    self.assertIsNone(rule.profile)
+                for value in ("[]", "{}", "null", "true", '[{"Unexpected":1}]'):
+                    self.assertEqual(report.classify_subject(replace(e, value=value)), subject)
+                self.assertEqual(report.classify_subject(replace(e, error="invalid JSON")), subject)
+                with patch.object(report, "MAX_VIEW_TOTAL_NODES", 0):
+                    self.assertEqual(report.classify_subject(e), subject)
+
+    def test_classification_reviewed_defaults_unknown_and_scope_notes(self):
+        defaults = {
+            ("iam", "list_users"): "security",
+            ("iam", "list_groups"): "security",
+            ("lambda", "list_versions_by_function"): "compute",
+            ("s3", "get_bucket_location"): "storage",
+            ("rds", "describe_db_clusters"): "database",
+        }
+        self.assertEqual(report.REVIEWED_DEFAULTS, defaults)
+        for (service, operation), domain in defaults.items():
+            subject = report.classify_subject(report.Entry("x", service=service, operation=operation))
+            self.assertEqual((subject.domain, subject.basis, subject.group_type, subject.group_key),
+                             (domain, "reviewed-default", "service", service))
+        for service, operation, basis in (
+            ("ec2", "future_vpc", "ambiguous"),
+            ("iam", "future_api", "unknown-operation"),
+            ("s3", "future_api", "unknown-operation"),
+            ("future-service", "describe_instances", "unknown-service"),
+            ("future-service", "describe_db_clusters", "unknown-service"),
+        ):
+            subject = report.classify_subject(report.Entry("x", service=service, operation=operation))
+            self.assertEqual((subject.domain, subject.basis, subject.group_key),
+                             ("unclassified", basis, service))
+            self.assertIsNone(subject.kind)
+            self.assertEqual(subject.scope_note, "")
+        for (service, operation), note in {
+            ("iam", "list_roles"): "iam-global",
+            ("iam", "list_users"): "iam-global",
+            ("iam", "list_groups"): "iam-global",
+            ("s3", "list_buckets"): "s3-list-not-location",
+            ("s3", "get_bucket_location"): "",
+        }.items():
+            subject = report.classify_subject(report.Entry("x", service=service, operation=operation))
+            self.assertEqual(subject.scope_note, note)
+
+    def test_classified_groups_preserve_scope_source_and_diagnostic_identity(self):
+        org = self.parent / "organization-2026-01-01T12-00"
+        self.write("accounts.json", "[]", org)
+        a, b = "000000000001", "000000000002"
+        self.write(f"{a}/account_info.json", "{}", org)
+        for account, stamp, region in ((a, "2026-01-01T12-01", "ap-northeast-1"),
+                                        (a, "2026-01-01T12-01", "us-east-1"),
+                                        (b, "2026-01-01T12-02", "ap-northeast-1")):
+            prefix = f"{account}/{stamp}/{region}/"
+            self.write(prefix+"ec2-describe_volumes.json", '[{"VolumeId":"same"}]', org)
+            self.write(prefix+"iam-list_roles.json", "[]", org)
+            self.write(prefix+"ec2-describe_vpcs.json", "bad JSON", org)
+            self.write(prefix+"ec2-unknown.json", "[]", org)
+        self.write("invalid.json", "{}", org)
+        entries = report.read_snapshot(org)
+        sources = report.classify_sources(entries, org.name)
+        groups = report.classified_groups(sources)
+        self.assertEqual(sources, report.classify_sources(entries, org.name))
+        self.assertEqual(groups, report.classified_groups(sources))
+        self.assertEqual(sorted(i for g in groups for i in g.article_ids),
+                         list(range(1, len(entries)+1)))
+        self.assertEqual([g.group_id for g in groups], list(range(1,len(groups)+1)))
+        self.assertEqual(sum(g.domain=="metadata" for g in groups), 2)
+        self.assertEqual(sum(g.domain=="diagnostics" for g in groups), 1)
+        self.assertEqual(sum(g.domain=="storage" for g in groups), 3)
+        self.assertEqual(sum(g.domain=="network" for g in groups), 3)
+        self.assertEqual(sum(g.domain=="unclassified" for g in groups), 3)
+        for source, entry in zip(sources, entries):
+            self.assertEqual((source.scope.account, source.scope.region, source.scope.stamp),
+                             (entry.account, entry.region, entry.stamp))
+            if entry.operation == "describe_vpcs":
+                self.assertTrue(entry.error)
+                self.assertEqual(source.subject.kind.id, "vpc")
+            elif entry.operation == "list_roles":
+                self.assertEqual(source.subject.scope_note, "iam-global")
+        for group in groups:
+            self.assertTrue(all(sources[i-1].scope == group.scope for i in group.article_ids))
+
+    def test_classification_counts_independent_of_display_budget(self):
+        from dataclasses import replace
+        cases = [
+            ("ec2", "describe_vpcs", "[]", 0),
+            ("ec2", "describe_vpcs", '{"Vpcs":[],"NextToken":"more"}', 0),
+            ("ec2", "describe_vpcs", "{}", None),
+            ("ec2", "describe_vpcs", "null", None),
+            ("ec2", "describe_vpcs", '{"Unexpected":[]}', None),
+            ("ec2", "describe_instances", '{"Reservations":[{"Instances":[]},{"Instances":[{"InstanceId":"same"},{"InstanceId":"same"}]}]}', 2),
+            ("ec2", "describe_instances", '[{"Instances":[{"Unknown":1}]}]', None),
+            ("ec2", "describe_instances", '[{"Instances":[]}]', 0),
+            ("s3", "list_buckets", '{"Buckets":[{"Name":"b"}],"Other":true}', 1),
+            ("iam", "list_roles", '{"Roles":[{"RoleName":"r"}]}', 1),
+            ("rds", "describe_db_instances", '{"DBInstances":[{"DBInstanceIdentifier":"db"}]}', 1),
+            ("lambda", "list_functions", '{"Functions":[{"FunctionName":"fn"}]}', 1),
+            ("unknown", "describe_vpcs", "[]", None),
+        ]
+        for service, operation, raw, expected in cases:
+            e = report.Entry("fictional", service=service, operation=operation)
+            value = report.parse(raw.encode())
+            with self.subTest(service=service, operation=operation, raw=raw):
+                self.assertEqual(report.observed_record_count(value,e), expected)
+                with patch.object(report,"MAX_RECORDS",0), patch.object(report,"MAX_VIEW_TOTAL_NODES",0):
+                    self.assertEqual(report.observed_record_count(value,e), expected)
+                self.assertIsNone(report.observed_record_count(value,replace(e,error="invalid")))
+
+    def test_classification_render_mixed_and_fallback(self):
+        import json
+        from collections import Counter
+        fixtures = {
+            "ec2-describe_vpcs": "[]",
+            "ec2-describe_security_groups": '[{"GroupId":"sg"}]',
+            "ec2-describe_volumes": json.dumps([{"VolumeId":f"vol-{i}","Size":20} for i in range(65)]),
+            "iam-list_roles": '[{"RoleName":"r"}]',
+            "lambda-list_functions": '[{"FunctionName":"fn"}]',
+            "s3-list_buckets": '[{"Name":"b"}]',
+            "rds-describe_db_instances": '[{"DBInstanceIdentifier":"db"}]',
+            "ec2-future_api": "true",
+            "future-describe_instances": "false",
+            "iam-future_api": "[]",
+            "ec2-describe_subnets": "bad JSON",
+        }
+        for key, raw in fixtures.items():
+            self.write("ap-northeast-1/"+key+".json",raw)
+        self.write("us-east-1/ec2-describe_vpcs.json",'{"Vpcs":[]}')
+        self.write("us-east-1/ec2-describe_volumes.json",'{"Volumes":[{"VolumeId":"v"}],"NextToken":"more"}')
+        entries = report.read_snapshot(self.root)
+        class Sections(Extract):
+            def __init__(self):
+                super().__init__()
+                self.articles = {}
+                self.chapter_links = Counter()
+            def handle_starttag(self, tag, attrs):
+                super().handle_starttag(tag, attrs)
+                a = dict(attrs)
+                if tag=="article":
+                    self.articles[a["id"]] = a
+                if tag=="li" and "data-chapter-link" in a:
+                    self.chapter_links[a["data-chapter-link"]] += 1
+        sources = report.classify_sources(entries,self.root.name)
+        for lang in ("ja","en"):
+            for structured in (True,False):
+                doc=report._render(entries,self.root.name,lang,structured)
+                parser=Sections();parser.feed(doc)
+                self.assertEqual(len(parser.articles),len(entries))
+                self.assertEqual(len(parser.chapter_links),8)
+                self.assertTrue(all(n==1 for n in parser.chapter_links.values()))
+                self.assertNotIn("Amazon EC2 / VPC",doc)
+                for source in sources:
+                    attrs=parser.articles[f"file-{source.article_id}"]
+                    self.assertEqual(attrs["data-subject-domain"],source.subject.domain)
+                    self.assertEqual(attrs["data-subject-kind"],source.subject.kind.id if source.subject.kind else "")
+                self.assertIn("65 取得レコード" if lang=="ja" else "65 observed records",doc)
+                self.assertIn("0 取得レコード" if lang=="ja" else "0 observed records",doc)
+                self.assertIn("IAMの対象範囲：グローバル" if lang=="ja" else "IAM resource scope: global",doc)
+                self.assertIn("収集リージョンはバケットの所在を示しません" if lang=="ja" else "scan region does not establish bucket location",doc)
+                self.assertEqual(Counter(parser.values),Counter(e.value for e in entries if not e.error))
+            with patch.object(report,"MAX_VIEW_TOTAL_NODES",0):
+                fallback=report.render(entries,self.root.name,lang)
+                self.assertIn('data-subject-domain="storage"',fallback)
+                self.assertIn('data-subject-kind="volume"',fallback)
+            scoped=report.render_compact(entries,self.root.name,lang,with_scope=True)
+            self.assertIn('data-subject-domain="storage"',scoped)
+            self.assertIn('data-subject-kind="volume"',scoped)
+            legacy=report.render_compact(entries,self.root.name,lang)
+            self.assertNotIn('data-subject-domain=',legacy)
+
     def test_design_headings_only_for_accepted_projection(self):
         self.write("us-east-1/ec2-describe_route_tables.json",
             '[{"RouteTableId":"rtb-1","Tags":[{"Key":"Name","Value":"private"}],"Routes":[{"GatewayId":"local"}]}]')

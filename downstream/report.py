@@ -62,6 +62,7 @@ class Entry:
     metadata: bool = False
     view_nodes: int = 0
     record_shape: bool = False
+    observed_count: object = None
 
 
 def pairs(items):
@@ -252,6 +253,7 @@ def read_snapshot(root):
                             value = parse(raw)
                             try:
                                 e.record_shape = bool(plan_records(value, e))
+                                e.observed_count = observed_record_count(value, e)
                                 e.value, e.view_nodes = pretty(value, with_node_count=True, count_limit=MAX_RECORD_NODES if e.record_shape else MAX_VIEW_NODES)
                             finally:
                                 del value
@@ -576,19 +578,30 @@ class ServiceProfile:
             raise ValueError("Duplicate section ID or ownership key")
 
 
+# Design domains are presentation taxonomy, not AWS location or ownership.
 DESIGN_DOMAINS = {
-    "network": (1, "Network", "ネットワーク設計"),
-    "security": (2, "Security", "セキュリティ設計"),
-    "compute": (3, "Compute", "コンピューティング設計"),
-    "storage": (4, "Storage", "ストレージ設計"),
+    "account": (10, "Accounts & Organizations", "アカウント・組織設計"),
+    "network": (20, "Network", "ネットワーク設計"),
+    "security": (30, "Security & Identity", "セキュリティ・アクセス管理設計"),
+    "compute": (40, "Compute", "コンピューティング設計"),
+    "containers": (50, "Containers", "コンテナ設計"),
+    "storage": (60, "Storage", "ストレージ設計"),
+    "database": (70, "Database", "データベース設計"),
+    "operations": (80, "Operations, Monitoring & Governance", "運用・監視・ガバナンス設計"),
+    "backup": (90, "Backup & Recovery", "バックアップ・復旧設計"),
+    "integration": (100, "Application Integration", "アプリケーション統合設計"),
+    "analytics": (110, "Analytics", "分析設計"),
+    "ai-ml": (120, "AI & Machine Learning", "AI・機械学習設計"),
+    "unclassified": (990, "Other & Unclassified Results", "その他・未分類の取得結果"),
 }
-
 
 @dataclass(frozen=True)
 class DesignKind:
     domain: str
     id: str
     order: int
+    en: str = ""
+    ja: str = ""
 
     def __post_init__(self):
         if (self.domain not in DESIGN_DOMAINS or
@@ -600,9 +613,147 @@ class DesignKind:
     def domain_label(self, lang):
         return DESIGN_DOMAINS[self.domain][2 if lang == "ja" else 1]
 
+    def label(self, lang):
+        return (self.ja if lang == "ja" else self.en) or self.id
+
     @property
     def sort_key(self):
         return (DESIGN_DOMAINS[self.domain][0], self.order, self.id)
+
+
+# Keep exact subject definitions independent of optional renderer profiles.
+# The six existing profiles refer to the very same DesignKind instances.
+OPERATION_KINDS = {
+    ("ec2", "describe_vpcs"): DesignKind("network", "vpc", 10, "VPC", "VPC"),
+    ("ec2", "describe_subnets"): DesignKind("network", "subnet", 20, "Subnet", "サブネット"),
+    ("ec2", "describe_route_tables"): DesignKind("network", "route-table", 30, "Route table", "ルートテーブル"),
+    ("ec2", "describe_security_groups"): DesignKind("security", "security-group", 10, "Security group", "セキュリティグループ"),
+    ("ec2", "describe_instances"): DesignKind("compute", "instance", 10, "EC2 instance", "EC2インスタンス"),
+    ("ec2", "describe_volumes"): DesignKind("storage", "volume", 10, "EBS volume", "EBSボリューム"),
+    ("iam", "list_roles"): DesignKind("security", "iam-role", 20, "IAM role", "IAMロール"),
+    ("lambda", "list_functions"): DesignKind("compute", "lambda-function", 20, "Lambda function", "Lambda関数"),
+    ("s3", "list_buckets"): DesignKind("storage", "s3-bucket", 20, "S3 bucket", "S3バケット"),
+    ("rds", "describe_db_instances"): DesignKind("database", "db-instance", 10, "RDS DB instance", "RDS DBインスタンス"),
+}
+
+REVIEWED_DEFAULTS = {
+    ("iam", "list_users"): "security",
+    ("iam", "list_groups"): "security",
+    ("lambda", "list_versions_by_function"): "compute",
+    ("s3", "get_bucket_location"): "storage",
+    ("rds", "describe_db_clusters"): "database",
+}
+KNOWN_SERVICES = frozenset(s for s, _ in (*OPERATION_KINDS, *REVIEWED_DEFAULTS))
+AMBIGUOUS_SERVICES = frozenset({"ec2"})
+SCOPE_NOTES = {
+    ("iam", "list_roles"): "iam-global",
+    ("iam", "list_users"): "iam-global",
+    ("iam", "list_groups"): "iam-global",
+    ("s3", "list_buckets"): "s3-list-not-location",
+}
+
+
+@dataclass(frozen=True)
+class CaptureScope:
+    root: str
+    account: str
+    region: str
+    stamp: str
+
+
+@dataclass(frozen=True)
+class SubjectClass:
+    domain: str
+    kind: object
+    service: str
+    operation: str
+    basis: str
+    scope_note: str = ""
+
+    @property
+    def group_type(self):
+        if self.kind is not None:
+            return "kind"
+        if self.domain in ("metadata", "diagnostics"):
+            return self.domain
+        return "service"
+
+    @property
+    def group_key(self):
+        if self.kind is not None:
+            return self.kind.id
+        if self.domain == "metadata":
+            return self.basis
+        if self.domain == "diagnostics":
+            return "input"
+        return self.service
+
+
+def classify_subject(entry):
+    """Classify capture provenance only; never inspect values or view budgets."""
+    service, operation = entry.service, entry.operation
+    if entry.metadata:
+        return SubjectClass("metadata", None, service, operation,
+                            "account-metadata" if entry.account else "organization-metadata")
+    if not service or not operation:
+        return SubjectClass("diagnostics", None, service, operation, "invalid-path")
+    key = (service, operation)
+    kind = OPERATION_KINDS.get(key)
+    note = SCOPE_NOTES.get(key, "")
+    if kind is not None:
+        return SubjectClass(kind.domain, kind, service, operation, "exact-operation", note)
+    if key in REVIEWED_DEFAULTS:
+        return SubjectClass(REVIEWED_DEFAULTS[key], None, service, operation, "reviewed-default", note)
+    basis = ("ambiguous" if service in AMBIGUOUS_SERVICES else
+             "unknown-operation" if service in KNOWN_SERVICES else "unknown-service")
+    return SubjectClass("unclassified", None, service, operation, basis)
+
+
+@dataclass(frozen=True)
+class ClassifiedSource:
+    article_id: int
+    scope: CaptureScope
+    subject: SubjectClass
+
+
+def classify_sources(entries, root_name):
+    """Keep original source ordinals, and no copies of the captured payload."""
+    return tuple(ClassifiedSource(i, CaptureScope(root_name, e.account, e.region, e.stamp),
+                                  classify_subject(e))
+                 for i, e in enumerate(entries, 1))
+
+
+@dataclass(frozen=True)
+class ClassifiedGroup:
+    group_id: int
+    scope: CaptureScope
+    domain: str
+    group_type: str
+    group_key: str
+    article_ids: tuple
+
+
+def classified_groups(sources):
+    """Deterministic primary groups; independent of language and view plans."""
+    groups = {}
+    for source in sources:
+        subject = source.subject
+        key = (source.scope, subject.domain, subject.group_type, subject.group_key)
+        groups.setdefault(key, []).append(source)
+
+    def sort_key(key):
+        scope, domain, group_type, group_key = key
+        subject = groups[key][0].subject
+        domain_order = (0 if domain == "metadata" else 1000 if domain == "diagnostics"
+                        else DESIGN_DOMAINS[domain][0])
+        kind_order = subject.kind.order if subject.kind is not None else 999
+        # Metadata naturally precedes the associated region/stamp entries;
+        # keep organization metadata separate from unknown-account captures.
+        return (scope.root, scope.account, scope.region, scope.stamp, domain_order,
+                kind_order, group_type, group_key)
+
+    return tuple(ClassifiedGroup(i, *key, tuple(s.article_id for s in groups[key]))
+                 for i, key in enumerate(sorted(groups, key=sort_key), 1))
 
 
 # Presentation definitions are optional; they never determine identity,
@@ -689,7 +840,7 @@ RESOURCE_PRESENTATIONS = {
                      table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")))),
             section("dns", "Observed DNS settings", "取得済みDNS設定", "EnableDnsSupport EnableDnsHostnames"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("network", "vpc", 1), design_sections=(
+        )), design=OPERATION_KINDS[("ec2", "describe_vpcs")], design_sections=(
             section("identity", "Basic configuration", "基本構成", "VpcId State InstanceTenancy IsDefault OwnerId"),
             section("addressing", "Address design", "アドレス設計", "CidrBlock CidrBlockAssociationSet Ipv6CidrBlockAssociationSet",
                     (table("CidrBlockAssociationSet", "CidrBlock", "AssociationId", ("CidrBlockState", "State")),
@@ -703,7 +854,7 @@ RESOURCE_PRESENTATIONS = {
             section("addressing", "IP allocation", "IP割当", "CidrBlock AvailableIpAddressCount MapPublicIpOnLaunch AssignIpv6AddressOnCreation Ipv6Native Ipv6CidrBlockAssociationSet",
                     (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("network", "subnet", 2), design_sections=(
+        )), design=OPERATION_KINDS[("ec2", "describe_subnets")], design_sections=(
             section("identity", "Placement", "配置", "SubnetId VpcId AvailabilityZone AvailabilityZoneId State DefaultForAz OwnerId"),
             section("addressing", "Address design", "アドレス設計", "CidrBlock AvailableIpAddressCount Ipv6Native Ipv6CidrBlockAssociationSet",
                     (table("Ipv6CidrBlockAssociationSet", "Ipv6CidrBlock", "AssociationId", ("Ipv6CidrBlockState", "State")),)),
@@ -718,7 +869,7 @@ RESOURCE_PRESENTATIONS = {
             section("egress", "Outbound rules", "アウトバウンドルール", "IpPermissionsEgress",
                     (table("IpPermissionsEgress", RULE_PROTOCOL, RULE_PORTS, column_group("Destination", "通信先", *PEER_KEYS)),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("security", "security-group", 1), design_sections=(
+        )), design=OPERATION_KINDS[("ec2", "describe_security_groups")], design_sections=(
             section("identity", "Basic configuration", "基本構成", "GroupName GroupId VpcId Description OwnerId"),
             section("ingress", "Inbound rules", "インバウンドルール", "IpPermissions",
                     (table("IpPermissions", RULE_PROTOCOL, RULE_PORTS, column_group("Source", "通信元", *PEER_KEYS)),)),
@@ -734,7 +885,7 @@ RESOURCE_PRESENTATIONS = {
             section("attachments", "Attachments", "アタッチメント", "Attachments",
                     (table("Attachments", "InstanceId", "Device", "State", "DeleteOnTermination", "AttachTime"),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("storage", "volume", 1), design_sections=(
+        )), design=OPERATION_KINDS[("ec2", "describe_volumes")], design_sections=(
             section("identity", "Basic configuration", "基本構成", "VolumeId VolumeType Size AvailabilityZone State CreateTime SnapshotId"),
             section("performance", "Performance", "性能", "Iops Throughput"),
             section("encryption", "Encryption", "暗号化", "Encrypted KmsKeyId"),
@@ -756,7 +907,7 @@ RESOURCE_PRESENTATIONS = {
                     (table("BlockDeviceMappings", "DeviceName", ("Ebs", "VolumeId"), ("Ebs", "Status"), ("Ebs", "DeleteOnTermination")),)),
             section("operations", "Operations", "運用設定", "Monitoring HibernationOptions InstanceLifecycle"),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), design=DesignKind("compute", "instance", 1), design_sections=(
+        )), design=OPERATION_KINDS[("ec2", "describe_instances")], design_sections=(
             section("identity", "Basic configuration", "基本構成", "InstanceId InstanceType State ImageId Architecture Platform PlatformDetails LaunchTime Placement CpuOptions"),
             section("network", "Network", "ネットワーク", "VpcId SubnetId PrivateIpAddress PublicIpAddress PrivateDnsName PublicDnsName NetworkInterfaces",
                     (table("NetworkInterfaces",
@@ -786,7 +937,7 @@ RESOURCE_PRESENTATIONS = {
             section("associations", "Associations", "関連付け", "Associations PropagatingVgws",
                     (table("Associations", "RouteTableAssociationId", "SubnetId", "GatewayId", "Main", ("AssociationState", "State")),)),
             section("tags", "Tags", "タグ", "Tags", (table("Tags", "Key", "Value"),)),
-        )), legacy=False, design=DesignKind("network", "route-table", 3), design_sections=(
+        )), legacy=False, design=OPERATION_KINDS[("ec2", "describe_route_tables")], design_sections=(
             section("identity", "Basic configuration", "基本構成", "RouteTableId VpcId OwnerId"),
             section("associations", "Associations", "関連付け", "Associations",
                     (table("Associations",
@@ -806,7 +957,52 @@ def presentation(entry, service_aware=False):
     return rule if rule and (rule.legacy or service_aware) else None
 
 
-SERVICE_LABELS = {"ec2": "Amazon EC2 / VPC", "rds": "Amazon RDS",
+# Counts are an independent observation, not a renderer eligibility check.
+GENERIC_RESULT_KEYS = {
+    ("iam", "list_roles"): "Roles",
+    ("lambda", "list_functions"): "Functions",
+    ("s3", "list_buckets"): "Buckets",
+    ("rds", "describe_db_instances"): "DBInstances",
+}
+
+
+def observed_record_count(value, entry):
+    key = (entry.service, entry.operation)
+    if entry.error or entry.metadata or key not in OPERATION_KINDS:
+        return None
+    rule = presentation(entry, service_aware=True)
+    envelope = rule.profile.envelope_key if rule.profile else GENERIC_RESULT_KEYS[key]
+    rows = value.get(envelope) if isinstance(value, dict) else value
+    if not isinstance(rows, list):
+        return None
+    count = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            return None
+        candidates = row.get(rule.wrapper_key) if rule.wrapper_key else (row,)
+        if not isinstance(candidates, (list, tuple)):
+            return None
+        for record in candidates:
+            if not isinstance(record, dict):
+                return None
+            ident = record.get(rule.identifier)
+            if not isinstance(ident, str) or not ident.strip():
+                return None
+            count += 1
+    return count
+
+
+def scope_note_label(subject, lang):
+    labels = {
+        "iam-global": ("IAM resource scope: global; collection region retained.",
+                       "IAMの対象範囲：グローバル（収集リージョンは保持）。"),
+        "s3-list-not-location": ("Bucket list: scan region does not establish bucket location.",
+                                 "バケット一覧：収集リージョンはバケットの所在を示しません。"),
+    }
+    return labels[subject.scope_note][lang == "ja"] if subject.scope_note else ""
+
+
+SERVICE_LABELS = {"ec2": "EC2 API", "rds": "Amazon RDS",
                   "s3": "Amazon S3", "iam": "AWS IAM", "lambda": "AWS Lambda"}
 FIELD_JA = {"VpcId": "VPC ID", "CidrBlock": "CIDRブロック", "State": "状態",
             "SubnetId": "サブネットID", "AvailabilityZone": "アベイラビリティゾーン",
@@ -1979,35 +2175,32 @@ def design_navigation(entries, plans, lang, nodes_left, bytes_left):
     return result
 
 
-def document_chapters(entries, design, lang, account, unknown, meta, invalid):
-    """Plan presentation order; source article IDs never change."""
-    scopes = {}
-    for article_id, e in enumerate(entries, 1):
-        scopes.setdefault((e.account, e.region, e.stamp), []).append(article_id)
-    chapters = []
-    for scope, ids in scopes.items():
-        groups = {}
-        for article_id in ids:
-            e = entries[article_id-1]
-            nav = design.get(article_id)
-            key = (0, nav.rule.design.domain) if nav else (1, e.service, e.metadata)
-            groups.setdefault(key, []).append(article_id)
-        # Stable sort: generic groups keep their original relative order.
-        keys = sorted(groups, key=lambda k: (0, DESIGN_DOMAINS[k[1]][0]) if k[0]==0 else (1, 0))
-        for key in keys:
-            group = groups[key]
-            e = entries[group[0]-1]
-            if key[0]==0:
-                group.sort(key=lambda i: design[i].rule.design.sort_key)
-                title = design[group[0]].rule.design.domain_label(lang)
-            else:
-                title = meta if e.metadata else SERVICE_LABELS.get(e.service, e.service or invalid)
-            scope_title = f'{account}: {e.account or unknown} · {("収集リージョン" if lang=="ja" else "Scan region")}: {e.region or unknown}'
-            chapters.append((scope, scope_title, title, key[0]==0, group))
-    return chapters
+def document_chapters(sources, lang, account, unknown, meta, invalid):
+    """Project the common groups onto domain chapters, never from view acceptance."""
+    chapters = {}
+    for group in classified_groups(sources):
+        scope = (group.scope.account, group.scope.region, group.scope.stamp)
+        key = (scope, group.domain)
+        if key not in chapters:
+            title = (meta if group.domain == "metadata" else invalid if group.domain == "diagnostics"
+                     else DESIGN_DOMAINS[group.domain][2 if lang == "ja" else 1])
+            scope_title = f'{account}: {scope[0] or unknown} · {("収集リージョン" if lang=="ja" else "Scan region")}: {scope[1] or unknown}'
+            chapters[key] = (scope, scope_title, title, True, [])
+        chapters[key][-1].extend(group.article_ids)
+    return list(chapters.values())
 
 
-def _render(entries, root_name, lang, allow_structured, service_aware=True, design_document=True):
+def subject_file_label(subject, entry, lang):
+    if subject.kind is not None:
+        return subject.kind.label(lang)
+    if entry.metadata:
+        return "収集メタデータ" if lang == "ja" else "Capture metadata"
+    if not entry.service:
+        return entry.path
+    return SERVICE_LABELS.get(entry.service, entry.service) + " / " + entry.operation
+
+
+def _render(entries, root_name, lang, allow_structured, service_aware=True, design_document=True, sources=None):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
            f"script-src 'sha256-{sha(SCRIPT)}'; style-src 'sha256-{sha(STYLE)}'")
@@ -2016,21 +2209,8 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
     plans, nodes_left, bytes_left = planned_views(entries, lang, allow_structured, service_aware)
     design = (design_navigation(entries, plans, lang, nodes_left, bytes_left)
               if allow_structured and service_aware and design_document else {})
-    # If the report has no accepted upgraded file, the old document
-    # grouping and generic presentation remain unchanged.
-    if design:
-        chapters = document_chapters(entries, design, lang, account, unknown, meta, invalid)
-    else:
-        chapters = []
-        previous = None
-        for article_id,e in enumerate(entries,1):
-            key = (e.account,e.region,e.stamp,e.service,e.metadata)
-            if key != previous:
-                group_title = meta if e.metadata else SERVICE_LABELS.get(e.service,e.service or invalid)
-                scope_title = f'{account}: {e.account or unknown} · {("収集リージョン" if lang=="ja" else "Scan region")}: {e.region or unknown}'
-                chapters.append((key[:3],scope_title,group_title,False,[]))
-                previous = key
-            chapters[-1][-1].append(article_id)
+    sources = classify_sources(entries, root_name) if sources is None else sources
+    chapters = document_chapters(sources, lang, account, unknown, meta, invalid)
     parameters, compact, raw_label, fallback, print_note, _, _, _, view_label = VIEW_LABELS[lang]
     copy = "元のJSONをコピー／選択" if lang == "ja" else "Copy / select source JSON"
     if allow_structured and not service_aware and any(
@@ -2056,16 +2236,14 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
            f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
            f'<p class="print-note">{esc(print_note)}</p><p class="muted">{("検索・絞り込みは入力ファイル単位。コピーは元のJSON全体。" if lang == "ja" else "Report search and filters select input files. Copy uses the complete source JSON.")}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(entries)) + "/" + str(len(entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
         append(fragment)
-    operation_labels = {}
-    if design:
-        operation_kinds = {}
-        for n, e in enumerate(entries, 1):
-            nav = design.get(n)
-            operation_kinds.setdefault(e.operation, set()).add(
-                nav.rule.label(lang) if nav else None)
-        operation_labels = {op: next(iter(labels)) for op, labels in operation_kinds.items()
-                            if len(labels)==1 and None not in labels}
-    operation_label = ("リソース種別／API" if lang=="ja" else "Resource kind / API") if design else "API"
+    operation_kinds = {}
+    for source in sources:
+        subject = source.subject
+        operation_kinds.setdefault(subject.operation, set()).add(
+            subject.kind.label(lang) if subject.kind else None)
+    operation_labels = {op: next(iter(labels)) for op, labels in operation_kinds.items()
+                        if len(labels)==1 and None not in labels}
+    operation_label = ("リソース種別／API" if lang=="ja" else "Resource kind / API") if operation_labels else "API"
     for key, label in (("account", account), ("region", region), ("service", service), ("operation", operation_label)):
         append(f'<label>{esc(label)}<select data-filter="{key}"><option value="">{esc(all_)}</option>')
         for val in sorted({getattr(e, key) or "~unknown" for e in entries}):
@@ -2099,15 +2277,21 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
             if specialized:
                 append('<ul class="design-kinds">')
                 for n in group:
-                    nav = design[n]
+                    nav = design.get(n)
                     e = entries[n-1]
-                    append(f'<li data-file-link="{n}"><a data-design-file-link href="#file-{n}">{esc(nav.rule.label(lang))} · {nav.count}</a>')
-                    if nav.links:
+                    subject = sources[n-1].subject
+                    label = subject_file_label(subject, e, lang)
+                    observed = nav.count if nav else e.observed_count if not e.error else None
+                    if observed is not None:
+                        label += f' · {observed} ' + ("取得レコード" if lang == "ja" else "observed records")
+                    attr = ' data-design-file-link' if nav else ''
+                    append(f'<li data-file-link="{n}"><a{attr} href="#file-{n}">{esc(label)}</a>')
+                    if nav and nav.links:
                         append('<ul class="design-records">')
                         for link in nav.links:
                             append(link)
                         append('</ul>')
-                    else:
+                    elif nav:
                         note = "個別レコードは一覧から選択" if lang=="ja" else "Select records in the list"
                         append(f'<small class="nav-limit">{note}</small>')
                     append('</li>')
@@ -2134,8 +2318,14 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
             rule = presentation(e)
             if rule:
                 heading = rule.label(lang) + " · " + heading
-            append(f'<article id="file-{article_id}" {attrs} data-chapter="{i}" class="{"error" if e.error else ""}">')
-            provenance = f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>'
+            subject = sources[article_id-1].subject
+            kind_id = subject.kind.id if subject.kind else ""
+            append(f'<article id="file-{article_id}" {attrs} data-subject-domain="{esc(subject.domain)}" data-subject-kind="{esc(kind_id)}" data-chapter="{i}" class="{"error" if e.error else ""}">')
+            note = scope_note_label(subject, lang)
+            suffix = f' · {esc(note)}' if note else ""
+            if subject.kind and article_id not in design:
+                suffix = f' · {esc(subject.kind.label(lang))}' + suffix
+            provenance = f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}{suffix}</p>'
             if e.error:
                 append(f'<h2 aria-level="3">{esc(heading)}</h2>')
                 append(provenance)
@@ -2186,19 +2376,20 @@ def render(entries, root_name, lang):
     # Release failed attempts (including their traceback/large fragments)
     # before trying the next representation. Preserve the old compact
     # capacity as the final fallback rather than dropping source data.
+    sources = classify_sources(entries, root_name)
     for allow_structured, service_aware, design_document in ((True, True, True), (True, True, False), (True, False, False), (False, False, False)):
         try:
-            return _render(entries, root_name, lang, allow_structured, service_aware, design_document)
+            return _render(entries, root_name, lang, allow_structured, service_aware, design_document, sources=sources)
         except InvalidSnapshot:
             pass
     try:
-        return render_compact(entries, root_name, lang, with_scope=True)
+        return render_compact(entries, root_name, lang, with_scope=True, sources=sources)
     except InvalidSnapshot:
         pass
     return render_compact(entries, root_name, lang)
 
 
-def render_compact(entries, root_name, lang, with_scope=False):
+def render_compact(entries, root_name, lang, with_scope=False, sources=None):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
     warning = ("Raw-only (cap); print may be filtered. Missing output proves neither absence nor success. Logs unparsed. Private."
                if lang == "en" else "容量上限でJSONのみ。印刷は絞込後。出力なしは不存在・成功を意味しません。ログ未解析。非公開で管理してください。")
@@ -2239,11 +2430,23 @@ def render_compact(entries, root_name, lang, with_scope=False):
     append('</div></header>')
     if not entries:
         append(f'<p>{esc(empty)}</p>')
-    for e in entries:
+    if with_scope and sources is None:
+        sources = classify_sources(entries, root_name)
+    for article_id, e in enumerate(entries, 1):
         attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
         heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
+        note = ""
+        if with_scope:
+            subject = sources[article_id-1].subject
+            domain = DESIGN_DOMAINS.get(subject.domain)
+            if domain:
+                heading = domain[2 if lang == "ja" else 1] + " · " + (
+                    subject.kind.label(lang) + " · " + heading if subject.kind else heading)
+            attrs = f'id="file-{article_id}" {attrs} data-subject-domain="{esc(subject.domain)}" data-subject-kind="{esc(subject.kind.id if subject.kind else "")}"'
+            label = scope_note_label(subject, lang)
+            note = f' · {esc(label)}' if label else ""
         append(f'<article {attrs} class="{"error" if e.error else ""}"><h2>{esc(heading)}</h2>')
-        append(f'<p class="muted">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
+        append(f'<p class="muted">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}{note}</p>')
         if e.error:
             append(f'<p>{esc(invalid)}: {esc(e.error)}</p>')
         else:
