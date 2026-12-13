@@ -101,6 +101,23 @@ try {
         await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied')}}}));
         await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
         assert.ok((await page.locator('body').innerText()).includes('v'+demoVersion));
+        for(const kind of ['single','organization'])for(const lang of ['en','ja']){
+          await page.goto(pathToFileURL(join(demoSite,'index.html')).href);
+          const folder=kind+'-'+lang;
+          await page.locator('a[href="'+folder+'/index.html"]').click();
+          const indexURL=pathToFileURL(join(demoSite,folder,'index.html')).href;
+          await page.waitForURL(indexURL);
+          assert.match(await page.locator('header').innerText(),lang==='ja'?/すべて架空/:/Fictional sample data only/);
+          assert.equal(await page.locator('#contents a').count(),kind==='single'?12:27);
+          const link=page.locator('#contents a').first();
+          const href=await link.getAttribute('href');
+          await link.click();
+          await page.waitForURL(new URL(href,indexURL).href);
+          assert.equal(await page.locator('article').count(),1);
+          assert.match(await page.locator('header').innerText(),lang==='ja'?/すべて架空/:/Fictional sample data only/);
+          await page.locator('a[href^="index.html#group-"]').click();
+          await page.waitForURL(indexURL+'#'+href.split('#')[1]);
+        }
         for(const lang of ['en','ja']){
           await page.goto(pathToFileURL(termReports[lang]).href);
           const card=page.locator('article');

@@ -64,4 +64,17 @@ Support stable parent-directory aliases, compare destination ancestry by filesys
 
 ### Public demonstration boundary (0.2.3)
 
-The sole public-report exception is the deterministic fictional demo built by downstream/demo/build_demo.py. No real inventory, arbitrary input path, logs or credentials are authorized for publication. Deploy only the reviewed eight-file static allowlist on a dedicated Pages branch after release approval. Keep custom CI read-only; no privileged publishing workflow. Verify public bytes, notices and version before linking. This exception does not relax private handling of generated inventory reports.
+The sole public-report exception is the deterministic fictional demo built by downstream/demo/build_demo.py. No real inventory, arbitrary input path, logs or credentials are authorized for publication. For released 0.2.6 the boundary remains eight static files. For the 0.2.7 candidate, the exact literal SITE_FILES/SITE_DIRS in downstream/demo/build_demo.py enumerates 90 regular files and four directories; reject missing, unexpected or symlink paths. This proposed expansion is not deployment approval. Deploy only the version-specific reviewed static allowlist on a dedicated Pages branch after exact-head acceptance and explicit release/publication approval; verify SHA-256 for every published file. Keep custom CI read-only; no privileged publishing workflow. Verify public bytes, notices and version before linking. This exception does not relax private handling of generated inventory reports.
+
+### 0.2.7 multi-page candidate
+
+The new output directory is exclusive, outside the input snapshot by filesystem
+identity, and uses generated filenames only. POSIX creation requests 0700 for
+the directory and 0600 for files. The shared 128 MiB aggregate HTML limit
+includes the index and repeated page shells; maximum 500 detail pages.
+An exclusive staged index is published with a same-directory no-replace hard
+link after validating detail page links and source membership. Unsupported
+hard links or incomplete generation fail explicitly; private partial files
+may remain. No crash-durability or hostile concurrent-filesystem protection
+is claimed. The exact-head independent security/compatibility review and
+full acceptance remain mandatory before release.

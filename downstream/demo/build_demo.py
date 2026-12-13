@@ -10,9 +10,99 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 STAMP = "2026-01-01T12-00"
-SITE_FILES = frozenset((".nojekyll", "index.html", "single-en.html",
-                        "single-ja.html", "organization-en.html",
-                        "organization-ja.html", "LICENSE", "NOTICE"))
+SITE_DIRS = frozenset(('single-en', 'single-ja', 'organization-en', 'organization-ja'))
+SITE_FILES = frozenset((
+    '.nojekyll',
+    'index.html',
+    'single-en.html',
+    'single-ja.html',
+    'organization-en.html',
+    'organization-ja.html',
+    'LICENSE',
+    'NOTICE',
+    'single-en/index.html',
+    'single-en/p-00001.html',
+    'single-en/p-00002.html',
+    'single-en/p-00003.html',
+    'single-en/p-00004.html',
+    'single-en/p-00005.html',
+    'single-en/p-00006.html',
+    'single-en/p-00007.html',
+    'single-en/p-00008.html',
+    'single-en/p-00009.html',
+    'single-en/p-00010.html',
+    'single-en/p-00011.html',
+    'single-en/p-00012.html',
+    'single-ja/index.html',
+    'single-ja/p-00001.html',
+    'single-ja/p-00002.html',
+    'single-ja/p-00003.html',
+    'single-ja/p-00004.html',
+    'single-ja/p-00005.html',
+    'single-ja/p-00006.html',
+    'single-ja/p-00007.html',
+    'single-ja/p-00008.html',
+    'single-ja/p-00009.html',
+    'single-ja/p-00010.html',
+    'single-ja/p-00011.html',
+    'single-ja/p-00012.html',
+    'organization-en/index.html',
+    'organization-en/p-00001.html',
+    'organization-en/p-00002.html',
+    'organization-en/p-00003.html',
+    'organization-en/p-00004.html',
+    'organization-en/p-00005.html',
+    'organization-en/p-00006.html',
+    'organization-en/p-00007.html',
+    'organization-en/p-00008.html',
+    'organization-en/p-00009.html',
+    'organization-en/p-00010.html',
+    'organization-en/p-00011.html',
+    'organization-en/p-00012.html',
+    'organization-en/p-00013.html',
+    'organization-en/p-00014.html',
+    'organization-en/p-00015.html',
+    'organization-en/p-00016.html',
+    'organization-en/p-00017.html',
+    'organization-en/p-00018.html',
+    'organization-en/p-00019.html',
+    'organization-en/p-00020.html',
+    'organization-en/p-00021.html',
+    'organization-en/p-00022.html',
+    'organization-en/p-00023.html',
+    'organization-en/p-00024.html',
+    'organization-en/p-00025.html',
+    'organization-en/p-00026.html',
+    'organization-en/p-00027.html',
+    'organization-ja/index.html',
+    'organization-ja/p-00001.html',
+    'organization-ja/p-00002.html',
+    'organization-ja/p-00003.html',
+    'organization-ja/p-00004.html',
+    'organization-ja/p-00005.html',
+    'organization-ja/p-00006.html',
+    'organization-ja/p-00007.html',
+    'organization-ja/p-00008.html',
+    'organization-ja/p-00009.html',
+    'organization-ja/p-00010.html',
+    'organization-ja/p-00011.html',
+    'organization-ja/p-00012.html',
+    'organization-ja/p-00013.html',
+    'organization-ja/p-00014.html',
+    'organization-ja/p-00015.html',
+    'organization-ja/p-00016.html',
+    'organization-ja/p-00017.html',
+    'organization-ja/p-00018.html',
+    'organization-ja/p-00019.html',
+    'organization-ja/p-00020.html',
+    'organization-ja/p-00021.html',
+    'organization-ja/p-00022.html',
+    'organization-ja/p-00023.html',
+    'organization-ja/p-00024.html',
+    'organization-ja/p-00025.html',
+    'organization-ja/p-00026.html',
+    'organization-ja/p-00027.html',
+))
 DISCLAIMER = {
     "en": "PUBLIC DEMO — Fictional sample data only. No AWS account was scanned. This is not an actual inventory or an official AWS product.",
     "ja": "公開デモ — すべて架空のサンプルデータです。AWSアカウントをスキャンしていません。実際の構成情報でもAWS公式製品でもありません。",
@@ -160,6 +250,33 @@ def mixed_service_fixture(base):
     return root
 
 
+def verify_site_tree(destination):
+    """Reject any unexpected directory, symlink, or nonregular file."""
+    actual_files, actual_dirs = set(), set()
+    for path in destination.rglob("*"):
+        name = path.relative_to(destination).as_posix()
+        if path.is_symlink():
+            raise RuntimeError("Symlink in public demo")
+        if path.is_dir():
+            actual_dirs.add(name)
+        elif path.is_file():
+            actual_files.add(name)
+        else:
+            raise RuntimeError("Nonregular public demo path")
+    if actual_files != SITE_FILES or actual_dirs != SITE_DIRS:
+        raise RuntimeError("Unexpected or missing site paths")
+
+
+def add_notice(path, notice):
+    text = path.read_text(encoding="utf-8")
+    marker = "<header>"
+    if text.count(marker) != 1:
+        raise RuntimeError("Unexpected report header")
+    # Visible on-screen, in print, and without JS. CSP is untouched.
+    text = text.replace(marker, marker + '<p><strong>' + html.escape(notice) + '</strong></p>', 1)
+    path.write_text(text, encoding="utf-8")
+
+
 def build(destination):
     # Do not accept an input path, fetch resources, or copy a working directory.
     destination = Path(destination)
@@ -172,13 +289,17 @@ def build(destination):
                 path = destination / (kind + "-" + lang + ".html")
                 if report["generate"](snapshot, path, lang) != 0:
                     raise RuntimeError("Fictional fixture did not render cleanly")
-                text = path.read_text(encoding="utf-8")
-                marker = "<header>"
-                if text.count(marker) != 1:
-                    raise RuntimeError("Unexpected report header")
-                # Visible on-screen, in print, and without JS. CSP is untouched.
-                text = text.replace(marker, marker + '<p><strong>' + html.escape(notice) + '</strong></p>', 1)
-                path.write_text(text, encoding="utf-8")
+                add_notice(path, notice)
+                folder = destination / (kind + "-" + lang)
+                if report["generate_multi"](snapshot, folder, lang) != 0:
+                    raise RuntimeError("Fictional multi-page fixture did not render cleanly")
+                expected = {f for f in SITE_FILES if f.startswith(folder.name + "/")}
+                actual = {p.relative_to(destination).as_posix() for p in folder.iterdir()
+                          if p.is_file() and not p.is_symlink()}
+                if actual != expected or len(list(folder.iterdir())) != len(expected):
+                    raise RuntimeError("Unexpected multi-page demo paths")
+                for name in sorted(expected):
+                    add_notice(destination / name, notice)
     css = ("body{font:16px system-ui,sans-serif;max-width:760px;margin:auto;padding:2rem;"
            "background:#f5f6f8;color:#20252d}section{background:white;padding:1.2rem;"
            "margin:1rem 0;border:1px solid #d9dce2;border-radius:.6rem}a{color:#1459a6}"
@@ -195,11 +316,15 @@ def build(destination):
         '<p><strong>' + html.escape(DISCLAIMER["en"]) + '</strong></p>'
         '<p lang="ja"><strong>' + html.escape(DISCLAIMER["ja"]) + '</strong></p>'
         '<section><h2>Single account / 単一アカウント</h2><ul>'
-        '<li><a href="single-en.html">English report</a></li>'
-        '<li><a href="single-ja.html" lang="ja">日本語レポート</a></li></ul></section>'
+        '<li><a href="single-en.html">English — single HTML</a></li>'
+        '<li><a href="single-ja.html" lang="ja">日本語 — 単一HTML</a></li>'
+        '<li><a href="single-en/index.html">English — multi-page</a></li>'
+        '<li><a href="single-ja/index.html" lang="ja">日本語 — 複数HTML</a></li></ul></section>'
         '<section><h2>Organizations / 複数アカウント</h2><ul>'
-        '<li><a href="organization-en.html">English report</a></li>'
-        '<li><a href="organization-ja.html" lang="ja">日本語レポート</a></li></ul></section>'
+        '<li><a href="organization-en.html">English — single HTML</a></li>'
+        '<li><a href="organization-ja.html" lang="ja">日本語 — 単一HTML</a></li>'
+        '<li><a href="organization-en/index.html">English — multi-page</a></li>'
+        '<li><a href="organization-ja/index.html" lang="ja">日本語 — 複数HTML</a></li></ul></section>'
         '<p>Try search, filters, parameter trees, raw JSON, copy and print. '
         '<span lang="ja">検索・絞り込み・階層表示・元のJSON・コピー・印刷をお試しください。</span></p>'
         '<p><a href="https://github.com/git-ksk/aws-auto-inventory">Repository / リポジトリ</a> · '
@@ -208,8 +333,7 @@ def build(destination):
     (destination / ".nojekyll").write_bytes(b"")
     for name in ("LICENSE", "NOTICE"):
         (destination / name).write_bytes((ROOT / name).read_bytes())
-    if {p.name for p in destination.iterdir()} != SITE_FILES:
-        raise RuntimeError("Unexpected site files")
+    verify_site_tree(destination)
     return version
 
 
