@@ -62,8 +62,17 @@ class DemoTests(unittest.TestCase):
             self.assertEqual({p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()}, DEMO["SITE_FILES"])
             self.assertEqual({p.name for p in site.iterdir() if p.is_dir()}, DEMO["SITE_DIRS"])
         self.assertEqual(len(DEMO["SITE_FILES"]),90)
+        manifest=(ROOT/"downstream/demo/0.2.7-wp5-candidate.sha256").read_text(encoding="utf-8").splitlines()
+        approved={}
+        for line in manifest:
+            digest,name=line.split("  ",1)
+            self.assertRegex(digest,r"^[a-f0-9]{64}$")
+            self.assertNotIn(name,approved)
+            approved[name]=digest
+        self.assertEqual(set(approved),DEMO["SITE_FILES"])
         for name in DEMO["SITE_FILES"]:
             with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256((a/name).read_bytes()).hexdigest(),approved[name])
                 self.assertTrue((a / name).is_file())
                 self.assertFalse((a / name).is_symlink())
                 self.assertEqual(hashlib.sha256((a / name).read_bytes()).digest(),

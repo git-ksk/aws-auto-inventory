@@ -21,7 +21,7 @@ The existing hosted CI entry point also runs the pinned 0.2.6 same-input
 comparison on all three fixtures (three runs per output form, fixed relative
 and absolute gates), verifies the union of multi-page sources and exact
 search matches, and executes the 480-case navigation/source matrix and
-32 actual Chromium A4 PDF text checks. `pdftotext` is required (Poppler);
+36 actual Chromium A4 PDF text checks (including four empty-VPC samples). `pdftotext` is required (Poppler);
 missing tools fail rather than skip. Hosted CI installs Poppler and Noto CJK fonts from the runner distribution repositories; these are test-only OS packages, not renderer or archive dependencies. `baseline.mjs` fetches only the
 public immutable release commit if absent, verifies its renderer SHA-256
 before executing it on fictional fixtures, and does not check it out.
@@ -31,3 +31,9 @@ For a targeted locally guarded run, `npm run acceptance:027` uses both
 engines; optionally set `INVENTORY_PDF_EVIDENCE` to a new private
 directory to retain synthetic PDFs for visual inspection. Do not run
 heavy local browser tests concurrently with other heavy jobs.
+
+
+The final-review remediation additionally checks anchor hash and viewport
+arrival, preserves baseline direct record links, verifies all 65 printed EBS
+IDs and the filtered account exclusion, exercises IAM/S3 scope notes and
+measures first lazy expansion in multi-page output.

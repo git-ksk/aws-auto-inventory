@@ -117,7 +117,7 @@ try {
       assert.equal(await page.locator('#contents a').count(),detailPages.length);
       assert.ok(indexMs<=limits.open,'multi index load');
       const allIds=new Set();
-      let markerMatches=0, maxLoad=0, maxSearch=0, maxReset=0;
+      let markerMatches=0, maxLoad=0, maxSearch=0, maxReset=0, multiLazy=0;
       for(const file of detailPages){
         const t=performance.now();
         await page.goto(pathToFileURL(join(multiOutput,file)).href,{waitUntil:'load',timeout:limits.open});
@@ -133,10 +133,24 @@ try {
         await page.locator('#reset').click();
         assert.equal(await page.locator('article:visible').count(),ids.length);
         maxReset=Math.max(maxReset,performance.now()-now);
+        if(!structured&&!mixed){
+          const card=page.locator('article[data-operation=describe_records_0]');
+          if(await card.count()){
+            now=performance.now();
+            await card.locator('button[data-lazy]').click();
+            await card.locator('.lazy details').first().locator('summary').first().click();
+            await card.locator('.lazy').getByText('"fictional-0-0"',{exact:true}).waitFor({timeout:limits.search});
+            multiLazy=performance.now()-now;
+            assert.ok(multiLazy<=limits.search,'multi lazy expansion limit');
+            await card.locator('.lazy > dl > dd > details').last().locator('summary').first().click();
+            await card.locator('.lazy').getByText('"fictional-0-19"',{exact:true}).waitFor({timeout:limits.search});
+          }
+        }
       }
+      if(!structured&&!mixed)assert.ok(multiLazy>0,'multi lazy not measured');
       assert.equal(allIds.size,fileCount);assert.equal(markerMatches,1);
       assert.ok(maxLoad<=limits.open&&maxSearch<=limits.search&&maxReset<=limits.search,'multi browser limits');
-      console.log(JSON.stringify({browser:name,multiPages:detailPages.length,indexMs,maxLoad,maxSearch,maxReset,markerMatches}));
+      console.log(JSON.stringify({browser:name,multiPages:detailPages.length,indexMs,maxLoad,maxSearch,maxReset,markerMatches,multiLazy}));
       await context.close();
     }finally{await browser.close();}
   }

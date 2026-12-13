@@ -154,6 +154,17 @@ class ReportTests(unittest.TestCase):
                     with self.assertRaisesRegex(report.InvalidSnapshot, "file count limit"):
                         report.read_snapshot(root)
 
+    def test_actual_input_file_limit(self):
+        self.assertEqual(report.MAX_FILES,10000)
+        for i in range(10000):
+            self.write(f"us-east-1/future-get_{i}.json","{}")
+        entries=report.read_snapshot(self.root)
+        self.assertEqual(len(entries),10000)
+        self.assertTrue(all(not e.error for e in entries))
+        self.write("us-east-1/future-get_10000.json","{}")
+        with self.assertRaisesRegex(report.InvalidSnapshot,"file count limit"):
+            report.read_snapshot(self.root)
+
     def test_metadata_only_coverage_and_exit_contract(self):
         org = self.parent / "organization-2026-01-01T13-00"
         org.mkdir()
@@ -518,8 +529,31 @@ class MultiPageTests(unittest.TestCase):
         size=sum(p.stat().st_size for p in baseline.iterdir())
         with patch.object(report,"MAX_DETAIL_PAGES",len(groups)),patch.object(report,"MAX_RENDERED",size):
             self.assertEqual(report.generate_multi(self.root,self.parent/"exact","en"),2)
+        # The formerly fatal optional-navigation overflow must preserve
+        # the accepted views, canonical articles and required links.
+        minimum_plan=report.plan_document(entries,self.root.name,"en",True)
+        minimum_plan=report.replace(minimum_plan,design={n:report.replace(nav,links=())
+                                       for n,nav in minimum_plan.design.items()})
+        minimum=len(report.render_multi_index(entries,self.root.name,"en",minimum_plan).encode())
+        minimum+=sum(len(report._render(entries,self.root.name,"en",True,plan=minimum_plan,
+                         page_group=g,page_source_links=False).encode()) for g in groups)
+        self.assertLess(minimum,size)
+        for cap in (size-1,minimum):
+            reduced=self.parent/f"reduced-{cap}"
+            with patch.object(report,"MAX_RENDERED",cap):
+                self.assertEqual(report.generate_multi(self.root,reduced,"en"),2)
+            self.assertLessEqual(sum(p.stat().st_size for p in reduced.iterdir()),cap)
+            for group in groups:
+                path=report.page_name(group.group_id)
+                full=report.PageLinks();full.feed((baseline/path).read_text())
+                small=report.PageLinks();small.feed((reduced/path).read_text())
+                self.assertEqual(full.articles,small.articles)
+                self.assertEqual(full.ids,small.ids)
+                f=Extract();f.feed((baseline/path).read_text())
+                r=Extract();r.feed((reduced/path).read_text())
+                self.assertEqual(f.values,r.values)
         partial=self.parent/"partial"
-        with patch.object(report,"MAX_RENDERED",size-1):
+        with patch.object(report,"MAX_RENDERED",minimum-1):
             with self.assertRaisesRegex(report.InvalidSnapshot,"Aggregate HTML byte limit"):
                 report.generate_multi(self.root,partial,"en")
         self.assertTrue(partial.exists())
@@ -530,6 +564,75 @@ class MultiPageTests(unittest.TestCase):
             with self.assertRaisesRegex(report.InvalidSnapshot,"incomplete"):
                 report.generate_multi(self.root,failed,"en")
         self.assertFalse((failed/"index.html").exists())
+
+    def test_multi_page_midwrite_and_staging_cleanup_failure(self):
+        self.fixture()
+        real=report.write_exclusive
+        incomplete=self.parent/"midwrite"
+        def fail(path,data):
+            if path.name=="p-00002.html":
+                real(path,data[:17])
+                raise OSError("simulated partial write")
+            return real(path,data)
+        with patch.object(report,"write_exclusive",side_effect=fail):
+            self.assertEqual(report.main([str(self.root),"--output-dir",str(incomplete)]),1)
+        self.assertTrue((incomplete/"p-00001.html").is_file())
+        self.assertEqual((incomplete/"p-00002.html").stat().st_size,17)
+        self.assertFalse((incomplete/"index.html").exists())
+        cleanup=self.parent/"cleanup"
+        unlink=Path.unlink
+        def fail_unlink(path,*args,**kwargs):
+            if path.name==".index.html.pending":
+                raise OSError("simulated cleanup failure")
+            return unlink(path,*args,**kwargs)
+        with patch.object(Path,"unlink",fail_unlink):
+            self.assertEqual(report.main([str(self.root),"--output-dir",str(cleanup)]),1)
+        self.assertTrue((cleanup/"index.html").samefile(cleanup/".index.html.pending"))
+        index=report.verify_page_links((cleanup/"index.html").read_text(),"index.html",())
+        for link in index.links:
+            target,_,anchor=link.partition("#")
+            detail=report.PageLinks();detail.feed((cleanup/target).read_text())
+            self.assertIn(anchor,detail.ids)
+
+    def test_multi_page_actual_aggregate_byte_limit(self):
+        import json
+        import shutil
+        mib=1024*1024
+        self.assertEqual(report.MAX_RENDERED,128*mib)
+        # Large ASCII scalar sources remain raw-only in every case.
+        # Use actual JSON with escaped HTML characters to reach the output
+        # cap without exceeding the independent 64 MiB input cap.
+        names=[f"test-{i}-1/future-get_data.json" for i in range(8)]
+        seed="x"*(2*mib+10)
+        for name in names:self.write(name,json.dumps(seed))
+        entries=report.read_snapshot(self.root)
+        plan=report.plan_document(entries,self.root.name,"en",True)
+        overhead=len(report.render_multi_index(entries,self.root.name,"en",plan).encode())
+        overhead+=sum(len(report._render(entries,self.root.name,"en",True,plan=plan,
+                          page_group=g,page_source_links=False).encode()) for g in plan.groups)
+        overhead-=len(seed)*len(names)
+        del entries,plan,seed
+        total=report.MAX_RENDERED-overhead
+        per,remainder=divmod(total,len(names))
+        for i,name in enumerate(names):
+            expanded=per+(remainder if i==len(names)-1 else 0)
+            plain=5*mib
+            escaped,rest=divmod(expanded-plain,5)
+            self.write(name,json.dumps("x"*(plain+rest)+"&"*escaped))
+        self.assertLess(sum(p.stat().st_size for p in self.root.rglob("*.json")),report.MAX_TOTAL)
+        exact=self.parent/"actual-cap"
+        self.assertEqual(report.generate_multi(self.root,exact,"en"),0)
+        self.assertEqual(sum(p.stat().st_size for p in exact.iterdir()),report.MAX_RENDERED)
+        shutil.rmtree(exact)
+        last=self.root/names[-1]
+        # Add one plain byte without changing source structure or shell.
+        with last.open("r+b") as stream:
+            stream.seek(-1,2)
+            stream.write(b'x"')
+        over=self.parent/"actual-over"
+        with self.assertRaisesRegex(report.InvalidSnapshot,"Aggregate HTML byte limit"):
+            report.generate_multi(self.root,over,"en")
+        self.assertFalse((over/"index.html").exists())
 
     def test_multi_page_real_page_count_boundaries(self):
         for i in range(499):
@@ -804,6 +907,26 @@ class StructuredViewTests(unittest.TestCase):
                 self.assertEqual(source.subject.scope_note, "iam-global")
         for group in groups:
             self.assertTrue(all(sources[i-1].scope == group.scope for i in group.article_ids))
+
+    def test_invalid_filename_retains_valid_region_and_separate_groups(self):
+        for region in ("us-east-1","ap-northeast-1","invalid"):
+            self.write(region+"/bad.json","{}")
+        entries=report.read_snapshot(self.root)
+        self.assertEqual({e.region for e in entries},{"","us-east-1","ap-northeast-1"})
+        groups=report.classified_groups(report.classify_sources(entries,self.root.name))
+        self.assertEqual(len(groups),3)
+        self.assertTrue(all(g.domain=="diagnostics" for g in groups))
+
+    def test_view_mode_is_not_inferred_from_untrusted_markup(self):
+        import json
+        text='data-complete-matrix class="record-list"'
+        self.write("us-east-1/future-get_data.json",json.dumps([{"value":text},{"value":"another"}]))
+        self.write("us-east-1/future-get_other.json",json.dumps({"value":text}))
+        entries=report.read_snapshot(self.root)
+        doc=report.render(entries,self.root.name,"en")
+        self.assertEqual(doc.count('data-view-mode="generic"'),2)
+        self.assertNotIn('data-view-mode="matrix"',doc)
+        self.assertNotIn('data-view-mode="records"',doc)
 
     def test_classification_counts_independent_of_display_budget(self):
         from dataclasses import replace
@@ -1153,6 +1276,66 @@ class StructuredViewTests(unittest.TestCase):
         self.assertIsNone(report.plan_records(value, entry))
         with self.assertRaises(ValueError):
             report.ResourcePresentation("Bad", "不正", "Id", (None, "x", "y", None), ())
+
+    def test_actual_direct_link_and_record_count_boundaries(self):
+        import json
+        self.assertEqual((report.MAX_DESIGN_LINKS_PER_FILE,report.MAX_DESIGN_LINKS,report.MAX_RECORDS),(25,500,250))
+        def records(n):
+            return [{"VpcId":f"v-{i}","Tags":[{"Key":"Name","Value":"fictional"}]} for i in range(n)]
+        e=report.Entry("fixture",service="ec2",operation="describe_vpcs")
+        for n in (249,250,251):
+            planned=report.plan_records(records(n),e)
+            self.assertEqual(len(planned.records) if planned else None,n if n<=250 else None)
+            self.assertEqual(report.observed_record_count(records(n),e),n)
+        for n in (24,25,26):
+            self.write("us-east-1/ec2-describe_vpcs.json",json.dumps(records(n)))
+            entries=report.read_snapshot(self.root)
+            plan=report.plan_document(entries,self.root.name,"en",True)
+            self.assertEqual(len(plan.design[1].links),n if n<=25 else 0)
+        # All-or-none admission: 19 x 25 + 24/25 + 1. At 501 the last
+        # one is rejected, not the prior 500; all source articles remain.
+        (self.root/"us-east-1"/"ec2-describe_vpcs.json").unlink()
+        for i in range(19):
+            self.write(f"test-{i:02d}-1/ec2-describe_vpcs.json",json.dumps(records(25)))
+        for n,tail,want in ((24,0,499),(25,0,500),(25,1,500)):
+            self.write("test-19-1/ec2-describe_vpcs.json",json.dumps(records(n)))
+            last=self.root/"test-20-1"/"ec2-describe_vpcs.json"
+            if tail:
+                self.write(str(last.relative_to(self.root)),json.dumps(records(tail)))
+            entries=report.read_snapshot(self.root)
+            plan=report.plan_document(entries,self.root.name,"en",True)
+            self.assertEqual(sum(len(nav.links) for nav in plan.design.values()),want)
+            self.assertEqual(len(plan.sources),20+tail)
+            if tail:self.assertEqual(len(plan.design[21].links),0)
+
+    def test_actual_shared_derived_budget_boundaries(self):
+        import json
+        self.assertEqual((report.MAX_VIEW_TOTAL_NODES,report.MAX_VIEW_TOTAL_BYTES),(24000,8*1024*1024))
+        # 93 x 256 + 192 = 24,000 actual admitted nodes.
+        for i in range(94):
+            self.write(f"us-east-1/future-get_{i:03d}.json",json.dumps([0]*(255 if i<93 else 191)))
+        self.write("us-east-1/future-get_094.json","true")
+        entries=report.read_snapshot(self.root)
+        plan=report.plan_document(entries,self.root.name,"en",True)
+        self.assertEqual(plan.nodes_left,0)
+        self.assertEqual(sum(v[0][1] for v in plan.views if v[0]),24000)
+        self.assertIsNone(plan.views[-1][0])
+        for path in self.root.rglob("*.json"):path.unlink()
+        # ASCII value lengths make the exact byte budget reproducible.
+        # Keep per-file bytes and source limits below their actual caps.
+        e=report.Entry("fixture",service="future",operation="get_data")
+        overhead=report.structured({"text":"x"*1000},"en",entry=e)[2]-1000
+        chunk=120000
+        whole,tail=divmod(report.MAX_VIEW_TOTAL_BYTES,chunk)
+        for i,n in enumerate([chunk]*whole+[tail]):
+            self.assertGreater(n,overhead)
+            self.write(f"us-east-1/future-get_{i:03d}.json",json.dumps({"text":"x"*(n-overhead)}))
+        self.write(f"us-east-1/future-get_{whole+1:03d}.json","true")
+        entries=report.read_snapshot(self.root)
+        plan=report.plan_document(entries,self.root.name,"en",True)
+        self.assertEqual(plan.bytes_left,0)
+        self.assertEqual(sum(v[0][2] for v in plan.views if v[0]),report.MAX_VIEW_TOTAL_BYTES)
+        self.assertIsNone(plan.views[-1][0])
 
     def test_semantic_search_markers_preserve_record_capacity(self):
         # The prior candidate fits 250 short five-column volume records.

@@ -8,7 +8,8 @@ import json
 import os
 import re
 import sys
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -194,10 +195,11 @@ def classify(root_name, parts):
             return e
         region, filename = parts
     match = API.fullmatch(filename)
-    if not REGION.fullmatch(region) or not match:
+    if REGION.fullmatch(region):
+        e.region = region
+    if not e.region or not match:
         e.error = "Unsupported region or API result filename"
         return e
-    e.region = region
     e.service, e.operation = match.groups()
     return e
 
@@ -1595,7 +1597,7 @@ def design_heading(rule, value, lang, ordinal):
 _UNPLANNED = object()
 
 
-def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0, record_plan=_UNPLANNED, capture=None, design_document=True):
+def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0, record_plan=_UNPLANNED, capture=None, design_document=True, with_mode=False):
     """Complete document-first sheets with exact paths and bounded optional table."""
     _, _, _, _, _, obj, arr, root, _ = VIEW_LABELS[lang]
     fragments, nodes, size = [], 0, 0
@@ -1969,7 +1971,7 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         table_end()
     emit('</section>')
     # A table is optional. Its eligibility is structural, never service-specific.
-    table = False
+    table = dense = False
     if not capture and complete_matrix(value, MAX_RECORDS if records else 30):
         keys = list(value[0])
         table = True
@@ -2010,7 +2012,9 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                 length, nodes, size = checkpoint
                 del fragments[length:]
                 table = False
-    return "".join(fragments), nodes, size, table
+    result = ("".join(fragments), nodes, size, table)
+    mode = "matrix" if table and dense else "records" if records else "generic"
+    return result + (mode,) if with_mode else result
 
 
 def esc(value):
@@ -2039,7 +2043,7 @@ def legacy_view(e, lang, article_id, nodes_left, bytes_left):
         if not plan:
             per_nodes, per_bytes = MAX_VIEW_NODES, MAX_VIEW_BYTES
         return structured(value, lang, min(per_nodes, nodes_left), min(per_bytes, bytes_left),
-                          entry=e, article_id=article_id, record_plan=plan)
+                          entry=e, article_id=article_id, record_plan=plan, with_mode=True)
     except ViewLimit:
         return None
 
@@ -2098,7 +2102,7 @@ def planned_views(entries, lang, allow_structured, service_aware):
                                 min(MAX_RECORD_NODES, n+extra_nodes),
                                 min(MAX_RECORD_BYTES, length+extra_bytes),
                                 entry=e, article_id=article_id, capture=capture,
-                                design_document=False)
+                                design_document=False, with_mode=True)
                             extra_nodes += n-candidate[1]
                             extra_bytes += length-candidate[2]
                             view, enhanced = candidate, True
@@ -2149,7 +2153,7 @@ def design_navigation(entries, plans, lang, nodes_left, bytes_left):
             overhead_nodes = 16
             candidate = structured(value, lang, min(MAX_RECORD_NODES, old[1]+nodes_left),
                 min(MAX_RECORD_BYTES, old[2]+bytes_left), entry=e,
-                article_id=article_id, capture=capture)
+                article_id=article_id, capture=capture, with_mode=True)
             n = candidate[1] + overhead_nodes
             b = candidate[2] + overhead
             n_limit = min(MAX_RECORD_NODES, old[1]+nodes_left)
@@ -2342,8 +2346,7 @@ def render_article(append, e, source, chapter_id, group_id, plan, nav, lang, all
     kind_id = subject.kind.id if subject.kind else ""
     view, enhanced, reason = plan
     mode = ("diagnostic" if e.error else "design" if nav else "raw" if not view
-            else "service" if enhanced else "matrix" if view[3] and 'data-complete-matrix' in view[0] else
-            "records" if 'class="record-list"' in view[0] else "generic")
+            else "service" if enhanced else view[4])
     append(f'<article id="file-{article_id}" {attrs} data-subject-domain="{esc(subject.domain)}" data-subject-kind="{esc(kind_id)}" data-chapter="{chapter_id}" data-subject-group="{group_id}" data-view-mode="{mode}" class="{"error" if e.error else ""}">')
     note = scope_note_label(subject, lang)
     suffix = f' · {esc(note)}' if note else ""
@@ -2369,7 +2372,7 @@ def render_article(append, e, source, chapter_id, group_id, plan, nav, lang, all
             append(f'<h2 aria-level="3">{esc(heading)}</h2>')
         append(provenance)
         if view:
-            markup, count, length, table = view
+            markup, count, length, table = view[:4]
             append(f'<div class="view-controls" role="group" aria-label="{esc(view_label)}" hidden><button type="button" data-view="parameters">{esc(parameters)}</button>'
                    + (f'<button type="button" data-view="table">{esc(compact)}</button>' if table else "")
                    + f'<button type="button" data-view="raw">{esc(raw_label)}</button></div>')
@@ -2803,34 +2806,72 @@ def generate_multi(root, output_dir, lang):
     try:
         write_exclusive(staging, index_data)
         del index_data, index
-        nodes_left = min(MAX_OVERVIEW_NODES, plan.nodes_left)
-        bytes_left = min(MAX_OVERVIEW_BYTES, plan.bytes_left)
-        for group in groups:
-            name = page_name(group.group_id)
-            optional_sources = False
-            if len(group.article_ids)>1:
-                extra_ids = tuple(n for n in group.article_ids if n not in plan.design)
-                cost_nodes = 2*len(extra_ids)
-                if cost_nodes<=nodes_left:
-                    cost_bytes = sum(len(page_source_link(entries,plan,n,lang).encode("utf-8"))+7
-                                     for n in extra_ids)
-                    if cost_bytes<=bytes_left:
-                        optional_sources = True
-                        nodes_left -= cost_nodes
-                        bytes_left -= cost_bytes
-            doc = _render(entries, resolved.name, lang, True, plan=plan,
-                          page_group=group, page_source_links=optional_sources)
-            detail = verify_page_links(doc, name, group.article_ids, parsed.ids)
-            if f"index.html#group-{group.group_id}" not in detail.links:
-                raise InvalidSnapshot("Missing generated return link")
-            if not page_targets[name] <= detail.ids:
-                raise InvalidSnapshot("Broken index-to-detail anchor")
-            data = doc.encode("utf-8")
-            total += len(data)
-            if total > MAX_RENDERED:
-                raise InvalidSnapshot("Aggregate HTML byte limit exceeded; use single HTML")
-            write_exclusive(dest / name, data)
-            del doc, data, detail
+        # Reserve the complete mandatory HTML first. A private temporary
+        # spool keeps memory bounded and avoids rendering the large articles
+        # a second time. Only navigation fragments are exchanged after the
+        # aggregate minimum is known. Existing accepted views never shrink.
+        minimum = replace(plan, design={n:replace(nav, links=())
+                                       for n,nav in plan.design.items()})
+        with tempfile.TemporaryFile(mode="w+b", dir=parent) as spool:
+            lengths = []
+            for group in groups:
+                doc = _render(entries, resolved.name, lang, True, plan=minimum,
+                              page_group=group, page_source_links=False)
+                data = doc.encode("utf-8")
+                total += len(data)
+                if total > MAX_RENDERED:
+                    raise InvalidSnapshot("Aggregate HTML byte limit exceeded; use single HTML")
+                lengths.append(len(data))
+                spool.write(data)
+                del doc, data
+            remaining = MAX_RENDERED-total
+            nodes_left = min(MAX_OVERVIEW_NODES, plan.nodes_left)
+            bytes_left = min(MAX_OVERVIEW_BYTES, plan.bytes_left)
+
+            def navigation(group, chosen, optional):
+                fragments = []
+                render_page_navigation(fragments.append, entries, chosen, group, lang, optional)
+                return "\n".join(fragments).encode("utf-8")
+
+            spool.seek(0)
+            for group, length in zip(groups, lengths):
+                name = page_name(group.group_id)
+                data = spool.read(length)
+                if len(data) != length:
+                    raise InvalidSnapshot("Incomplete private page spool")
+                before = navigation(group, minimum, False)
+                after = before
+                chosen = minimum
+                # Prefer the already budgeted direct record links to
+                # optional individual-source links. Choose whole lists.
+                direct = navigation(group, plan, False)
+                if len(direct)-len(before) <= remaining:
+                    after, chosen = direct, plan
+                if len(group.article_ids)>1:
+                    extra_ids = tuple(n for n in group.article_ids if n not in plan.design)
+                    cost_nodes = 2*len(extra_ids)
+                    if cost_nodes<=nodes_left:
+                        cost_bytes = sum(len(page_source_link(entries,plan,n,lang).encode("utf-8"))+7
+                                         for n in extra_ids)
+                        if cost_bytes<=bytes_left:
+                            candidate = navigation(group, chosen, True)
+                            if len(candidate)-len(before) <= remaining:
+                                after = candidate
+                                nodes_left -= cost_nodes
+                                bytes_left -= cost_bytes
+                if before != after:
+                    if data.count(before) != 1:
+                        raise InvalidSnapshot("Unexpected generated page navigation")
+                    remaining -= len(after)-len(before)
+                    data = data.replace(before, after, 1)
+                doc = data.decode("utf-8")
+                detail = verify_page_links(doc, name, group.article_ids, parsed.ids)
+                if f"index.html#group-{group.group_id}" not in detail.links:
+                    raise InvalidSnapshot("Missing generated return link")
+                if not page_targets[name] <= detail.ids:
+                    raise InvalidSnapshot("Broken index-to-detail anchor")
+                write_exclusive(dest / name, data)
+                del doc, data, detail
         # No replacing rename: hard-link publication is atomic and fails
         # closed on collisions or filesystems without this capability.
         os.link(staging, dest / "index.html")

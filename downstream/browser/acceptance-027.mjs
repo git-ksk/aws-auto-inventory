@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Frozen 0.2.7 matrix. Only fixed fictional snapshots, offline contexts.
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -18,13 +18,14 @@ const pdfDir=process.env.INVENTORY_PDF_EVIDENCE||join(temp,'pdf');
 const entries={};
 let pdfCount=0;
 const pdfOptions={format:'A4',printBackground:true,margin:{top:'12mm',bottom:'12mm',left:'10mm',right:'10mm'}};
-async function pdf(page,name,expected){
+async function pdf(page,name,expected,excluded=[]){
   const file=join(pdfDir,name+'.pdf');
   const bytes=await page.pdf({...pdfOptions,path:file});
   assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
   assert.ok(bytes.length>1000);
   const text=execFileSync('pdftotext',['-layout',file,'-'],{encoding:'utf8'});
   for(const term of expected)assert.ok(text.replace(/\s/g,'').includes(term.replace(/\s/g,'')),name+' missing PDF text '+term);
+  for(const term of excluded)assert.ok(!text.replace(/\s/g,'').includes(term.replace(/\s/g,'')),name+' unexpected PDF text '+term);
   pdfCount++;
   console.log(JSON.stringify({pdf:name,bytes:bytes.length,pages:text.split('\f').filter(x=>x.trim()).length}));
 }
@@ -32,6 +33,14 @@ async function activate(page,locator,keyboard){
   assert.ok(await locator.isVisible(),'navigation target not visible');
   if(keyboard){await locator.focus();await page.keyboard.press('Enter');}
   else await locator.click();
+}
+async function arrived(page,id){
+  await page.waitForFunction(target=>{
+    const node=document.getElementById(target);
+    if(!node||location.hash!=='#'+target)return false;
+    const r=node.getBoundingClientRect();
+    return r.top>=-2&&r.top<innerHeight&&r.bottom>0;
+  },id,{timeout:5000});
 }
 async function inspect(page,id,expected,js){
   const card=page.locator('#'+id);
@@ -75,6 +84,8 @@ try{
             const prefix=join(temp,layout+'-'+lang);
             for(const mode of js?['released','single','multi']:['single','multi']){
               const start=pathToFileURL(mode==='multi'?join(prefix+'-multi','index.html'):prefix+'-'+mode+'.html').href;
+              const releasedNav=readFileSync(prefix+'-released.html','utf8').match(/<nav id="contents"[\s\S]*?<\/nav>/)?.[0];
+              assert.ok(releasedNav);
               for(const kind of kinds){
                 const op='describe_'+kind;
                 const expected=entries[layout].find(e=>e.op===op&&e.region==='ap-northeast-1');
@@ -88,14 +99,19 @@ try{
                   const link=page.locator('a[href="'+href+'"]');
                   await activate(page,link,width===390);actions++;
                   await page.waitForURL(new URL(href,start).href);
+                  await arrived(page,'group-'+expected.group);
                   card=await inspect(page,expected.id,expected.value,js);
                 }else{
                   const source=page.locator('#'+expected.id);
                   assert.equal(await source.count(),1);
                   const direct=page.locator('#contents a[href="#'+expected.id+'"]').first();
                   const chapter=await source.getAttribute('data-chapter');
+                  const baselineDirect=releasedNav.includes('href="#'+expected.id+'"');
+                  if(mode==='single'||baselineDirect)assert.ok(await direct.count(),mode+' missing direct source '+expected.id);
                   const target=await direct.count()?direct:page.locator('#contents a[href="#chapter-'+chapter+'"]').first();
+                  const anchor=(await target.getAttribute('href')).slice(1);
                   await activate(page,target,width===390);actions++;
+                  await arrived(page,anchor);
                   card=await inspect(page,expected.id,expected.value,js);
                   if(mode!=='released')assert.equal(await page.locator('#contents').evaluate(n=>getComputedStyle(n).overflowY),'visible');
                 }
@@ -103,15 +119,19 @@ try{
                 if(second){
                   const targetId='record-'+expected.id.slice(5)+'-1';
                   const direct=page.locator('#contents a[href="#'+targetId+'"]').first();
+                  const baselineDirect=releasedNav.includes('data-record-link href="#'+targetId+'"');
+                  if(baselineDirect)assert.ok(await direct.count(),mode+' lost baseline direct record link '+targetId);
                   const target=await direct.count()?direct:card.locator('a[href="#'+targetId+'"]').first();
                   assert.ok(await target.count(),mode+' missing second-record link '+kind);
                   await activate(page,target,width===390);actions++;
+                  await arrived(page,targetId);
                   assert.ok(await page.locator('#'+targetId).isVisible());
                   assert.ok(actions<=2);
                 }
                 if(mode==='multi'){
                   await activate(page,page.locator('a[href^="index.html#group-"]'),width===390);
                   await page.waitForURL(start+'#group-'+expected.group);
+                  await arrived(page,'group-'+expected.group);
                 }
                 counts[mode]++;
               }
@@ -138,7 +158,19 @@ try{
               }
               const marker={vpcs:'vpc-fictional-single',subnets:'subnet-fictional-single',route_tables:'rtb-fictional-single',
                 security_groups:'sg-fictional-single',instances:'i-fictional-single',volumes:'vol-fictional-single-064'}[kind];
-              await pdf(page,lang+'-'+mode+'-'+kind,[marker]);
+              const all=kind==='volumes'?Array.from({length:65},(_,i)=>'vol-fictional-single-'+String(i).padStart(3,'0')):[marker];
+              await pdf(page,lang+'-'+mode+'-'+kind,[...all,'ec2-'+op+'.json','ap-northeast-1',lang==='ja'?'掲載範囲':'Printed scope']);
+            }
+            // Empty VPC is a captured empty array, not a missing source.
+            const empty=entries.single.find(x=>x.op==='describe_vpcs'&&x.region==='us-east-1');
+            for(const mode of ['single','multi']){
+              const url=mode==='single'?prefix+'-single.html':join(prefix+'-multi','p-'+String(empty.group).padStart(5,'0')+'.html');
+              await page.goto(pathToFileURL(url).href);
+              if(mode==='single'){
+                await page.locator('[data-filter=operation]').selectOption('describe_vpcs');
+                await page.locator('[data-filter=region]').selectOption('us-east-1');
+              }
+              await pdf(page,lang+'-'+mode+'-empty-vpc',['us-east-1','ec2-describe_vpcs.json',lang==='ja'?'掲載範囲':'Printed scope'],['vpc-fictional-single']);
             }
             for(const layout of ['single','organization']){
               await page.goto(pathToFileURL(join(temp,layout+'-'+lang+'-multi','index.html')).href);
@@ -148,23 +180,25 @@ try{
             await page.goto(pathToFileURL(organization).href);
             await page.locator('[data-filter=account]').selectOption('000000000002');
             await page.locator('[data-filter=operation]').selectOption('describe_vpcs');
-            await pdf(page,lang+'-organization-filtered',['vpc-fictional-stage','000000000002']);
+            await pdf(page,lang+'-organization-filtered',['vpc-fictional-stage','000000000002','ec2-describe_vpcs.json',lang==='ja'?'掲載範囲':'Printed scope'],['vpc-fictional-prod']);
             // Separate fixed malformed + generic source fixture.
             const root=join(temp,'2026-01-02T12-00');
             mkdirSync(join(root,'us-east-1'),{recursive:true});
             writeFileSync(join(root,'us-east-1','future-get_result.json'),'{"marker":"fictional-diagnostic-mixed"}');
             writeFileSync(join(root,'us-east-1','iam-list_roles.json'),'bad JSON');
+            writeFileSync(join(root,'us-east-1','iam-list_users.json'),'{"Users":[{"UserName":"fictional-global-user"}]}');
+            writeFileSync(join(root,'us-east-1','s3-list_buckets.json'),'{"Buckets":[{"Name":"fictional-bucket"}]}');
             const out=join(temp,'diagnostic-'+lang+'.html');
             try{execFileSync('python3',[candidate,root,'-o',out,'--lang',lang]);assert.fail('diagnostic exit missing');}
             catch(e){assert.equal(e.status,2);}
             await page.goto(pathToFileURL(out).href);
-            await pdf(page,lang+'-generic-diagnostic',['fictional-diagnostic-mixed','iam-list_roles.json']);
+            await pdf(page,lang+'-generic-diagnostic',['fictional-diagnostic-mixed','iam-list_roles.json','fictional-global-user','fictional-bucket',lang==='ja'?'IAMの対象範囲：グローバル':'IAM resource scope: global',lang==='ja'?'収集リージョンはバケットの所在を示しません':'scan region does not establish bucket location']);
           }
         }finally{await context.close();}
       }
     }finally{await browser.close();}
   }
   assert.deepEqual(counts,{released:96,single:192,multi:192});
-  assert.equal(pdfCount,32);
+  assert.equal(pdfCount,36);
   console.log(JSON.stringify({PASS:'0.2.7 matrix',counts,pdfCount}));
 }finally{rmSync(temp,{recursive:true,force:true});}

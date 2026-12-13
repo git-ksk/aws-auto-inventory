@@ -78,3 +78,13 @@ hard links or incomplete generation fail explicitly; private partial files
 may remain. No crash-durability or hostile concurrent-filesystem protection
 is claimed. The exact-head independent security/compatibility review and
 full acceptance remain mandatory before release.
+
+
+The 0.2.7 multi-page capacity remediation reserves mandatory HTML in a private
+standard-library temporary spool in the destination parent before allocating
+optional navigation. On a successful run the temporary file is closed and
+removed before index publication. This may require up to the aggregate cap in
+additional temporary disk space; the spool contains sensitive report data and
+is subject to the same private local-filesystem assumptions. An interrupted
+process or OS/filesystem failure is not a secure-erasure guarantee. No output
+file is overwritten; the index remains unpublished on an earlier failure.
