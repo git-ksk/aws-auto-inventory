@@ -409,3 +409,12 @@ for five data columns; final guarded job 182 pending. No claim of
 physical-printer or complete visual coverage. Focused 58/58 in Python
 3.14 and 3.9, demo 4/4, syntax and policy pass; latest hosted CI and
 final integrated review pending. No merge or release.
+
+Final integrated Astra Medium independent static review of 9e2f57d
+against 82046c0: ACCEPT, exit 0, no Blocker/P2, one Low recommendation.
+No material identity/source, allocation, navigation/search, security,
+fallback or print-specific issue found. Exact CI 49045838779 PASS.
+Low: subnet omitted from full printed literal/path/visibility assertion.
+Reused the six-profile refinedCards collection to cover every profile
+in that assertion. Test-only follow-up, no renderer change. Exact
+follow-up CI and final guarded PDF job 182 still required.

@@ -349,7 +349,7 @@ try {
           assert.ok((await printedRules.innerText()).includes('ICMP'));
           assert.ok(await sg.locator('.nested-sheet').first().isVisible());
           assert.ok(await volumeDetail.locator('.source-wrapper').isVisible());
-          for(const card of [vpc,sg,rt,ec2,volumeDetail]){
+          for(const card of refinedCards){
             const actual=await card.locator('[data-service-aware]').evaluate(panel=>{
               return [...panel.querySelectorAll('.literal')].map(l=>{
                 const owner=l.closest('.cell-value')||l.closest('tr');
