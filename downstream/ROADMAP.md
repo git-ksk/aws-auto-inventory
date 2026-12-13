@@ -51,7 +51,7 @@ Follow the fixed MVP scope, generic rendering contract and test strategy in [DES
 
 Out of scope initially: replacement scanners, new AWS API calls, persistent services, AI, Excel generation, architecture diagrams, automatic release publishing.
 
-## Next product milestones (revised 2026-12-12 JST)
+## Next product milestones (revised 2026-12-13 JST)
 
 The 0.1.0 standalone renderer is the foundation. Retain offline operation, original values/types, low maintenance and upstream independence. Do not replace the generic renderer with service-specific templates. Version numbers below are planning targets, not release commitments.
 
@@ -138,7 +138,7 @@ Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [m
 - [x] Functional, capacity, security and compatibility gates on exact fd1eccce (CI 48945313937); independent limited re-review ACCEPT, all five original findings closed. Same-input task comparison (48/48 per version) and sampled PC/mobile/actual A4 review complete; mixed-service baseline comparison recorded in ACCEPTANCE.md. Some redundant labels and whitespace remain as non-blocking polish.
 - [x] Final documentation-candidate CI (48946106926), explicit release approval, merge #40, verified [standalone ZIP](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.5) and [public synthetic demo](https://git-ksk.github.io/aws-auto-inventory/); no new workflow or runtime dependency.
 
-After 0.2.5, complete the focused 0.2.6 design-document milestone before integrating the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
+After the released 0.2.6 design-document milestone, complete 0.2.7 navigation and optional multi-page output before integrating the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
 
 ### 0.2.6 — Resource-oriented AWS configuration design document
 
@@ -153,7 +153,24 @@ Deepen six existing profiles; retain 0.2.5 and generic fallback contracts.
 - [x] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance. All six implemented; scoped independent reviews and exact CI through 4c8efff passed.
 - [x] Compare same-input 0.2.5 task results, screenshots, sampled A4 PDF and performance; final job 182 passed 48/48 per version, 224/224 expected values and 104→48 navigation actions. Final independent static ACCEPT; exact product/test CI 49046419983 PASS (b23b6d4).
 - [x] Explicit merge/release approval, archive/demo publication and merged feature-branch cleanup. Report-v0.2.6 released; public demo bytes verified.
-- [ ] Integrate accepted base into PR #12 as separate 0.3.0 work.
+- [ ] Integrate accepted base through 0.2.7 into PR #12 as separate 0.3.0 work.
+
+### 0.2.7 — Overview-first navigation and optional multi-page design document
+
+Tracked by [#45](https://github.com/git-ksk/aws-auto-inventory/issues/45) and
+[milestone 7](https://github.com/git-ksk/aws-auto-inventory/milestone/7).
+Prioritize whole-document discoverability over adding new resource profiles.
+The existing single-HTML CLI and default output remain supported.
+
+- [ ] Freeze architecture and acceptance against released 0.2.6, with independent design review. Decide partition, bounded index, generated safe filenames/relative links, output-directory safety, failure behavior, search and print scope, aggregate resource limits.
+- [ ] Improve single-HTML contents: overview of account/scan region/snapshot/design domain/resource kind without a mandatory small nested-scroll area on mobile. Preserve bounded direct links, expandable groups, keyboard/no-JS navigation and large-list fallback.
+- [ ] Add optional static multi-page output through the shared renderer: top-level index, resource-kind lists and detail, breadcrumbs and return links, generic/diagnostic pages. Group by captured scope; decide granularity using evidence, not one file per individual resource by default. Preserve exact source paths, typed values, duplicate identity isolation, copy and fallback. No server, file:// fetch, new runtime dependencies or AWS calls. Explicit page-local versus cross-page search and print scope; retain single HTML for complete report printing. No silent omissions or partitioning around existing aggregate safety limits.
+- [ ] Use the same product output mode for the fictional public demo. Retain existing single-report URLs, English/Japanese and single/Organizations choices. Fixed synthetic input and verified static allowlist only; update distribution/usage docs. Separate authorized publication.
+- [ ] Compare same synthetic input against 0.2.6: six kinds, both layouts/languages/engines/widths; keyboard/no-JS, clear whole overview, exact typed leaf/path coverage across pages, source/selection scope, relative-link integrity, duplicate IDs, hostile paths, metadata-only, generic fallback and large-list cases. Measure generation time, memory and output size against predeclared limits; sample actual A4 PDFs. Preserve existing single-HTML capacity, full CI and security gates; independent review and explicit release approval.
+
+No new resource profiles, inference, comparison expansion or hosted service
+in this milestone. Search-index and complete-export architecture require
+design approval before implementation.
 
 ### 0.3.0 — Explicitly selected comparison views
 
@@ -164,7 +181,7 @@ The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2)
 - [ ] [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16) Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
 - [ ] [#24](https://github.com/git-ksk/aws-auto-inventory/issues/24) High priority. Keep each column visibly linked to its source even when labels differ only in whitespace. Preserve the original labels and verify both languages on screen and in print without JavaScript.
 - [ ] [#26](https://github.com/git-ksk/aws-auto-inventory/issues/26) Read and parse each identical validated source once per comparison. Resolve pointers independently and preserve column order, diagnostics, source visibility, path checks and per-column byte accounting. Measure reads, parses, time and peak memory for repeated and distinct sources.
-- [ ] Incorporate all accepted 0.2.x changes through 0.2.5, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
+- [ ] Incorporate all accepted 0.2.x changes through planned 0.2.7, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
 
 ### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 
