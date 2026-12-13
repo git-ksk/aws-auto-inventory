@@ -339,6 +339,9 @@ STYLE += """body.enhanced:not(.technical) [data-design-refined] .technical-key{d
 # preceding blocks. Refined records may split at ordinary row boundaries.
 # Keep screen layout, no-JS raw keys and baseline allocation unchanged.
 STYLE += """ .print-section-heading{display:none}@media print{[data-design-refined] .profile-section,[data-design-refined] .nested-title,[data-design-refined] .screen-table-note{display:none!important}[data-design-refined] .record-detail[data-print-short]{break-inside:auto;page-break-inside:auto}[data-design-refined] .print-section-heading{display:table-row!important}[data-design-refined] .print-section-heading th{background:#e7edf3!important;color:#183b56;font-size:9pt;text-align:left;width:auto;overflow-wrap:anywhere}[data-design-refined] .print-table-note{display:block;font-weight:400;font-size:8pt;white-space:pre-wrap;margin:.12rem 0}[data-design-refined] .nested-sheet:has(.column-heading>th:nth-child(6)) .wide-column{width:22%}}"""
+# Overview is in document flow on all widths. Native disclosure bounds
+# initial expansion, never clips or scroll-traps the contents.
+STYLE += """.report-layout{display:block}.chapter-index{position:static;max-height:none;overflow:visible;margin:1rem 0}.chapter-index>ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:.8rem}.chapter-index>ul>li{border:1px solid #d9e2ea;border-radius:.35rem;padding:.65rem;min-width:0;align-self:start}.chapter-index .design-scope>details{margin:0;font-size:inherit}.chapter-index .scope-title{display:block;font-weight:650;color:#294765;overflow-wrap:anywhere}.chapter-index .scope-title small{display:block;font-weight:400}.chapter-index summary{cursor:pointer}.chapter-index .design-kinds{padding-left:.7rem}.chapter-index a{overflow-wrap:anywhere}.chapter-index .diagnostic-overview{margin:.5rem 0}.chapter:first-child{margin-top:1rem}.group-heading{color:#294765;font-size:1rem;margin:.8rem 0;overflow-wrap:anywhere;scroll-margin-top:1rem}@media print{.group-heading{break-after:avoid}}"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -347,7 +350,7 @@ const ja=document.documentElement.lang==='ja', L=ja?{
 }:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
 let active=null;
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
-""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=document.getElementById("file-"+e.dataset.fileLink).hidden;for(const e of document.querySelectorAll(".design-scope"))e.hidden=![...e.querySelectorAll("[data-chapter-link]")].some(x=>!x.hidden);document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();if(pendingNavigation)navigateTarget(pendingNavigation,true);}
+""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=document.getElementById("file-"+e.dataset.fileLink).hidden;const visibleGroups=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.subjectGroup));for(const e of document.querySelectorAll("[data-group-link],[data-group-heading]"))e.hidden=!visibleGroups.has(e.dataset.groupLink||e.dataset.groupHeading);for(const e of document.querySelectorAll(".diagnostic-overview"))e.hidden=![...e.querySelectorAll("[data-file-link]")].some(x=>!x.hidden);for(const e of document.querySelectorAll(".design-scope"))e.hidden=![...e.querySelectorAll("[data-chapter-link]")].some(x=>!x.hidden);document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();if(pendingNavigation)navigateTarget(pendingNavigation,true);}
 function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
 function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,c.querySelector('[data-service-aware]')?'parameters':'raw');b.textContent=c.querySelector('[data-service-aware]')?(ja?'汎用設定表示':'Generic parameters'):L.browse;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=!!c.querySelector('[data-service-aware]');}
 // Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
@@ -2175,10 +2178,35 @@ def design_navigation(entries, plans, lang, nodes_left, bytes_left):
     return result
 
 
-def document_chapters(sources, lang, account, unknown, meta, invalid):
+@dataclass(frozen=True)
+class DocumentPlan:
+    sources: tuple
+    groups: tuple
+    views: tuple
+    design: dict
+    nodes_left: int
+    bytes_left: int
+
+
+def plan_document(entries, root_name, lang, allow_structured, service_aware=True,
+                  design_document=True, sources=None):
+    sources = classify_sources(entries, root_name) if sources is None else sources
+    groups = classified_groups(sources)
+    views, nodes_left, bytes_left = planned_views(entries, lang, allow_structured, service_aware)
+    baseline = tuple(views)
+    design = (design_navigation(entries, views, lang, nodes_left, bytes_left)
+              if allow_structured and service_aware and design_document else {})
+    for i, nav in design.items():
+        old = baseline[i-1][0]
+        nodes_left -= nav.charged_nodes - old[1]
+        bytes_left -= nav.charged_bytes - old[2]
+    return DocumentPlan(sources, groups, tuple(views), design, nodes_left, bytes_left)
+
+
+def document_chapters(groups, lang, account, unknown, meta, invalid):
     """Project the common groups onto domain chapters, never from view acceptance."""
     chapters = {}
-    for group in classified_groups(sources):
+    for group in groups:
         scope = (group.scope.account, group.scope.region, group.scope.stamp)
         key = (scope, group.domain)
         if key not in chapters:
@@ -2186,7 +2214,7 @@ def document_chapters(sources, lang, account, unknown, meta, invalid):
                      else DESIGN_DOMAINS[group.domain][2 if lang == "ja" else 1])
             scope_title = f'{account}: {scope[0] or unknown} · {("収集リージョン" if lang=="ja" else "Scan region")}: {scope[1] or unknown}'
             chapters[key] = (scope, scope_title, title, True, [])
-        chapters[key][-1].extend(group.article_ids)
+        chapters[key][-1].append(group)
     return list(chapters.values())
 
 
@@ -2200,17 +2228,179 @@ def subject_file_label(subject, entry, lang):
     return SERVICE_LABELS.get(entry.service, entry.service) + " / " + entry.operation
 
 
-def _render(entries, root_name, lang, allow_structured, service_aware=True, design_document=True, sources=None):
+MAX_OVERVIEW_NODES = 4096
+MAX_OVERVIEW_BYTES = 1024 * 1024
+MAX_OPEN_SCOPES = 8
+
+
+def group_label(group, sources, entries, lang):
+    first = group.article_ids[0]
+    subject = sources[first-1].subject
+    if subject.kind:
+        return subject.kind.label(lang)
+    if group.domain == "metadata":
+        return "収集メタデータ" if lang == "ja" else "Capture metadata"
+    if group.domain == "diagnostics":
+        return "入力診断" if lang == "ja" else "Input diagnostics"
+    return SERVICE_LABELS.get(subject.service, subject.service)
+
+
+def render_overview(append, entries, plan, chapters, lang, optional=True):
+    _, _, account, _, _, _, _, _, unknown, _, _, _, _, _ = LABELS[lang]
+    index_label = "構成目次" if lang == "ja" else "Contents"
+    append(f'<div class="report-layout"><nav id="contents" class="chapter-index" aria-label="{index_label}"><strong>{index_label}</strong>')
+    diagnostics = sum(bool(e.error) for e in entries)
+    if diagnostics:
+        # Complete diagnostic links, no duplicated diagnostic payload.
+        label = ("入力診断" if lang == "ja" else "Input diagnostics") + f" · {diagnostics}"
+        append(f'<details class="diagnostic-overview"><summary>{esc(label)}</summary><ul>')
+        for i, e in enumerate(entries, 1):
+            if e.error:
+                append(f'<li data-file-link="{i}"><a href="#file-{i}">{esc(e.path)}</a></li>')
+        append('</ul></details>')
+    append('<ul>')
+    scope_open = None
+    scope_count = 0
+    nodes_left = min(MAX_OVERVIEW_NODES, plan.nodes_left) if optional else 0
+    bytes_left = min(MAX_OVERVIEW_BYTES, plan.bytes_left) if optional else 0
+    for i, (scope, _, domain_title, _, groups) in enumerate(chapters, 1):
+        if scope_open != scope:
+            if scope_open is not None:
+                append('</ul></details></li>')
+            scope_open = scope
+            scope_count += 1
+            opened = ' open' if scope_count <= MAX_OPEN_SCOPES else ''
+            stamp = f' · {esc(scope[2])}' if scope[2] else ""
+            region_label = "収集リージョン" if lang == "ja" else "Scan region"
+            if scope[1] or scope[2]:
+                scope_label = f'{esc(account)}: {esc(scope[0] or unknown)}<small>{region_label}: {esc(scope[1] or unknown)}{stamp}</small>'
+            elif scope[0]:
+                scope_label = f'{esc(account)}: {esc(scope[0])}'
+            else:
+                scope_label = "収集メタデータ・範囲不明の入力" if lang=="ja" else "Capture metadata and unscoped inputs"
+            append(f'<li class="design-scope"><details{opened}><summary><span class="scope-title">{scope_label}</span></summary><ul>')
+        append(f'<li data-chapter-link="{i}"><a href="#chapter-{i}">{esc(domain_title)}</a><ul class="design-kinds">')
+        for group in groups:
+            ids = group.article_ids
+            first = ids[0]
+            label = group_label(group, plan.sources, entries, lang)
+            e = entries[first-1]
+            nav = plan.design.get(first)
+            if len(ids)==1:
+                count = e.observed_count if not e.error else None
+                if count is not None:
+                    label += f' · {count} ' + ("取得レコード" if lang=="ja" else "observed records")
+                attr = ' data-design-file-link' if nav else ''
+                append(f'<li data-group-link="{group.group_id}" data-file-link="{first}"><a{attr} href="#file-{first}">{esc(label)}</a>')
+                if nav and nav.links:
+                    append('<ul class="design-records">')
+                    for link in nav.links:
+                        append(link)
+                    append('</ul>')
+                elif nav:
+                    note = "個別レコードは一覧から選択" if lang=="ja" else "Select records in the list"
+                    append(f'<small class="nav-limit">{note}</small>')
+                append('</li>')
+                continue
+            # One required group link; complete canonical article list is
+            # available below the target. Optional individual source links
+            # are an all-or-none list charged against residual view budget.
+            append(f'<li data-group-link="{group.group_id}"><a href="#group-{group.group_id}">{esc(label)} · {len(ids)} {("入力ファイル" if lang=="ja" else "input files")}</a>')
+            cost_nodes = 1 + 2*len(ids)
+            if cost_nodes <= nodes_left and bytes_left:
+                proposed = []
+                for n in ids:
+                    e = entries[n-1]
+                    source_label = subject_file_label(plan.sources[n-1].subject,e,lang)
+                    proposed.append(f'<li data-file-link="{n}"><a href="#file-{n}">{esc(source_label)}</a></li>')
+                detail = '<ul>' + ''.join(proposed) + '</ul>'
+                cost_bytes = len(detail.encode("utf-8"))+1
+                if cost_bytes <= bytes_left:
+                    append(detail)
+                    nodes_left -= cost_nodes
+                    bytes_left -= cost_bytes
+            append('</li>')
+        append('</ul></li>')
+    if scope_open is not None:
+        append('</ul></details></li>')
+    append('</ul></nav>')
+
+
+def render_article(append, e, source, chapter_id, group_id, plan, nav, lang, allow_structured):
+    """One canonical source article; shared by full and partitioned reports."""
+    article_id, subject = source.article_id, source.subject
+    _, _, _, _, _, _, _, _, unknown, meta, _, _, _, invalid = LABELS[lang]
+    parameters, compact, raw_label, fallback, _, _, _, _, view_label = VIEW_LABELS[lang]
+    copy = "元のJSONをコピー／選択" if lang == "ja" else "Copy / select source JSON"
+    attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
+    heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
+    rule = presentation(e)
+    if rule:
+        heading = rule.label(lang) + " · " + heading
+    kind_id = subject.kind.id if subject.kind else ""
+    view, enhanced, reason = plan
+    mode = ("diagnostic" if e.error else "design" if nav else "raw" if not view
+            else "service" if enhanced else "matrix" if view[3] and 'data-complete-matrix' in view[0] else
+            "records" if 'class="record-list"' in view[0] else "generic")
+    append(f'<article id="file-{article_id}" {attrs} data-subject-domain="{esc(subject.domain)}" data-subject-kind="{esc(kind_id)}" data-chapter="{chapter_id}" data-subject-group="{group_id}" data-view-mode="{mode}" class="{"error" if e.error else ""}">')
+    note = scope_note_label(subject, lang)
+    suffix = f' · {esc(note)}' if note else ""
+    if subject.kind and nav is None:
+        suffix = f' · {esc(subject.kind.label(lang))}' + suffix
+    provenance = f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}{suffix}</p>'
+    if e.error:
+        append(f'<h2 aria-level="3">{esc(heading)}</h2>')
+        append(provenance)
+        append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
+    else:
+        view, enhanced, fallback_reason = plan
+        profile = presentation(e, service_aware=True)
+        if nav is not None:
+            kind = profile.design
+            append(f'<h2 aria-level="3" data-design-domain="{esc(kind.domain)}" data-resource-kind="{esc(kind.id)}">{esc(profile.label(lang))}</h2>')
+            # The API remains part of file search/provenance, rather
+            # than a second technical heading.
+            provenance = (f'<p class="muted provenance">{esc(kind.domain_label(lang))} · '
+                          f'API: {esc(e.service)} / {esc(e.operation)} · '
+                          f'{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
+        else:
+            append(f'<h2 aria-level="3">{esc(heading)}</h2>')
+        append(provenance)
+        if view:
+            markup, count, length, table = view
+            append(f'<div class="view-controls" role="group" aria-label="{esc(view_label)}" hidden><button type="button" data-view="parameters">{esc(parameters)}</button>'
+                   + (f'<button type="button" data-view="table">{esc(compact)}</button>' if table else "")
+                   + f'<button type="button" data-view="raw">{esc(raw_label)}</button></div>')
+            if fallback_reason and not enhanced:
+                reasons = {
+                    "matrix": ("Complete matrix retained for this shape.", "この形式では完全な一覧表を維持します。"),
+                    "shape-or-limit": ("Generic parameters: capture shape or display limits do not support the service profile.", "取得形式または表示上限により汎用設定表を表示します。"),
+                    "limit": ("Generic parameters: service profile exceeds available display capacity.", "サービス別表示の容量制限により汎用設定表を表示します。"),
+                }
+                append(f'<p class="profile-notice">{reasons[fallback_reason][lang == "ja"]}</p>')
+            append(markup)
+            if enhanced:
+                append(f'<p class="muted view-fallback" hidden>{esc(fallback)}</p><button type="button" data-lazy hidden>{("汎用設定表示" if lang == "ja" else "Generic parameters")}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
+        else:
+            append(f'<p class="muted view-fallback">{esc(fallback)}</p>')
+            if allow_structured and len(e.value.encode("utf-8")) <= MAX_LAZY_SOURCE:
+                lazy_label = "Browse parameters on demand" if lang == "en" else "設定項目を必要に応じて展開"
+                append(f'<button type="button" data-lazy hidden>{esc(lazy_label)}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
+        append(f'<button type="button" data-copy hidden>{esc(copy)}</button><pre class="raw" data-view-panel="raw">{esc(e.value)}</pre>')
+    append('</article>')
+
+
+def _render(entries, root_name, lang, allow_structured, service_aware=True, design_document=True, sources=None, plan=None, optional_overview=True):
     title, search, account, region, service, all_, files, diagnostics, unknown, meta, copy, warning, empty, invalid = LABELS[lang]
     csp = ("default-src 'none'; base-uri 'none'; form-action 'none'; "
            f"script-src 'sha256-{sha(SCRIPT)}'; style-src 'sha256-{sha(STYLE)}'")
     out = []
     size = 0
-    plans, nodes_left, bytes_left = planned_views(entries, lang, allow_structured, service_aware)
-    design = (design_navigation(entries, plans, lang, nodes_left, bytes_left)
-              if allow_structured and service_aware and design_document else {})
-    sources = classify_sources(entries, root_name) if sources is None else sources
-    chapters = document_chapters(sources, lang, account, unknown, meta, invalid)
+    if plan is None:
+        plan = plan_document(entries, root_name, lang, allow_structured, service_aware,
+                             design_document, sources)
+    sources, plans, design = plan.sources, plan.views, plan.design
+    chapters = document_chapters(plan.groups, lang, account, unknown, meta, invalid)
     parameters, compact, raw_label, fallback, print_note, _, _, _, view_label = VIEW_LABELS[lang]
     copy = "元のJSONをコピー／選択" if lang == "ja" else "Copy / select source JSON"
     if allow_structured and not service_aware and any(
@@ -2257,115 +2447,17 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
     if not entries:
         append(f'<p>{esc(empty)}</p>')
     if chapters:
-        index_label = "構成目次" if lang == "ja" else "Contents"
-        append(f'<div class="report-layout"><nav id="contents" class="chapter-index" aria-label="{index_label}"><strong>{index_label}</strong><ul>')
-        scope_open = None
-        design_scopes = {scope for scope, _, _, specialized, _ in chapters if specialized}
-        for i, (scope, scope_title, group_title, specialized, group) in enumerate(chapters, 1):
-            scope_key = scope if scope in design_scopes else None
-            if scope_open != scope_key:
-                if scope_open is not None:
-                    append('</ul></li>')
-                scope_open = scope_key
-                if scope_open is not None:
-                    stamp = f' · {esc(scope[2])}' if scope[2] else ""
-                    region_label = "収集リージョン" if lang=="ja" else "Scan region"
-                    append(f'<li class="design-scope"><span>{esc(account)}: {esc(scope[0] or unknown)}</span>'
-                           f'<small>{region_label}: {esc(scope[1] or unknown)}{stamp}</small><ul>')
-            title_text = group_title if scope_key is not None else scope_title + " · " + group_title
-            append(f'<li data-chapter-link="{i}"><a href="#chapter-{i}">{esc(title_text)}</a>')
-            if specialized:
-                append('<ul class="design-kinds">')
-                for n in group:
-                    nav = design.get(n)
-                    e = entries[n-1]
-                    subject = sources[n-1].subject
-                    label = subject_file_label(subject, e, lang)
-                    observed = nav.count if nav else e.observed_count if not e.error else None
-                    if observed is not None:
-                        label += f' · {observed} ' + ("取得レコード" if lang == "ja" else "observed records")
-                    attr = ' data-design-file-link' if nav else ''
-                    append(f'<li data-file-link="{n}"><a{attr} href="#file-{n}">{esc(label)}</a>')
-                    if nav and nav.links:
-                        append('<ul class="design-records">')
-                        for link in nav.links:
-                            append(link)
-                        append('</ul>')
-                    elif nav:
-                        note = "個別レコードは一覧から選択" if lang=="ja" else "Select records in the list"
-                        append(f'<small class="nav-limit">{note}</small>')
-                    append('</li>')
-                append('</ul>')
-            elif len(group)>1:
-                append(f'<details><summary>{len(group)} {("入力ファイル" if lang=="ja" else "input files")}</summary><ul>')
-                for n in group:
-                    e = entries[n-1]
-                    rule = presentation(e)
-                    label = (rule.label(lang)+" · " if rule else "")+(e.operation or e.path)
-                    append(f'<li data-file-link="{n}"><a href="#file-{n}">{esc(label)}</a></li>')
-                append('</ul></details>')
-            append('</li>')
-        if scope_open is not None:
-            append('</ul></li>')
-        append('</ul></nav><main>')
-    for i, (scope, scope_title, group_title, specialized, group) in enumerate(chapters, 1):
-        chapter_title = scope_title + (" · " + scope[2] if scope in design_scopes and scope[2] else "") + " · " + group_title
+        render_overview(append, entries, plan, chapters, lang, optional_overview)
+        append('<main>')
+    for i, (scope, scope_title, group_title, _, groups) in enumerate(chapters, 1):
+        chapter_title = scope_title + (" · " + scope[2] if scope[2] else "") + " · " + group_title
         append(f'<h2 class="chapter" id="chapter-{i}" data-chapter-heading="{i}">{i}. {esc(chapter_title)}</h2>')
-        for article_id in group:
-            e = entries[article_id-1]
-            attrs = " ".join(f'data-{k}="{esc(getattr(e,k) or "~unknown")}"' for k in ("account","region","service","operation"))
-            heading = meta if e.metadata else (f"{e.service} / {e.operation}" if e.service else invalid)
-            rule = presentation(e)
-            if rule:
-                heading = rule.label(lang) + " · " + heading
-            subject = sources[article_id-1].subject
-            kind_id = subject.kind.id if subject.kind else ""
-            append(f'<article id="file-{article_id}" {attrs} data-subject-domain="{esc(subject.domain)}" data-subject-kind="{esc(kind_id)}" data-chapter="{i}" class="{"error" if e.error else ""}">')
-            note = scope_note_label(subject, lang)
-            suffix = f' · {esc(note)}' if note else ""
-            if subject.kind and article_id not in design:
-                suffix = f' · {esc(subject.kind.label(lang))}' + suffix
-            provenance = f'<p class="muted provenance">{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}{suffix}</p>'
-            if e.error:
-                append(f'<h2 aria-level="3">{esc(heading)}</h2>')
-                append(provenance)
-                append(f'<p class="diagnostic">{esc(invalid)}: {esc(e.error)}</p>')
-            else:
-                view, enhanced, fallback_reason = plans[article_id-1]
-                profile = presentation(e, service_aware=True)
-                if article_id in design:
-                    kind = profile.design
-                    append(f'<h2 aria-level="3" data-design-domain="{esc(kind.domain)}" data-resource-kind="{esc(kind.id)}">{esc(profile.label(lang))}</h2>')
-                    # The API remains part of file search/provenance, rather
-                    # than a second technical heading.
-                    provenance = (f'<p class="muted provenance">{esc(kind.domain_label(lang))} · '
-                                  f'API: {esc(e.service)} / {esc(e.operation)} · '
-                                  f'{esc(e.account or unknown)} · {esc(e.region or unknown)} · {esc(e.path)}</p>')
-                else:
-                    append(f'<h2 aria-level="3">{esc(heading)}</h2>')
-                append(provenance)
-                if view:
-                    markup, count, length, table = view
-                    append(f'<div class="view-controls" role="group" aria-label="{esc(view_label)}" hidden><button type="button" data-view="parameters">{esc(parameters)}</button>'
-                           + (f'<button type="button" data-view="table">{esc(compact)}</button>' if table else "")
-                           + f'<button type="button" data-view="raw">{esc(raw_label)}</button></div>')
-                    if fallback_reason and not enhanced:
-                        reasons = {
-                            "matrix": ("Complete matrix retained for this shape.", "この形式では完全な一覧表を維持します。"),
-                            "shape-or-limit": ("Generic parameters: capture shape or display limits do not support the service profile.", "取得形式または表示上限により汎用設定表を表示します。"),
-                            "limit": ("Generic parameters: service profile exceeds available display capacity.", "サービス別表示の容量制限により汎用設定表を表示します。"),
-                        }
-                        append(f'<p class="profile-notice">{reasons[fallback_reason][lang == "ja"]}</p>')
-                    append(markup)
-                    if enhanced:
-                        append(f'<p class="muted view-fallback" hidden>{esc(fallback)}</p><button type="button" data-lazy hidden>{("汎用設定表示" if lang == "ja" else "Generic parameters")}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
-                else:
-                    append(f'<p class="muted view-fallback">{esc(fallback)}</p>')
-                    if allow_structured and len(e.value.encode("utf-8")) <= MAX_LAZY_SOURCE:
-                        lazy_label = "Browse parameters on demand" if lang == "en" else "設定項目を必要に応じて展開"
-                        append(f'<button type="button" data-lazy hidden>{esc(lazy_label)}</button><section class="lazy structured" data-view-panel="lazy" hidden></section>')
-                append(f'<button type="button" data-copy hidden>{esc(copy)}</button><pre class="raw" data-view-panel="raw">{esc(e.value)}</pre>')
-            append('</article>')
+        for group in groups:
+            label = group_label(group, sources, entries, lang)
+            append(f'<h3 class="group-heading" id="group-{group.group_id}" data-group-heading="{group.group_id}">{esc(label)}</h3>')
+            for article_id in group.article_ids:
+                render_article(append, entries[article_id-1], sources[article_id-1],
+                               i, group.group_id, plans[article_id-1], design.get(article_id), lang, allow_structured)
     if chapters:
         append('</main></div>')
     append(f'<script>{SCRIPT}</script></body></html>')
@@ -2378,10 +2470,18 @@ def render(entries, root_name, lang):
     # capacity as the final fallback rather than dropping source data.
     sources = classify_sources(entries, root_name)
     for allow_structured, service_aware, design_document in ((True, True, True), (True, True, False), (True, False, False), (False, False, False)):
-        try:
-            return _render(entries, root_name, lang, allow_structured, service_aware, design_document, sources=sources)
-        except InvalidSnapshot:
-            pass
+        plan = plan_document(entries, root_name, lang, allow_structured, service_aware,
+                             design_document, sources)
+        for optional in (True, False):
+            if not optional and (not plan.nodes_left or not plan.bytes_left or
+                                 all(len(g.article_ids)==1 for g in plan.groups)):
+                break
+            try:
+                return _render(entries, root_name, lang, allow_structured, service_aware,
+                               design_document, sources=sources, plan=plan, optional_overview=optional)
+            except InvalidSnapshot:
+                pass
+        del plan
     try:
         return render_compact(entries, root_name, lang, with_scope=True, sources=sources)
     except InvalidSnapshot:

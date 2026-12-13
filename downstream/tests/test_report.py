@@ -708,6 +708,49 @@ class StructuredViewTests(unittest.TestCase):
             legacy=report.render_compact(entries,self.root.name,lang)
             self.assertNotIn('data-subject-domain=',legacy)
 
+    def test_shared_document_plan_overview_budget_and_reachability(self):
+        for i in range(10):
+            self.write(f"us-east-{i+1}/future-get_a.json", '{"a":1}')
+        self.write("us-east-1/future-get_b.json", '{"b":2}')
+        self.write("us-east-1/ec2-describe_vpcs.json", "bad JSON")
+        self.write("us-east-1/ec2-describe_subnets.json", "bad JSON")
+        entries = report.read_snapshot(self.root)
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids, self.links, self.articles, self.groups = [], [], [], []
+                self.open_scopes = 0
+            def handle_starttag(self,tag,attrs):
+                a=dict(attrs)
+                if "id" in a: self.ids.append(a["id"])
+                if tag=="a" and a.get("href","").startswith("#"):
+                    self.links.append(a["href"][1:])
+                if tag=="article": self.articles.append(a["id"])
+                if tag=="li" and "data-group-link" in a: self.groups.append(a["data-group-link"])
+                if tag=="details" and "open" in a: self.open_scopes += 1
+        for lang in ("ja","en"):
+            plan=report.plan_document(entries,self.root.name,lang,True)
+            self.assertGreaterEqual(plan.nodes_left,0)
+            self.assertGreaterEqual(plan.bytes_left,0)
+            doc=report._render(entries,self.root.name,lang,True,plan=plan)
+            minimal=report._render(entries,self.root.name,lang,True,plan=plan,optional_overview=False)
+            with patch.object(report,"MAX_OVERVIEW_NODES",0):
+                self.assertEqual(report._render(entries,self.root.name,lang,True,plan=plan),minimal)
+            self.assertLess(len(minimal.encode()),len(doc.encode()))
+            with patch.object(report,"MAX_RENDERED",len(minimal.encode())):
+                self.assertEqual(report.render(entries,self.root.name,lang),minimal)
+            for text in (doc,minimal):
+                parser=Links();parser.feed(text)
+                self.assertEqual(len(parser.ids),len(set(parser.ids)))
+                self.assertTrue(set(parser.links)<=set(parser.ids))
+                self.assertEqual(set(parser.articles),{f"file-{i}" for i in range(1,len(entries)+1)})
+                self.assertEqual(len(parser.groups),len(plan.groups))
+                self.assertEqual(parser.open_scopes,8)
+                for i,e in enumerate(entries,1):
+                    if e.error:
+                        self.assertGreaterEqual(parser.links.count(f"file-{i}"),2)
+                self.assertIn('data-view-mode="diagnostic"',text)
+
     def test_design_headings_only_for_accepted_projection(self):
         self.write("us-east-1/ec2-describe_route_tables.json",
             '[{"RouteTableId":"rtb-1","Tags":[{"Key":"Name","Value":"private"}],"Routes":[{"GatewayId":"local"}]}]')

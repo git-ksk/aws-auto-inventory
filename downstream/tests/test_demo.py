@@ -89,7 +89,7 @@ class DemoTests(unittest.TestCase):
                                      {"file-"+str(i):v for i,v in enumerate(expected,1)})
                     self.assertEqual(parser.resources, [])
                     self.assertTrue(parser.links)
-                    self.assertTrue(all(link.startswith(("#chapter-", "#record-", "#file-")) for link in parser.links))
+                    self.assertTrue(all(link.startswith(("#chapter-", "#group-", "#record-", "#file-")) for link in parser.links))
 
     def test_index_links_only_reviewed_destinations(self):
         site = self.root / "site"

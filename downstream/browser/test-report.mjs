@@ -236,6 +236,22 @@ try {
             await card.locator('.record-nav input').fill('');
           }
           assert.ok(await page.locator('.chapter-index').isVisible());
+          for(const width of [390,1280]){
+            await page.setViewportSize({width,height:800});
+            const geometry=await page.locator('#contents').evaluate(n=>({
+              height:n.clientHeight,scroll:n.scrollHeight,overflow:getComputedStyle(n).overflowY,
+              documentWidth:document.documentElement.scrollWidth,width:innerWidth
+            }));
+            assert.ok(geometry.scroll<=geometry.height+2,JSON.stringify(geometry));
+            assert.equal(geometry.overflow,'visible');
+            assert.ok(geometry.documentWidth<=geometry.width+2,JSON.stringify(geometry));
+          }
+          await page.setViewportSize({width:390,height:800});
+          assert.equal(await page.locator('#contents [data-group-link]').count(),
+            await page.locator('[data-group-heading]').count());
+          const s3Group=page.locator('article[data-service=s3][data-operation=list_buckets]').first();
+          assert.equal(await s3Group.getAttribute('data-subject-domain'),'storage');
+          assert.equal(await page.locator('article[data-service=iam][data-operation=list_roles]').first().getAttribute('data-subject-domain'),'security');
           assert.ok(await page.locator('.chapter:visible').count()>1);
           assert.ok(await page.locator('.design-scope').count()>0);
           assert.ok((await page.locator('#contents').innerText()).includes(lang==='ja'?'ネットワーク設計':'Network'));
@@ -525,8 +541,14 @@ try {
           assert.equal(await page.locator('html').getAttribute('lang'),lang);
           assert.equal(await page.locator('article').count(),3);
           assert.match(await page.locator('h1').innerText(),lang==='ja'?/構成情報/:/inventory report/);
-          const parsed = (await page.locator('pre').allTextContents()).map(JSON.parse);
-          assert.deepEqual(parsed,[values[0][1],values[2][1],values[1][1]]);
+          // Classifier changes presentation order, never source identity.
+          const parsed = await page.locator('article').evaluateAll(cards=>
+            cards.map(c=>[c.id,JSON.parse(c.querySelector('pre.raw').textContent)]));
+          assert.equal(new Set(parsed.map(([id])=>id)).size,values.length);
+          const sourceOrder=[...values].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+          assert.deepEqual(Object.fromEntries(parsed),
+            Object.fromEntries(sourceOrder.map(([,v],i)=>['file-'+(i+1),v])));
+          assert.deepEqual(parsed.map(([id])=>id),['file-1','file-3','file-2']);
           assert.equal(await page.locator('img').count(),0);
           assert.equal(await page.evaluate(()=>typeof window.injected),'undefined');
           assert.equal(await page.locator('article .structured:visible').count(),3);
