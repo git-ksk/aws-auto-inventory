@@ -152,7 +152,8 @@ Deepen six existing profiles; retain 0.2.5 and generic fallback contracts.
 - [x] Integrate account/region/domain/resource-kind navigation and direct record links with transactional budget and generic fallback. Astra limited re-review closed both findings; exact hosted CI 48980367560 passed.
 - [x] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance. All six implemented; scoped independent reviews and exact CI through 4c8efff passed.
 - [x] Compare same-input 0.2.5 task results, screenshots, sampled A4 PDF and performance; final job 182 passed 48/48 per version, 224/224 expected values and 104→48 navigation actions. Final independent static ACCEPT; exact product/test CI 49046419983 PASS (b23b6d4).
-- [ ] Explicit merge/release approval, archive/demo publication and cleanup. Integrate accepted base into PR #12 afterwards.
+- [x] Explicit merge/release approval, archive/demo publication and merged feature-branch cleanup. Report-v0.2.6 released; public demo bytes verified.
+- [ ] Integrate accepted base into PR #12 as separate 0.3.0 work.
 
 ### 0.3.0 — Explicitly selected comparison views
 

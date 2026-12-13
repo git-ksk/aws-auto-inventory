@@ -2,7 +2,7 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## 0.2.6 — 2026-12-13 (JST release candidate)
+## 0.2.6 — 2026-12-13 (JST)
 
 - Resource-oriented account, scan-region, snapshot, design-domain and resource-kind contents with bounded direct record links and observed Name/ID-first headings.
 - Refine VPC, subnet, route table, security group, EC2 and EBS parameter sheets with bilingual exact-path labels, natural grouped columns, captured residuals and supplemental source information.
