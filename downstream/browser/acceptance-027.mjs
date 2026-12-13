@@ -34,13 +34,24 @@ async function activate(page,locator,keyboard){
   if(keyboard){await locator.focus();await page.keyboard.press('Enter');}
   else await locator.click();
 }
-async function arrived(page,id){
-  await page.waitForFunction(target=>{
-    const node=document.getElementById(target);
-    if(!node||location.hash!=='#'+target)return false;
-    const r=node.getBoundingClientRect();
-    return r.top>=-2&&r.top<innerHeight&&r.bottom>0;
-  },id,{timeout:5000});
+async function arrived(page,id,hash='#'+id,context=''){
+  // In-article record-list selection deliberately keeps browser history
+  // unchanged (both 0.2.6 and 0.2.7); native/direct anchors do not.
+  try{
+    await page.waitForFunction(({id,hash})=>{
+      const node=document.getElementById(id);
+      if(!node||location.hash!==hash)return false;
+      const heading=node.matches('.record-detail,article')?node.querySelector('h2,h3')||node:node;
+      const r=heading.getBoundingClientRect();
+      return r.top>=-2&&r.top<innerHeight&&r.bottom>0;
+    },{id,hash},{timeout:5000});
+  }catch(error){
+    const observed=await page.evaluate(id=>{
+      const node=document.getElementById(id),r=node?.getBoundingClientRect();
+      return {hash:location.hash,top:r?.top,bottom:r?.bottom,hidden:node?.hidden,viewport:innerHeight};
+    },id);
+    throw new Error(context+' arrival '+id+' expected hash '+hash+' observed '+JSON.stringify(observed),{cause:error});
+  }
 }
 async function inspect(page,id,expected,js){
   const card=page.locator('#'+id);
@@ -91,6 +102,7 @@ try{
                 const expected=entries[layout].find(e=>e.op===op&&e.region==='ap-northeast-1');
                 assert.ok(expected);
                 const second=['subnets','volumes'].includes(kind);
+                const caseLabel=[engineName,js,width,layout,lang,mode,kind].join('/');
                 await page.goto(start,{waitUntil:'load'});
                 let actions=0;
                 let card;
@@ -99,7 +111,7 @@ try{
                   const link=page.locator('a[href="'+href+'"]');
                   await activate(page,link,width===390);actions++;
                   await page.waitForURL(new URL(href,start).href);
-                  await arrived(page,'group-'+expected.group);
+                  await arrived(page,'group-'+expected.group,'#group-'+expected.group,caseLabel);
                   card=await inspect(page,expected.id,expected.value,js);
                 }else{
                   const source=page.locator('#'+expected.id);
@@ -111,7 +123,7 @@ try{
                   const target=await direct.count()?direct:page.locator('#contents a[href="#chapter-'+chapter+'"]').first();
                   const anchor=(await target.getAttribute('href')).slice(1);
                   await activate(page,target,width===390);actions++;
-                  await arrived(page,anchor);
+                  await arrived(page,anchor,'#'+anchor,caseLabel);
                   card=await inspect(page,expected.id,expected.value,js);
                   if(mode!=='released')assert.equal(await page.locator('#contents').evaluate(n=>getComputedStyle(n).overflowY),'visible');
                 }
@@ -123,15 +135,18 @@ try{
                   if(baselineDirect)assert.ok(await direct.count(),mode+' lost baseline direct record link '+targetId);
                   const target=await direct.count()?direct:card.locator('a[href="#'+targetId+'"]').first();
                   assert.ok(await target.count(),mode+' missing second-record link '+kind);
+                  const localSelection=js&&await direct.count()===0;
+                  const previousHash=await page.evaluate(()=>location.hash);
                   await activate(page,target,width===390);actions++;
-                  await arrived(page,targetId);
+                  await arrived(page,targetId,localSelection?previousHash:'#'+targetId,caseLabel);
                   assert.ok(await page.locator('#'+targetId).isVisible());
+                  if(js)assert.equal(await card.locator('.record-list a[href="#'+targetId+'"]').getAttribute('aria-current'),'true',caseLabel);
                   assert.ok(actions<=2);
                 }
                 if(mode==='multi'){
                   await activate(page,page.locator('a[href^="index.html#group-"]'),width===390);
                   await page.waitForURL(start+'#group-'+expected.group);
-                  await arrived(page,'group-'+expected.group);
+                  await arrived(page,'group-'+expected.group,'#group-'+expected.group,caseLabel);
                 }
                 counts[mode]++;
               }
