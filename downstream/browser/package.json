@@ -9,6 +9,6 @@
     "acceptance:027": "node acceptance-027.mjs"
   },
   "devDependencies": {
-    "playwright": "1.65.2"
+    "playwright": "1.66.0"
   }
 }
