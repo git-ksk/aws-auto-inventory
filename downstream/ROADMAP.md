@@ -185,13 +185,13 @@ against the frozen contract; no merge or release without explicit approval.
 
 ### 0.2.8 — Readability and navigation
 
-[Milestone 8](https://github.com/git-ksk/aws-auto-inventory/milestone/8) tracks the 36 observations in [#65](https://github.com/git-ksk/aws-auto-inventory/issues/65). Candidate implementation precedes comparison work.
+[Milestone 8](https://github.com/git-ksk/aws-auto-inventory/milestone/8) tracks the 36 observations in [#65](https://github.com/git-ksk/aws-auto-inventory/issues/65). Released on 2026-12-28 JST. Comparison work remains separate.
 
 - Search, record selection and output scope (#51, #52)
 - First viewport, account context, split pages and single records (#53, #54, #55, #56)
 - Explicit references, field hierarchy, literal distinctions and verified units (#57, #58, #59, #60)
 - Narrow tables, A4 output, provenance and visual focus (#61, #62, #63, #64)
-- [ ] Verify the complete candidate in Downstream CI and review the rendered documents against #65. Merge and publication require separate approval.
+- [x] Reviewed #65, resolved the independent review finding, verified PR and main CI, merged #66 and published report-v0.2.8 with explicit approval. Verified the archive and all 90 public demo files. See ACCEPTANCE.md.
 
 ### 0.3.0 — Explicitly selected comparison views
 
