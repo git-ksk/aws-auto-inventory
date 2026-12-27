@@ -227,6 +227,8 @@ try {
             await query.fill('absent-028-fictional');
             assert.ok(await page.locator('#contents').isHidden());
             await page.locator('#reset').click();
+            assert.equal(await hitFile.locator('.record-list tbody tr:visible').count(),25);
+            assert.match(await hitFile.locator('.record-detail:visible').innerText(),/vol-fictional-single-000/);
             assert.ok(await page.locator('#contents').isVisible());
           }else{
             const source=page.locator('article[data-operation=describe_instances]').first();

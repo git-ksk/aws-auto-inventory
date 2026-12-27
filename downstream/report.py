@@ -673,6 +673,7 @@ function setupRecords(c){
  let lastGlobal='';
  recordSearch.set(c,(term,reset=false)=>{
   if(!reset&&lastGlobal===term)return;
+  if(reset)selected=0;
   lastGlobal=term;input.value=q.value;find(true);
  });
  function selectRecord(id){const i=details.findIndex(d=>d.id===id);if(i<0)return null;
@@ -741,7 +742,10 @@ function annotateRecords(){
    }
    if(service!=='ec2'||!value||raw.includes('\\'))continue;
    const detail=code.closest('.record-detail');
-   if(!detail||!detail.closest('[data-service-aware]'))continue;
+   if(!detail)continue;
+   // Dense EBS arrays have a complete matrix instead of profile sheets.
+   const volumeMatrix=operation==='describe_volumes'&&c.dataset.viewMode==='matrix';
+   if(!volumeMatrix&&!detail.closest('[data-service-aware]'))continue;
    const root=detail.querySelector('.record-title .field-path code')?.textContent;
    const path=code.closest('.cell-value,tr')?.querySelector('.field-path code')?.textContent;
    if(!root||!path?.startsWith(root))continue;
