@@ -467,3 +467,43 @@ was running at initial reconciliation. Physical printing, live AWS and
 CloudShell unverified; PDF visual coverage sampled; inherited upstream
 dependency alerts remain separate. No registry release or new AWS calls.
 Comparison integration remains separate 0.3.0 work.
+
+### 0.2.7 final acceptance and publication (2026-12-13 JST)
+
+Reviewed candidate 94247e0eeb323eabd42ad203aa957e0e74e283d8.
+Exact hosted CI 49077903546 SUCCESS: 104 unit tests, 78 Python 3.9
+report tests, two Moto integration tests, standalone archive and security
+policy; 480 browser cases (96 released, 192 single, 192 multi), 36 actual
+A4 PDF text checks and three absolute/relative performance fixtures.
+Actual 10,000/10,001 input and 128 MiB output boundaries, direct-link and
+record limits and aggregate derived budgets covered. Multi-page first
+lazy expansion Chromium 298 ms / WebKit 81 ms on that runner.
+Independent Astra Medium final static review of 1f8c654 returned HOLD
+(3 blockers, 3 non-blockers, 2 enhancements); remediation 5660b40
+and history/viewport test correction 94247e0. Limited re-review task
+237, session 01a26e63-6a2b-7b13-961b-9778ee7de6da, exit 0, PASS:
+all eight findings resolved, no new mandatory finding.
+Previous 32 PDFs/70 raster pages and six supplementary specimens/eight
+raster pages visually inspected at contact-sheet scale; no apparent
+clipping, some sparse continuation pages. Empty VPC, global IAM scope,
+S3 scan-region caveat and all 65 EBS rows preserved; physical printing
+not certified. No new collector behavior or runtime dependencies.
+
+Explicit release/public-demo approval received. PR #47 merged at
+a2640549c2ffb5442eb5215be0ad968bf121dffd; exact tree equality with
+94247e0 verified. Published report-v0.2.7 at 17:04:43 JST.
+ZIP 56,027 bytes, SHA-256
+08602d8984448bab9b728af11437f5e55b558ec8c34dbca528e5bff04ec0acee.
+Six-file archive verified with Python 3.14.8 and 3.9.6;
+downloaded release assets and checksum exactly matched the originals,
+tag target verified. Public fictional demo gh-pages commit
+d0f1741988a2d5de95add87e07b739b11035df92. Exact 90-file/four-directory
+allowlist and candidate manifest verified before push; all 90 HTTPS
+file downloads matched the local SHA-256 hashes after publication.
+Local main fast-forwarded; merged PR #46 and #47 branches removed
+locally and remotely. Main CI 49085083634 was running at initial
+publication reconciliation. No real inventory, AWS calls, registry
+release or privileged publishing workflow; inherited upstream
+dependency alerts remain separate. Live collection, CloudShell and
+physical printers remain unverified. Comparison integration is
+separate 0.3.0 work.

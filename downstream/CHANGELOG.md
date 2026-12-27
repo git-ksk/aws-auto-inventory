@@ -2,13 +2,13 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## 0.2.7 — Unreleased candidate
+## 0.2.7 — 2026-12-13 (JST)
 
 - Shared bilingual design taxonomy for specialized, generic, raw and diagnostic inputs, with explicit unknowns and capture-scope provenance.
 - Overview-first single HTML with grouped expandable navigation and retained legacy compact boundary.
 - Optional static multi-page output via `--output-dir`, with page-local search/print, shared aggregate limits, canonical source ownership and exclusive atomic index publication.
-- Fixed fictional demo in both output modes, 90-file exact candidate allowlist; existing four URLs retained. Standalone six-file ZIP smoke covers both modes.
-- Full candidate acceptance, independent review and authorized publication remain pending.
+- Fixed fictional demo in both output modes, 90-file exact published allowlist; existing four URLs retained. Standalone six-file ZIP smoke covers both modes.
+- Final hosted CI and independent limited re-review passed (all eight findings resolved); 480 browser cases, 36 PDF text checks, and all three performance fixtures passed. Published standalone ZIP and verified all 90 public demo files by SHA-256. See ACCEPTANCE.md.
 
 ## 0.2.6 — 2026-12-13 (JST)
 
