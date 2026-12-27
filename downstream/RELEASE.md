@@ -35,3 +35,5 @@ Report-v0.2.3 was published on 2026-12-12 JST at 16f0c15203483850ef9d32aaf1891d5
 Report-v0.2.6 was published on 2026-12-13 JST at c0b3b98a90810af4b763a80788a1beb70f1abf54; see ACCEPTANCE.md for archive, demo and CI verification.
 
 Report-v0.2.7 was published on 2026-12-13 JST at a2640549c2ffb5442eb5215be0ad968bf121dffd; see ACCEPTANCE.md for exact acceptance, archive and 90-file demo verification.
+
+[Report-v0.2.8](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.8) was published on 2026-12-28 JST at 91f45447fb633c8d0ebae5a64c0309f571f97b4a. See ACCEPTANCE.md for the independent re-review, ZIP and demo checks.

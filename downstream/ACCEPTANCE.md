@@ -507,3 +507,15 @@ release or privileged publishing workflow; inherited upstream
 dependency alerts remain separate. Live collection, CloudShell and
 physical printers remain unverified. Comparison integration is
 separate 0.3.0 work.
+
+### 0.2.8 acceptance and publication (2026-12-28 JST)
+
+[PR #66](https://github.com/git-ksk/aws-auto-inventory/pull/66) addressed the 36 observations in [#65](https://github.com/git-ksk/aws-auto-inventory/issues/65). Independent Codex static review of 9e51294 found that rejected metadata could supply or suppress account names. The regression failed before the fix. Formatting now completes before alias collection. Independent re-review of 555b5368690e259ab35605deb4882745b3101ef4 returned GO with no mandatory fixes. Local synthetic checks also covered duplicate targets and account collisions. A combined account/region filter restoration test remains an optional improvement.
+
+[Candidate CI](https://github.com/git-ksk/aws-auto-inventory/actions/runs/52127025704) passed 107 unit tests, 81 minimum-Python tests, two Moto tests, archive and policy checks, 480 browser cases including the baseline, 36 PDF checks and three performance fixtures. The approved merge at 91f45447fb633c8d0ebae5a64c0309f571f97b4a had the identical Git tree. [Main CI](https://github.com/git-ksk/aws-auto-inventory/actions/runs/52127871645) also passed.
+
+On the final synthetic fixture both engines handled ambiguous IDs and clipboard denial. The manual selection retained all 65 EBS records. Both Chromium PDF layouts contained all 65 IDs with one search hit. Four captures matched the previously inspected opening, narrow, EC2 landing and hit screens. No physical printer, live AWS or CloudShell verification.
+
+With explicit approval, published report-v0.2.8 at 00:17:12 JST. Verified the six-file ZIP on Python 3.14.8 and 3.9.6. The downloaded assets matched the originals and the tag resolved to the merged SHA. ZIP size 61,513 bytes, SHA-256
+`ea0d770044e854c99c2eaae4171c21f9c122db399e8b2b0dfd86a9c871a42b36`.
+The fictional demo at gh-pages 73504668b2fa9d5af1c9d7dd8ac6f03c879e2d32 retained the exact 90-file allowlist. All 90 HTTPS downloads matched [the manifest](demo/0.2.8-candidate.sha256).

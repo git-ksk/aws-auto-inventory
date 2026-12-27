@@ -2,11 +2,12 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
-## 0.2.8 — unreleased
+## 0.2.8 — 2026-12-28 (JST)
 
 - Connect file search to record selection, highlight hits and explain print and copy scope.
 - Prioritize configuration, distinguish account and page context, and navigate explicit EC2 references.
 - Improve narrow layouts, type and unit annotations, printed contents and page context. Preserve canonical JSON and the compact fallback.
+- Reject account names from invalid metadata and refresh record search after a file reappears. See ACCEPTANCE.md for the published ZIP and 90-file demo verification.
 
 ## 0.2.7 — 2026-12-13 (JST)
 
