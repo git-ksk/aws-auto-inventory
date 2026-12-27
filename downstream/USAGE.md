@@ -1,4 +1,8 @@
-# Offline HTML report 0.2.7
+# Offline HTML report 0.2.8
+
+Search filters files on the current page. In a record table, use Previous hit and Next hit to move between matching records. A file-only match leaves its records available. The local field search changes just that table. Reset clears searches and filters. Printing includes every record of each visible file. Copy / select takes the entire source JSON of one file. Neither action exports a filtered subset of a file.
+
+Follow View record for a unique explicit reference within the same known account and scan region. Find ID searches the current report. In a split report, Select ID lets you take the ID to another page. Technical details and the original JSON retain exact keys and values. Use browser headers and footers if your print engine omits page numbers.
 
 This standalone offline renderer converts already-captured JSON. It is not a certified scanner or CloudShell workflow. Start with synthetic data; keep real inventory private. Download the versioned standalone ZIP and checksum from https://github.com/git-ksk/aws-auto-inventory/releases . The renderer has no third-party runtime dependencies and does not call AWS.
 

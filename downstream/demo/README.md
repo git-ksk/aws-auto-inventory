@@ -64,3 +64,5 @@ records the 90 paths and hashes from two identical local candidate builds.
 It is not an allowlist replacement. The released site was independently
 verified against these exact hashes; see ACCEPTANCE.md. Regenerate the
 verification evidence for future reviewed renderer changes.
+
+For the unreleased 0.2.8 renderer, test_demo.py compares the same 90 paths against [the candidate manifest](0.2.8-candidate.sha256). The published 0.2.7 evidence remains separate.

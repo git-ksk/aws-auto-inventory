@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "0.2.7"
+VERSION = "0.2.8"
 BASELINE = "c456f64255d55501ebad70bd8942590440d0826c"
 MAX_FILE = 16 * 1024 * 1024
 MAX_JSON_STRUCTURAL = 1_000_000
@@ -65,6 +65,7 @@ class Entry:
     view_nodes: int = 0
     record_shape: bool = False
     observed_count: object = None
+    account_name: str = ""
 
 
 def pairs(items):
@@ -211,6 +212,7 @@ def read_snapshot(root):
         raise InvalidSnapshot("Select exactly one timestamp or organization-timestamp directory")
     entries, total, count, rendered = [], 0, 0, 0
     account_stamps = {}
+    aliases = {}
 
     # Enumerate incrementally, so non-JSON files and directories cannot bypass
     # the limits or cause an unbounded list allocation in os.walk().
@@ -255,6 +257,8 @@ def read_snapshot(root):
                         else:
                             value = parse(raw)
                             try:
+                                if e.metadata:
+                                    collect_names(aliases, e.account, value)
                                 e.record_shape = bool(plan_records(value, e))
                                 e.observed_count = observed_record_count(value, e)
                                 e.value, e.view_nodes = pretty(value, with_node_count=True, count_limit=MAX_RECORD_NODES if e.record_shape else MAX_VIEW_NODES)
@@ -272,7 +276,54 @@ def read_snapshot(root):
                 entries.append(e)
     if any(len(stamps) > 1 for stamps in account_stamps.values()):
         raise InvalidSnapshot("Multiple scan timestamps for the same account; select one coherent snapshot")
+    for entry in entries:
+        entry.account_name = aliases.get(entry.account) or ""
     return sorted(entries, key=lambda e: e.path)
+
+
+def collect_names(aliases, owner, value):
+    """Use only the explicit upstream id/name pair. Conflicts are sticky."""
+    records = [value] if owner else value if isinstance(value, list) else ()
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        key, name = record.get("id"), record.get("name")
+        if not isinstance(key, str) or not ACCOUNT.fullmatch(key):
+            continue
+        if owner and key != owner:
+            aliases[owner] = aliases[key] = None
+            continue
+        if not isinstance(name, str) or not name.strip():
+            continue
+        if len(name) > 128 or not name.isprintable() or aliases.get(key, name) != name:
+            aliases[key] = None
+        else:
+            aliases[key] = name
+
+
+def display_stamp(token):
+    parts = re.fullmatch(r"(?:organization-)?(\d{4}-\d{2}-\d{2})T(\d{2}-\d{2}(?:-\d{2})?)", token)
+    return parts[1] + " " + parts[2].replace("-", ":") if parts else token
+
+
+def document_info(root, lang):
+    label = "取得元・バージョン" if lang == "ja" else "Source and version"
+    return (f'<details class="build-info"><summary>{esc(display_stamp(root))} · {label}</summary>'
+            f'<p class="muted">{esc(root)} · {VERSION} · upstream {BASELINE}</p></details>')
+
+
+def scope_heading(scope, groups, entries, lang, account, unknown):
+    key, region, stamp = scope
+    if not any(scope):
+        return "収集メタデータ・範囲不明の入力" if lang == "ja" else "Capture metadata and unscoped inputs"
+    alias = entries[groups[0].article_ids[0]-1].account_name
+    identity = f"{account}: {key or unknown}"
+    if alias:
+        identity = f"{alias} · {identity}"
+    region_label = "収集リージョン" if lang == "ja" else "Scan region"
+    secondary = f"{region_label}: {region or unknown} · {display_stamp(stamp)}"
+    return f'<span class="scope-title">{esc(identity)}' + (
+        f'<small>{esc(secondary)}</small>' if region or stamp else "") + "</span>"
 
 
 LABELS = {
@@ -331,7 +382,7 @@ STYLE += """.print-source{display:block;font-weight:400;font-size:8pt;overflow-w
 STYLE += """.matrix-heading th{background:#e7edf3;color:#183b56}.compact[data-complete-matrix] table{table-layout:auto;font-size:.85rem}.compact[data-complete-matrix] col.matrix-ordinal{width:2rem}.compact[data-complete-matrix] td code{overflow-wrap:anywhere;white-space:pre-wrap}.compact[data-complete-matrix] tbody th{font-weight:400;white-space:nowrap}@media print{body:not(.print-details) article:has(>.compact[data-complete-matrix])>.structured{display:none!important}body:not(.print-details) article>.compact[data-complete-matrix]{display:block!important}.compact[data-complete-matrix] .table-scroll{overflow:visible}.compact[data-complete-matrix] thead{display:table-header-group}.compact[data-complete-matrix] tr{break-inside:avoid}.compact[data-complete-matrix] code{font-size:8pt}.compact[data-complete-matrix] td,.compact[data-complete-matrix] th{padding:.22rem}.compact[data-complete-matrix] thead th{background:#e7edf3!important}}"""
 STYLE += """ .profile-notice{font-size:.85rem;color:#35536a;border-left:3px solid #468197;padding:.35rem .6rem;background:#f0f6f8}.profile-section{margin:1.1rem 0 .3rem;color:#183b56;font-size:1rem;border-bottom:2px solid #abc0d1;padding:.3rem 0}.nested-title{margin:.7rem 0 .25rem;color:#264e70}.nested-sheet{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.83rem;margin:0 0 .8rem}.nested-sheet th,.nested-sheet td{border:1px solid #bac9d5;padding:.35rem;vertical-align:top;text-align:left;overflow-wrap:anywhere}.nested-sheet thead th{background:#294765;color:white}.nested-sheet thead .field-key{color:#e1eaf2}.nested-sheet th:first-child{width:2rem}.nested-sheet .print-record-heading th:first-child{width:auto}.cell-value{margin:.15rem 0 .35rem}.cell-value .display-label{display:block;color:#475569;font-size:.76rem}.cell-value code{display:block}.cell-group{font-size:.76rem;background:#edf2f6;padding:.2rem;margin:.2rem 0}.missing{font-size:.75rem;color:#475569}.nested-scroll{max-width:100%}@media(max-width:520px){.nested-sheet{min-width:38rem}.nested-scroll{overflow:auto}}@media print{.nested-scroll{overflow:visible!important}.nested-sheet{min-width:0!important;font-size:8pt}.nested-sheet thead{display:table-header-group}.nested-sheet thead th{background:#e7edf3!important;color:#183b56}.nested-sheet thead .field-key{color:#475569}.profile-section,.nested-title{break-after:avoid}.nested-sheet td,.nested-sheet th{padding:.2rem}.nested-sheet code{font-size:8pt}.nested-sheet tr{break-inside:auto}.profile-notice{font-size:8pt}}"""
 STYLE += """ .nested-sheet{table-layout:auto}.nested-sheet th:first-child{width:1.8rem}.nested-sheet .wide-column{width:33%}.nested-sheet .field-key{font-size:.7rem}.nested-title{font-size:.88rem}.cell-value{margin:.1rem 0 .22rem}.cell-value .display-label{font-size:.75rem}.cell-group{margin:.12rem 0;padding:.12rem .2rem;background:#edf2f6}.depth-1{margin-left:.35rem}.depth-2{margin-left:.7rem}.depth-3{margin-left:1rem}.nested-sheet tbody th{font-weight:500;background:#edf2f6}.nested-sheet code{font-size:.84rem}.nested-sheet .missing{color:#5c6774}.profile-section{margin-top:.8rem}.nested-scroll .record-count{font-size:.8rem}
-@media screen and (max-width:700px){.nested-scroll{overflow:visible}.nested-sheet{min-width:0;display:block}.nested-sheet thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.nested-sheet tbody,.nested-sheet tbody tr{display:block;width:100%}.nested-sheet tbody tr{border:1px solid #bac9d5;border-radius:.3rem;margin:.5rem 0;padding:.3rem;background:white}.nested-sheet tbody th,.nested-sheet tbody td{display:block;width:100%!important;min-width:0;border:0;padding:.3rem .4rem}.nested-sheet tbody th{background:#e7edf3}.nested-sheet tbody td+td{border-top:1px solid #e3e8ee}.nested-sheet td:before{content:attr(data-label);display:block;font-weight:600;color:#294765;font-size:.82rem;margin-bottom:.15rem}.nested-sheet td:empty{display:none}.nested-sheet .literal{font-size:13px}}
+@media screen and (max-width:1050px){.nested-scroll{overflow:visible}.nested-sheet{min-width:0;display:block}.nested-sheet thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.nested-sheet tbody,.nested-sheet tbody tr{display:block;width:100%}.nested-sheet tbody tr{border:1px solid #bac9d5;border-radius:.3rem;margin:.5rem 0;padding:.3rem;background:white}.nested-sheet tbody th,.nested-sheet tbody td{display:block;width:100%!important;min-width:0;border:0;padding:.3rem .4rem}.nested-sheet tbody th{background:#e7edf3}.nested-sheet tbody td+td{border-top:1px solid #e3e8ee}.nested-sheet td:before{content:attr(data-label);display:block;font-weight:600;color:#294765;font-size:.82rem;margin-bottom:.15rem}.nested-sheet td:empty{display:none}.nested-sheet .literal{font-size:13px}}
 @media print{.nested-sheet{table-layout:auto}.nested-sheet .wide-column{width:33%}.nested-sheet tr[data-print-rule-short]{break-inside:avoid;page-break-inside:avoid}.nested-sheet .field-key{font-size:7pt}.nested-sheet .cell-group{font-size:7.5pt}.nested-sheet .cell-value{margin:.05rem 0 .12rem}.nested-sheet .cell-value .display-label{font-size:7.5pt}.nested-sheet .depth-1{margin-left:.15rem}.nested-sheet .depth-2{margin-left:.3rem}.nested-sheet .depth-3{margin-left:.5rem}.nested-sheet .print-record-heading th{width:auto}.nested-title{margin:.3rem 0 .15rem}.profile-section{margin:.5rem 0 .2rem}.profile-notice{padding:.2rem .4rem}}"""
 STYLE += """ .design-scope>span{display:block;font-size:.82rem;font-weight:600;color:#294765;overflow-wrap:anywhere}.chapter-index .design-scope>ul{padding-left:.5rem}.design-scope [data-chapter-link]>a{font-weight:650}.design-kinds{list-style:none}.design-kinds>li>a{font-weight:600}.design-records{list-style:none;border-left:1px solid #b8c8d6}.design-records a,.nav-limit{font-size:.78rem}.nav-limit{display:block}.design-records a{padding:.12rem 0}"""
 # Hide duplicate API spellings only when a verified friendly label exists.
@@ -345,6 +396,92 @@ STYLE += """ .print-section-heading{display:none}@media print{[data-design-refin
 # Overview is in document flow on all widths. Native disclosure bounds
 # initial expansion, never clips or scroll-traps the contents.
 STYLE += """.report-layout{display:block}.chapter-index{position:static;max-height:none;overflow:visible;margin:1rem 0}.chapter-index>ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:.8rem}.chapter-index>ul>li{border:1px solid #d9e2ea;border-radius:.35rem;padding:.65rem;min-width:0;align-self:start}.chapter-index .design-scope>details{margin:0;font-size:inherit}.chapter-index .scope-title{display:block;font-weight:650;color:#294765;overflow-wrap:anywhere}.chapter-index .scope-title small{display:block;font-weight:400}.chapter-index summary{cursor:pointer}.chapter-index .design-kinds{padding-left:.7rem}.chapter-index a{overflow-wrap:anywhere}.chapter-index .diagnostic-overview{margin:.5rem 0}.chapter:first-child{margin-top:1rem}.group-heading{color:#294765;font-size:1rem;margin:.8rem 0;overflow-wrap:anywhere;scroll-margin-top:1rem}@media print{.group-heading{break-after:avoid}}"""
+# Reading and print layout. Keep all data and source paths in the document.
+STYLE += """
+header{padding:1rem 1.15rem;border-top-width:4px}
+header p,header .document-subtitle{margin:.32rem 0;font-size:.86rem;line-height:1.45}
+header h1{font-size:1.55rem;margin:.15rem 0}
+.build-info{color:#455f77;font-size:.83rem;overflow-wrap:anywhere}
+.build-info summary{font-weight:500}
+header .print-scope{font-weight:600;color:#183b56}
+.controls{margin-top:.45rem;border-top:1px solid #d9e2ea;padding-top:.35rem;font-size:.87rem}
+.controls label:has(input[type=checkbox]){flex-direction:row;align-items:center;min-height:2.25rem}
+.chapter-index{padding:.85rem 1rem;border-radius:.5rem}
+.chapter-index>ul>li{background:#f7fafc;border-top:3px solid #49778b}
+.chapter-index .scope-title{display:inline;font-size:.95rem;white-space:pre-wrap}
+.chapter-index .scope-title small{margin:.25rem 0}
+.chapter-index .design-kinds{margin:.2rem 0 .45rem}
+.chapter-index .design-kinds>li>a{padding:.2rem 0;color:#155487}
+.chapter-index a:hover,.chapter-index a:focus-visible{background:#e0eff8}
+.jump,.back a{background:#173c57;color:white;border-radius:.4rem;padding:.55rem .8rem;font-size:.85rem;border:0}
+button,.back a{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:3px solid #a03c05;outline-offset:3px}
+.printed-selection{display:none}
+.match-note,.output-scope{font-size:.85rem;color:#164761;overflow-wrap:anywhere}
+.match-note{border-left:4px solid #246183;background:#eff7fc;padding:.45rem .6rem;margin:.45rem 0}
+.match-note button{font-size:.84rem;margin-left:.4rem;border:1px solid #7297af;background:white;border-radius:.3rem}
+.unit{font-size:.9em;color:#365268}
+.sheet thead th:first-child:not([colspan]){width:32%}
+.sheet thead .print-record-heading th{width:auto}
+.sheet td,.nested-sheet td{line-height:1.45}
+@media screen{
+ body{padding-bottom:4rem}
+ .back a,.jump{position:fixed;right:1rem;bottom:.8rem;z-index:3;box-shadow:0 2px 6px #172b4030}
+ html{scroll-padding-bottom:3.7rem}
+ .instructions,.print-note,.document-subtitle{display:none}
+ .group-heading[data-single]{height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+ .record-list.one-record{border:none;margin:.25rem 0;padding:0}
+ .one-record h3,.one-record .record-count,.one-record:not(.searching) table,.one-record .record-nav button,.one-record .record-nav span{display:none}
+ .one-record .record-nav label{flex-direction:row;align-items:center;flex-wrap:wrap;font-size:.84rem}
+ .one-record .record-nav input{padding:.32rem;max-width:100%}
+ .record-nav button:disabled{opacity:.55}
+ body.enhanced:not(.technical) .sheet .field-key:not(.keep-key){display:none}
+ body.enhanced:not(.technical) .literal .quote{display:none}
+ .literal[data-hint]::after{content:"  " attr(data-hint);font: .8rem system-ui;color:#365268}
+ .record-list a[aria-current=true]::before{content:"✓ "}
+ .record-list tr:has([aria-current=true]) th{border-left:4px solid #126359;background:#e1f2ee}
+ .term-hit{outline:2px solid #946100;background:#fff0b8!important;color:#29251c!important}
+ .record-detail:target .record-title,.chapter-index li:target{outline:2px solid #155487}
+ .reference{font: .8rem system-ui;border:1px solid #7793a7;border-radius:.3rem;background:white;color:#124974;margin:.2rem;padding:.2rem .4rem}
+ .source-wrapper{margin-top:.6rem}
+ .source-wrapper .group{font-size:.8rem}
+ .source-wrapper .record-title{background:#f6f8fb;font-size:.85rem}
+}
+@media screen and (max-width:700px){
+ header{padding:.65rem}header h1{font-size:1.18rem}header p{font-size:.78rem}
+ .controls{gap:.2rem}.controls label{font-size:.82rem;margin:.2rem;flex:1 1 42%}
+ .controls input,.controls select{min-height:2.35rem}
+ .controls label:first-child{flex-basis:100%}
+ article,.chapter-index{padding:.6rem}
+ .sheet thead th:first-child:not([colspan]){width:41%}
+ .record-nav label{min-width:0;flex-basis:100%}
+ .record-list td,.record-list th{overflow-wrap:anywhere}
+ .chapter-index>ul{gap:.45rem}
+ .back a,.jump{right:.6rem;bottom:.5rem}
+}
+@media print{
+ @page{margin:13mm 11mm 16mm;@bottom-center{content:counter(page) " / " counter(pages);font:9pt sans-serif}}
+ .jump,.back,.reference,.print-note,.instructions,.match-note,.profile-notice,.document-subtitle{display:none!important}
+ .output-scope{display:none}
+ .printed-selection:not([hidden]){display:block;font-size:8pt;break-after:avoid}
+ header .page-scope{font-size:8pt}
+ .build-info summary{display:none}
+ .build-info::details-content,.chapter-index details::details-content{content-visibility:visible!important;display:block!important;block-size:auto!important}
+ .report-layout>.chapter-index:not([hidden]):has([data-group-link]){display:block!important;max-height:none;overflow:visible;font-size:9pt;margin:.35rem 0;padding:.25rem}
+ .report-layout>.chapter-index>ul{display:block;columns:2}
+ .report-layout>.chapter-index .design-records,.report-layout>.chapter-index .nav-limit{display:none}
+ .report-layout>.chapter-index li{padding:0;margin:.08rem 0;break-inside:auto}
+ .report-layout>.chapter-index a{font-size:8pt}
+ .chapter,.group-heading,article>h2,.provenance,.profile-section,.nested-title,thead{break-after:avoid;page-break-after:avoid}
+ .group-heading[data-single]{display:none}
+ article>h2{margin:.15rem 0}
+ article .provenance{margin:.12rem 0;padding:0;font-size:8pt}
+ .sheet,.nested-sheet{margin:.15rem 0 .4rem}
+ .sheet th,.sheet td,.nested-sheet td{padding:.16rem .28rem;line-height:1.22}
+ .print-source{font-size:7.5pt;line-height:1.15;color:#394d5f}
+ .print-record-heading th{padding:.18rem .28rem}
+}
+"""
 # Raw content stays visible without JavaScript. Controls are enabled only after initialization.
 SCRIPT = r"""(()=>{
 const cards=[...document.querySelectorAll('article')],q=document.querySelector('#q'),filters=[...document.querySelectorAll('select[data-filter]')];
@@ -353,7 +490,32 @@ const ja=document.documentElement.lang==='ja', L=ja?{
 }:{browse:'Browse parameters on demand',raw:'Return to raw JSON',obj:'object',arr:'array',root:'Root value',prev:'Previous',next:'Next',retry:'Retry',limit:'Display limit. Collapse another branch or use raw JSON.',fail:'Structured view limit or parse error. Use complete JSON.'};
 let active=null;
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
-""" + SCOPE_SCRIPT + r"""function apply(){const term=q.value.toLowerCase();for(const c of cards){const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);const raw=c.querySelector('pre'),meta=c.querySelector('.provenance');const hide=!(match&&(!term||[c.querySelector('h2').textContent,meta.textContent,raw?raw.textContent:c.querySelector('.diagnostic').textContent].some(s=>s.toLowerCase().includes(term))||[...c.querySelectorAll(".display-label")].some(e=>e.textContent.toLowerCase().includes(term))));if(c.hidden!==hide)c.hidden=hide;}const shown=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.chapter));for(const e of document.querySelectorAll("[data-chapter-heading],[data-chapter-link]"))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);for(const e of document.querySelectorAll("[data-file-link]"))e.hidden=document.getElementById("file-"+e.dataset.fileLink).hidden;const visibleGroups=new Set(cards.filter(c=>!c.hidden).map(c=>c.dataset.subjectGroup));for(const e of document.querySelectorAll("[data-group-link],[data-group-heading]"))e.hidden=!visibleGroups.has(e.dataset.groupLink||e.dataset.groupHeading);for(const e of document.querySelectorAll(".diagnostic-overview"))e.hidden=![...e.querySelectorAll("[data-file-link]")].some(x=>!x.hidden);for(const e of document.querySelectorAll(".design-scope"))e.hidden=![...e.querySelectorAll("[data-chapter-link]")].some(x=>!x.hidden);document.querySelector("#no-results").hidden=shown.size!==0||cards.length===0;scope();if(pendingNavigation)navigateTarget(pendingNavigation,true);}
+""" + SCOPE_SCRIPT + r"""function apply(){
+ const term=q.value.toLowerCase(),shown=new Set(),groups=new Set();
+ for(const c of cards){
+  const match=filters.every(f=>!f.value||c.dataset[f.dataset.filter]===f.value);
+  const fields=c.querySelector('pre')||c.querySelector('.diagnostic');
+  const hide=!match||!!term&&![c.querySelector('h2'),c.querySelector('.provenance'),fields].some(n=>n.textContent.toLowerCase().includes(term))
+    &&![...c.querySelectorAll('.display-label')].some(n=>n.textContent.toLowerCase().includes(term));
+  if(c.hidden!==hide)c.hidden=hide;
+  if(!hide){shown.add(c.dataset.chapter);groups.add(c.dataset.subjectGroup);}
+  if(!hide||!term)recordSearch.get(c)?.(term);
+ }
+ for(const e of document.querySelectorAll('[data-chapter-heading],[data-chapter-link]'))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);
+ for(const e of document.querySelectorAll('[data-file-link]'))e.hidden=document.getElementById('file-'+e.dataset.fileLink).hidden;
+ for(const e of document.querySelectorAll('[data-group-link],[data-group-heading]'))e.hidden=!groups.has(e.dataset.groupLink||e.dataset.groupHeading);
+ for(const e of document.querySelectorAll('.diagnostic-overview'))e.hidden=![...e.querySelectorAll('[data-file-link]')].some(x=>!x.hidden);
+ for(const e of document.querySelectorAll('.design-scope'))e.hidden=![...e.querySelectorAll('[data-chapter-link]')].some(x=>!x.hidden);
+ for(const link of document.querySelectorAll('a.reference')){
+  const hidden=document.getElementById(link.hash.slice(1)).closest('article').hidden;
+  link.textContent=hidden?(ja?'絞り込みを解除して詳細へ':'Clear filters and view record'):(ja?'詳細へ':'View record');
+ }
+ const toc=document.getElementById('contents');
+ if(toc)toc.hidden=!shown.size;
+ document.querySelector('#no-results').hidden=shown.size!==0||cards.length===0;
+ scope();
+ if(pendingNavigation)navigateTarget(pendingNavigation,true);
+}
 function choose(c,mode){for(const p of c.querySelectorAll('[data-view-panel]'))p.hidden=p.dataset.viewPanel!==mode;for(const b of c.querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===mode));}
 function closeLazy(){if(!active)return;const {c,p,b}=active;active=null;p.replaceChildren();choose(c,c.querySelector('[data-service-aware]')?'parameters':'raw');b.textContent=c.querySelector('[data-service-aware]')?(ja?'汎用設定表示':'Generic parameters'):L.browse;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=!!c.querySelector('[data-service-aware]');}
 // Canonical JSON is already validated by Python. Index literal ranges, never parse numbers
@@ -420,13 +582,45 @@ function startLazy(c,b){
   choose(c,'lazy');b.textContent=c.querySelector('[data-service-aware]')?(ja?'サービス別設定表に戻る':'Return to service-aware sheets'):L.raw;const notice=c.querySelector('.view-fallback');if(notice)notice.hidden=true;
  }catch(_){closeLazy();failed();}
 }
-const recordNavigation=new Map();
+const recordNavigation=new Map(),recordSearch=new Map();
+for(const filter of filters)if(filter.options.length<=2)filter.parentElement.hidden=true;
+const contents=document.getElementById('contents');
+if(contents&&!document.querySelector('.back')){
+ const back=element('button',ja?'↑ 構成目次':'↑ Contents');
+ back.className='jump';back.type='button';
+ back.onclick=()=>{
+  const target=contents.hidden?q:contents;
+  target.tabIndex=-1;target.focus();target.scrollIntoView({block:'start'});
+ };
+ document.body.append(back);
+}
+
 function setupRecords(c){
  const list=c.querySelector('.record-list');if(!list)return;
  const rows=[...list.querySelectorAll('tbody tr')],details=[...c.querySelectorAll('.record-detail')],nav=list.querySelector('.record-nav');
  const input=nav.querySelector('input'),prev=nav.querySelector('[data-prev]'),next=nav.querySelector('[data-next]'),status=nav.querySelector('[role=status]');
+ for(const wrapper of c.querySelectorAll('.source-wrapper'))list.parentElement.append(wrapper);
+ const output=element('p'),notice=element('div'),copy=c.querySelector('[data-copy]');
+ const printed=element('p');
+ printed.className='printed-selection';
+ c.querySelector('.provenance').after(printed);
+ output.className='output-scope';
+ notice.className='match-note';notice.setAttribute('role','status');
+ list.before(notice);
+ copy.before(output);
+ const single=rows.length===1;
+ if(single){
+  nav.querySelector('input').placeholder=ja?'項目名・値':'Field or value';
+  list.classList.add('one-record');
+  nav.querySelector('label').firstChild.textContent=ja?'項目を探す':'Find field';
+ }
+ const previous=element('button',ja?'前の一致':'Previous hit'),following=element('button',ja?'次の一致':'Next hit');
+ for(const button of [previous,following])button.type='button';
+ const count=element('span');
+ notice.append(count,previous,following);
+ let query='',fileOnly=false;
  let selected=0,offset=0,matches=rows.map((_,i)=>i);
- function show(i){selected=i;details.forEach((d,j)=>d.hidden=j!==i);rows.forEach((r,j)=>{const a=r.querySelector('a');if(j===i)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});}
+ function show(i){selected=i;details.forEach((d,j)=>d.hidden=j!==i);rows.forEach((r,j)=>{const a=r.querySelector('a');if(j===i)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');});update();}
  function page(){const visible=new Set(matches.slice(offset,offset+25));rows.forEach((r,i)=>r.hidden=!visible.has(i));prev.disabled=offset===0;next.disabled=offset+25>=matches.length;
  status.textContent=matches.length?(offset+1)+'–'+Math.min(offset+25,matches.length)+' / '+matches.length:(ja?'該当なし':'No matches');}
  // Search contract: only explicit model-backed record term regions.
@@ -440,9 +634,50 @@ function setupRecords(c){
   }
   return terms;
  }));
- function find(){const term=input.value.toLowerCase();matches=rows.map((_,i)=>i).filter(i=>!term||terms[i].some(t=>t.includes(term)));offset=0;if(!matches.includes(selected))show(matches.length?matches[0]:-1);else offset=Math.floor(matches.indexOf(selected)/25)*25;page();}
+ function update(){
+  const total=rows.length,position=matches.indexOf(selected);
+  const size=fileOnly?0:matches.length;
+  const scope=ja?'印刷・コピー対象はファイル全体（全'+total+'件）':'Print and copy include the entire file ('+total+' records)';
+  const selection=ja?'選択 '+(selected<0?'なし':(selected+1)+'件目'):'Selected record: '+(selected<0?'—':selected+1);
+  const summary=selection+(query?(ja?' · 一致 '+size+'件':' · Matches: '+size):'');
+  output.textContent=summary+' · '+scope;
+  printed.hidden=!query&&total===1;
+  printed.textContent=summary+(ja?' · 印刷は全'+total+'件':' · Printed records: '+total);
+  notice.hidden=!query&&single;
+  previous.hidden=following.hidden=!query||size<2;
+  list.classList.toggle('searching',!!query);
+  const state=fileOnly?(ja?'ファイルのみ一致。表示中のレコードは検索結果ではありません':'File match only. Displayed records are unfiltered'):
+    query?(ja?'一致レコード '+(position+1)+' / '+size:'Matching records '+(position+1)+' / '+size):
+    (ja?'選択 '+(selected+1)+' / '+total:'Selected '+(selected+1)+' / '+total);
+  count.textContent=state+' · '+scope;
+  for(const e of c.querySelectorAll('.term-hit'))e.classList.remove('term-hit');
+  if(query&&selected>=0&&!fileOnly){
+   for(const e of details[selected].querySelectorAll('.literal,.display-label,.field-key,.record-title')){
+    if(e.textContent.toLowerCase().includes(query))e.classList.add('term-hit');
+   }
+  }
+ }
+ function find(global=false){
+  query=input.value.toLowerCase();
+  matches=rows.map((_,i)=>i).filter(i=>!query||terms[i].some(t=>t.includes(query)));
+  fileOnly=global&&!!query&&!matches.length;
+  if(fileOnly)matches=rows.map((_,i)=>i);
+  if(!matches.includes(selected))selected=matches.length?matches[0]:-1;
+  offset=Math.max(0,Math.floor(matches.indexOf(selected)/25)*25);
+  show(selected);page();
+ }
+ function step(delta){
+  const nextIndex=(matches.indexOf(selected)+matches.length+delta)%matches.length;
+  offset=Math.floor(nextIndex/25)*25;show(matches[nextIndex]);page();
+ }
+ previous.onclick=()=>step(-1);following.onclick=()=>step(1);
+ let lastGlobal='';
+ recordSearch.set(c,(term,reset=false)=>{
+  if(!reset&&lastGlobal===term)return;
+  lastGlobal=term;input.value=q.value;find(true);
+ });
  function selectRecord(id){const i=details.findIndex(d=>d.id===id);if(i<0)return null;
-  if(!matches.includes(i)){input.value='';matches=rows.map((_,j)=>j);}
+  if(!matches.includes(i)||fileOnly){input.value='';find();}
   offset=Math.floor(matches.indexOf(i)/25)*25;show(i);page();return details[i];}
  recordNavigation.set(c.id,selectRecord);
  function restoreHash(){selectRecord(location.hash.slice(1));}
@@ -452,7 +687,7 @@ function setupRecords(c){
   if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
   e.preventDefault();show(i);details[i].scrollIntoView({block:'start'});
  });
- input.addEventListener('input',find);prev.onclick=()=>{offset=Math.max(0,offset-25);page()};next.onclick=()=>{offset+=25;page()};
+ input.addEventListener('input',()=>find());prev.onclick=()=>{offset=Math.max(0,offset-25);page()};next.onclick=()=>{offset+=25;page()};
  nav.hidden=false;show(0);page();restoreHash();
 }
 for(const c of cards){
@@ -482,8 +717,79 @@ for(const link of document.querySelectorAll('[data-record-link],[data-design-fil
  navigateTarget(link.getAttribute('href').slice(1),false);
 });
 window.addEventListener('hashchange',()=>navigateTarget(location.hash.slice(1),true));
+// Enhance only bounded, rendered record cells. No parsing of complete sources
+// or untrusted HTML. Keep literal textContent and canonical copy unchanged.
+function annotateRecords(){
+ const targets=new Map(),refs=[];
+ const ids=new Map([['describe_vpcs','VpcId'],['describe_subnets','SubnetId'],
+  ['describe_security_groups','GroupId'],['describe_volumes','VolumeId']]);
+ const kinds=new Map([['["VpcId"]','VpcId'],['["SubnetId"]','SubnetId'],
+  ['["SecurityGroups"][]["GroupId"]','GroupId'],['["BlockDeviceMappings"][]["Ebs"]["VolumeId"]','VolumeId']]);
+ const labels=new Map([['null',ja?'ヌル値':'null value'],['[]',ja?'空の配列':'empty array'],
+  ['{}',ja?'空のオブジェクト':'empty object'],['""',ja?'空文字列':'empty string']]);
+ const states=new Map([['running','稼働中'],['stopped','停止中'],['available','利用可能'],
+  ['in-use','使用中'],['pending','保留中'],['enabled','有効'],['disabled','無効']]);
+ for(const c of cards){
+  const {account,region,service,operation}=c.dataset;
+  for(const code of c.querySelectorAll('.sheet .literal,.cell-value .literal')){
+   const raw=code.textContent;
+   if(labels.has(raw))code.dataset.hint=labels.get(raw);
+   if(!raw.startsWith('"')||raw.length>130)continue;
+   const value=raw.slice(1,-1);
+   if(/^[a-zA-Z][\w./:-]*$/.test(value)&&!['true','false','null','NaN','Infinity'].includes(value)){
+    const quote=element('span','"');quote.className='quote';
+    code.replaceChildren(quote,value,quote.cloneNode(true));
+   }
+   if(service!=='ec2'||!value||raw.includes('\\'))continue;
+   const detail=code.closest('.record-detail');
+   if(!detail||!detail.closest('[data-service-aware]'))continue;
+   const root=detail.querySelector('.record-title .field-path code')?.textContent;
+   const path=code.closest('.cell-value,tr')?.querySelector('.field-path code')?.textContent;
+   if(!root||!path?.startsWith(root))continue;
+   const rel=path.slice(root.length).replace(/\[\d+\]/g,'[]');
+   const instance=operation==='describe_instances';
+   if(ja&&states.has(value)&&((instance&&['["State"]["Name"]','["Monitoring"]["State"]'].includes(rel))||
+       (['describe_volumes','describe_vpcs','describe_subnets'].includes(operation)&&rel==='["State"]')))
+    code.dataset.hint=states.get(value);
+   const key=kind=>JSON.stringify([account,region,kind,value]);
+   const id=ids.get(operation);
+   if(id&&rel==='["'+id+'"]'){
+    const k=key(id);targets.set(k,targets.has(k)?null:detail);
+   }
+   if(instance&&kinds.has(rel))refs.push([code,value,key(kinds.get(rel)),account]);
+  }
+ }
+ for(const [code,value,key,account] of refs){
+  const target=/^[0-9]{12}$/.test(account)&&code.closest('article').dataset.region!=='~unknown'?targets.get(key):null;
+  if(target){
+   const link=element('a',ja?'詳細へ':'View record');
+   link.className='reference';link.href='#'+target.id;
+   link.addEventListener('click',e=>{
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    if(target.closest('article').hidden)document.getElementById('reset').click();
+    navigateTarget(target.id,false);
+   });
+   code.after(link);
+  }else{
+   const multi=!!document.querySelector('.back');
+   const button=element('button',multi?(ja?'IDを選択':'Select ID'):(ja?'IDを検索':'Find ID'));
+   button.type='button';button.className='reference';
+   button.onclick=()=>{
+    if(multi){
+     const range=document.createRange();range.selectNodeContents(code);
+     const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+    }else{
+     filters.forEach(f=>f.value='');q.value=value;apply();q.focus();
+     document.getElementById('contents')?.scrollIntoView();
+    }
+   };
+   code.after(button);
+  }
+ }
+}
+annotateRecords();
 function showRaw(b){const c=b.parentElement;if(active&&active.c===c)closeLazy();choose(c,'raw');}
-document.body.classList.add('enhanced');document.querySelector('#print-details').addEventListener('change',e=>document.body.classList.toggle('print-details',e.target.checked));document.querySelector('#technical').addEventListener('change',e=>document.body.classList.toggle('technical',e.target.checked));document.querySelector('#reset').addEventListener('click',()=>{q.value='';filters.forEach(f=>f.value='');apply();q.focus()});document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
+document.body.classList.add('enhanced');document.querySelector('#print-details').addEventListener('change',e=>document.body.classList.toggle('print-details',e.target.checked));document.querySelector('#technical').addEventListener('change',e=>document.body.classList.toggle('technical',e.target.checked));document.querySelector('#reset').addEventListener('click',()=>{q.value='';filters.forEach(f=>f.value='');for(const reset of recordSearch.values())reset('',true);apply();q.focus()});document.querySelector('.controls').hidden=false;scope();q.addEventListener('input',apply);filters.forEach(f=>f.addEventListener('change',apply));
 """ + COPY_SCRIPT + "})();"
 
 
@@ -1597,6 +1903,24 @@ def design_heading(rule, value, lang, ordinal):
 _UNPLANNED = object()
 
 
+# Optional display annotations apply only to top-level fields of recognized
+# records. The unchanged JSON literal is the sole value for search and copy.
+FIELD_UNITS = {
+    ("ec2", "describe_volumes", "Size"): ("GiB", "GiB"),
+    ("lambda", "list_functions", "MemorySize"): ("MB", "MB"),
+    ("lambda", "list_functions", "Timeout"): ("s", "秒"),
+    ("rds", "describe_db_instances", "AllocatedStorage"): ("GiB", "GiB"),
+    ("rds", "describe_db_instances", "BackupRetentionPeriod"): ("days", "日"),
+}
+
+
+def field_unit(entry, key, lang):
+    if not entry:
+        return ""
+    units = FIELD_UNITS.get((entry.service, entry.operation, key))
+    return units[lang == "ja"] if units else ""
+
+
 def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES, entry=None, article_id=0, record_plan=_UNPLANNED, capture=None, design_document=True, with_mode=False):
     """Complete document-first sheets with exact paths and bounded optional table."""
     _, _, _, _, _, obj, arr, root, _ = VIEW_LABELS[lang]
@@ -1705,9 +2029,11 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
         else:
             key_class = "field-key technical-key" if refined and base_path and field_label(path[len(base_path):]) else "field-key"
             original = (f'<small class="{key_class}"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
+            unit = field_unit(entry, key, lang) if base_path and len(path)==len(base_path)+1 and isinstance(v, Number) else ""
+            suffix = f' <small class="unit">{unit}</small>' if unit and unit not in label else ""
             rendered = literal(v)
             long_attr = ' class="long-value"' if len(rendered) > 800 else ""
-            emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{value_term}>{rendered}</code></td></tr>')
+            emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{value_term}>{rendered}</code>{suffix}</td></tr>')
 
     def section_table(node, spec, heading, record_path, planned, section_label):
         columns, rows = planned
@@ -1868,7 +2194,8 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                 elif isinstance(v[key], (dict, list)) or len(pretty(v[key])) > 120:
                     cell = "詳細参照" if ja else "See detail"
                 else:
-                    cell = literal(v[key])
+                    unit = field_unit(entry, key, lang) if isinstance(v[key], Number) else ""
+                    cell = literal(v[key]) + (f" {unit}" if unit else "")
                 emit(f'<td>{cell}</td>')
             emit('</tr>')
         emit('</tbody></table></div>')
@@ -1996,7 +2323,9 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
                     charge()
                     label = (legacy_field_label(entry, key) if dense and ja and entry and presentation(entry) is not None else None)
                     friendly = f'<span class="display-label">{esc(label)}</span><br>' if label and label != key else ""
-                    emit(f'<th scope="col">{friendly}<code>{esc(json_string(key))}</code></th>')
+                    unit = field_unit(entry, key, lang) if records else ""
+                    suffix = f" ({unit})" if unit and all(isinstance(row[key], Number) for row in value) else ""
+                    emit(f'<th scope="col">{friendly}<code>{esc(json_string(key))}</code>{suffix}</th>')
                 emit('</tr></thead><tbody>')
                 for i, row in enumerate(value, 1):
                     emit('<tr>')
@@ -2220,7 +2549,8 @@ def document_chapters(groups, lang, account, unknown, meta, invalid):
             scope_title = f'{account}: {scope[0] or unknown} · {("収集リージョン" if lang=="ja" else "Scan region")}: {scope[1] or unknown}'
             chapters[key] = (scope, scope_title, title, True, [])
         chapters[key][-1].append(group)
-    return list(chapters.values())
+    # Keep capture metadata accessible after the configuration chapters.
+    return sorted(chapters.values(), key=lambda chapter: chapter[0][1] == "")
 
 
 def subject_file_label(subject, entry, lang):
@@ -2276,15 +2606,8 @@ def render_overview(append, entries, plan, chapters, lang, optional=True):
             scope_open = scope
             scope_count += 1
             opened = ' open' if scope_count <= MAX_OPEN_SCOPES else ''
-            stamp = f' · {esc(scope[2])}' if scope[2] else ""
-            region_label = "収集リージョン" if lang == "ja" else "Scan region"
-            if scope[1] or scope[2]:
-                scope_label = f'{esc(account)}: {esc(scope[0] or unknown)}<small>{region_label}: {esc(scope[1] or unknown)}{stamp}</small>'
-            elif scope[0]:
-                scope_label = f'{esc(account)}: {esc(scope[0])}'
-            else:
-                scope_label = "収集メタデータ・範囲不明の入力" if lang=="ja" else "Capture metadata and unscoped inputs"
-            append(f'<li class="design-scope"><details{opened}><summary><span class="scope-title">{scope_label}</span></summary><ul>')
+            heading = scope_heading(scope, groups, entries, lang, account, unknown)
+            append(f'<li class="design-scope"><details{opened}><summary>{heading}</summary><ul>')
         append(f'<li data-chapter-link="{i}"><a href="#chapter-{i}">{esc(domain_title)}</a><ul class="design-kinds">')
         for group in groups:
             ids = group.article_ids
@@ -2445,7 +2768,7 @@ def render_multi_index(entries, root_name, lang, plan):
     out = [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
            f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
            f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)} · {index_label}</title><style>{style}</style></head><body>',
-           f'<header><h1>{esc(title)} · {index_label}</h1><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
+           f'<header><h1>{esc(title)} · {index_label}</h1>{document_info(root_name, lang)}',
            f'<p>{esc(warning)}</p><p>{esc(files)}: {len(entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in entries)}</p>',
            f'<p class="page-scope">{esc(note)}</p></header>']
     if metadata_only(entries):
@@ -2471,14 +2794,8 @@ def render_multi_index(entries, root_name, lang, plan):
             previous = scope
             scope_count += 1
             opened = " open" if scope_count<=MAX_OPEN_SCOPES else ""
-            if scope[1] or scope[2]:
-                region_label = "収集リージョン" if lang=="ja" else "Scan region"
-                heading = f'{account}: {scope[0] or unknown} · {region_label}: {scope[1] or unknown} · {scope[2]}'
-            elif scope[0]:
-                heading = f'{account}: {scope[0]}'
-            else:
-                heading = "収集メタデータ・範囲不明の入力" if lang=="ja" else "Capture metadata and unscoped inputs"
-            out.append(f'<li class="design-scope"><details{opened}><summary>{esc(heading)}</summary><ul>')
+            heading = scope_heading(scope, groups, entries, lang, account, unknown)
+            out.append(f'<li class="design-scope"><details{opened}><summary>{heading}</summary><ul>')
         out.append(f'<li>{esc(domain_title)}<ul class="design-kinds">')
         for group in groups:
             label = group_label(group,plan.sources,entries,lang)
@@ -2572,18 +2889,23 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
         out.append(fragment)
 
     page_note = ""
+    tab = title
+    search = "ファイル内の設定を検索" if lang == "ja" else "Search across files"
     if page_group is not None:
+        tab = " · ".join(filter(None, (group_label(page_group, sources, entries, lang),
+                                      page_group.scope.region, page_group.scope.account,
+                                      str(page_group.group_id), title)))
         search = "このページ内を検索" if lang=="ja" else "Search this page"
         back = "構成目次に戻る" if lang == "ja" else "Back to contents"
         global_count = "レポート全体の入力ファイル" if lang == "ja" else "Report-wide input files"
-        page_note = (f'<p><a href="index.html#group-{page_group.group_id}">{back}</a></p>'
+        page_note = (f'<p class="back"><a href="index.html#group-{page_group.group_id}">{back}</a></p>'
                      f'<p class="page-scope">{esc(page_scope)} · {global_count}: {len(entries)}</p>')
     for fragment in [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
            f'<meta http-equiv="Content-Security-Policy" content="{esc(csp)}">',
-           f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(title)}</title><style>{STYLE}</style></head><body>',
-           f'<header><h1>{esc(title)}</h1><p class="document-subtitle">{("構成パラメータシート" if lang == "ja" else "Configuration parameter sheets")}</p><p class="muted">{esc(root_name)} · {VERSION} · upstream {BASELINE}</p>',
+           f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(tab)}</title><style>{STYLE}</style></head><body>',
+           f'<header><h1>{esc(title)}</h1><p class="document-subtitle">{("構成パラメータシート" if lang == "ja" else "Configuration parameter sheets")}</p>{document_info(root_name, lang)}',
            f'{page_note}<p>{esc(warning)}</p><p>{esc(files)}: {len(active_entries)} · {esc(diagnostics)}: {sum(bool(e.error) for e in active_entries)}</p>',
-           f'<p class="print-note">{esc(print_note)}</p><p class="muted">{("検索・絞り込みは入力ファイル単位。コピーは元のJSON全体。" if lang == "ja" else "Report search and filters select input files. Copy uses the complete source JSON.")}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(active_entries)) + "/" + str(len(active_entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
+           f'<p class="print-note">{esc(print_note)}</p><p class="instructions">{("検索・絞り込みは入力ファイル単位。コピーは元のJSON全体。" if lang == "ja" else "Report search and filters select input files. Copy uses the complete source JSON.")}</p><p class="print-scope">{esc(("掲載範囲: " if lang == "ja" else "Printed scope: ") + str(len(active_entries)) + "/" + str(len(active_entries)))}</p><div class="controls" hidden><label>{esc(search)}<input id="q" type="search"></label>']:
         append(fragment)
     operation_kinds = {}
     for article_id in active_ids:
@@ -2616,7 +2938,8 @@ def _render(entries, root_name, lang, allow_structured, service_aware=True, desi
         append(f'<h2 class="chapter" id="chapter-{i}" data-chapter-heading="{i}">{i}. {esc(chapter_title)}</h2>')
         for group in groups:
             label = group_label(group, sources, entries, lang)
-            append(f'<h3 class="group-heading" id="group-{group.group_id}" data-group-heading="{group.group_id}">{esc(label)}</h3>')
+            duplicate = " data-single" if len(group.article_ids) == 1 else ""
+            append(f'<h3 class="group-heading" id="group-{group.group_id}" data-group-heading="{group.group_id}"{duplicate}>{esc(label)}</h3>')
             for article_id in group.article_ids:
                 render_article(append, entries[article_id-1], sources[article_id-1],
                                i, group.group_id, plans[article_id-1], design.get(article_id), lang, allow_structured)

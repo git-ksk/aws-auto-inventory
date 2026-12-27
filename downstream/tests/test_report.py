@@ -81,6 +81,27 @@ class LeafExtract(HTMLParser):
             owner[kind] += data
 
 
+class ReadabilityTests(unittest.TestCase):
+    def test_explicit_names_and_conflicts(self):
+        aliases = {}
+        key = "000000000001"
+        record = {"id": key, "name": "Sample"}
+        report.collect_names(aliases, "", [record, {"name": "Unknown"}])
+        self.assertEqual(aliases, {key: "Sample"})
+        report.collect_names(aliases, key, dict(record, name="Other"))
+        report.collect_names(aliases, key, record)
+        self.assertIsNone(aliases[key])
+        report.collect_names(aliases, "000000000002", record)
+        self.assertIsNone(aliases["000000000002"])
+
+    def test_units_require_exact_operation(self):
+        volume = report.Entry("test.json", service="ec2", operation="describe_volumes")
+        self.assertEqual(report.field_unit(volume, "Size", "ja"), "GiB")
+        self.assertEqual(report.field_unit(volume, "size", "ja"), "")
+        volume.operation = "describe_instances"
+        self.assertEqual(report.field_unit(volume, "Size", "en"), "")
+
+
 class ReportTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

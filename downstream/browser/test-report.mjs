@@ -214,6 +214,30 @@ try {
           await page.locator('a[href="'+kind+'-'+lang+'.html"]').click();
           assert.match(await page.locator('header').innerText(),lang==='en'?/Fictional sample data only/:/すべて架空/);
           assert.equal(await page.locator('article').count(),kind==='single'?12:27);
+          if(kind==='single'){
+            const query=page.locator('#q');
+            await query.fill('vol-fictional-single-064');
+            const volumes=page.locator('article[data-operation=describe_volumes]');
+            assert.match(await volumes.locator('.record-detail:visible').innerText(),/vol-fictional-single-064/);
+            assert.ok(await volumes.locator('.term-hit:visible').count()>0);
+            assert.match(await volumes.locator('.output-scope').innerText(),/65/);
+            await query.fill('vol-fictional-single-06');
+            await volumes.locator('.match-note button').last().click();
+            assert.match(await volumes.locator('.record-detail:visible').innerText(),/vol-fictional-single-060/);
+            await query.fill('absent-028-fictional');
+            assert.ok(await page.locator('#contents').isHidden());
+            await page.locator('#reset').click();
+            assert.ok(await page.locator('#contents').isVisible());
+          }else{
+            const source=page.locator('article[data-operation=describe_instances]').first();
+            const links=source.locator('a.reference');
+            assert.ok(await links.count()>0);
+            assert.ok(await links.evaluateAll(items=>items.every(a=>{
+              const origin=a.closest('article').dataset;
+              const dest=document.getElementById(a.hash.slice(1)).closest('article').dataset;
+              return origin.account===dest.account&&origin.region===dest.region;
+            })));
+          }
           const vpc=page.locator('article[data-operation=describe_vpcs]').first();
           assert.ok(await vpc.locator('.record-detail .sheet').first().isVisible());
           assert.match(await vpc.locator('.record-detail .record-title').first().innerText(),/"fictional-[^"]+" · "vpc-fictional-[^"]+" · VPC 1/);
