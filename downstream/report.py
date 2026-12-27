@@ -257,11 +257,12 @@ def read_snapshot(root):
                         else:
                             value = parse(raw)
                             try:
-                                if e.metadata:
-                                    collect_names(aliases, e.account, value)
                                 e.record_shape = bool(plan_records(value, e))
                                 e.observed_count = observed_record_count(value, e)
                                 e.value, e.view_nodes = pretty(value, with_node_count=True, count_limit=MAX_RECORD_NODES if e.record_shape else MAX_VIEW_NODES)
+                                # Rejected metadata must neither supply nor veto an account name.
+                                if e.metadata:
+                                    collect_names(aliases, e.account, value)
                             finally:
                                 del value
                             rendered += len(esc(e.value))
@@ -498,7 +499,7 @@ function element(tag,text){const e=document.createElement(tag);if(text!==undefin
     &&![...c.querySelectorAll('.display-label')].some(n=>n.textContent.toLowerCase().includes(term));
   if(c.hidden!==hide)c.hidden=hide;
   if(!hide){shown.add(c.dataset.chapter);groups.add(c.dataset.subjectGroup);}
-  if(!hide||!term)recordSearch.get(c)?.(term);
+  recordSearch.get(c)?.(term,false,hide&&!!term);
  }
  for(const e of document.querySelectorAll('[data-chapter-heading],[data-chapter-link]'))e.hidden=!shown.has(e.dataset.chapterHeading||e.dataset.chapterLink);
  for(const e of document.querySelectorAll('[data-file-link]'))e.hidden=document.getElementById('file-'+e.dataset.fileLink).hidden;
@@ -671,7 +672,9 @@ function setupRecords(c){
  }
  previous.onclick=()=>step(-1);following.onclick=()=>step(1);
  let lastGlobal='';
- recordSearch.set(c,(term,reset=false)=>{
+ recordSearch.set(c,(term,reset=false,defer=false)=>{
+  // A hidden file can miss intervening queries. Refresh it on re-entry.
+  if(defer){if(lastGlobal!==term)lastGlobal=null;return;}
   if(!reset&&lastGlobal===term)return;
   if(reset)selected=0;
   lastGlobal=term;input.value=q.value;find(true);

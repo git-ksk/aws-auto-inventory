@@ -221,6 +221,10 @@ try {
             assert.match(await hitFile.locator('.record-detail:visible').innerText(),/vol-fictional-single-064/);
             assert.ok(await hitFile.locator('.term-hit:visible').count()>0);
             assert.match(await hitFile.locator('.output-scope').innerText(),/65/);
+            await hitFile.locator('.record-nav input').fill('vol-fictional-single-000');
+            await query.fill('no-such-file-028');
+            await query.fill('vol-fictional-single-064');
+            assert.match(await hitFile.locator('.record-detail:visible').innerText(),/vol-fictional-single-064/);
             await query.fill('vol-fictional-single-06');
             await hitFile.locator('.match-note button').last().click();
             assert.match(await hitFile.locator('.record-detail:visible').innerText(),/vol-fictional-single-060/);
@@ -230,6 +234,8 @@ try {
             assert.equal(await hitFile.locator('.record-list tbody tr:visible').count(),25);
             assert.match(await hitFile.locator('.record-detail:visible').innerText(),/vol-fictional-single-000/);
             assert.ok(await page.locator('#contents').isVisible());
+            assert.equal(await page.locator('article[data-operation=describe_instances] a.reference').count(),0);
+            assert.ok(await page.locator('article[data-operation=describe_instances] button.reference').count()>0);
           }else{
             const source=page.locator('article[data-operation=describe_instances]').first();
             const links=source.locator('a.reference');
