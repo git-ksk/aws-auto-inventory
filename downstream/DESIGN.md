@@ -83,3 +83,9 @@ or topology assessment. The approved initial six-operation scope, adapter
 contract, residual-field requirements, user-task acceptance and CI strategy
 are defined in SERVICE_VIEWS.md. Do not replace the shared renderer with
 mandatory service-specific templates; no new collector behavior is approved.
+
+## 0.2.8 presentation boundaries
+
+Use explicit organization id/name pairs only. Conflicts suppress the alias. Treat related IDs as navigation aids within one validated snapshot. Resolve only unique rendered targets in a known matching account and region. Missing targets, ambiguous IDs and unknown accounts keep a manual lookup route. Search can select a record but cannot narrow the JSON used for copy or print.
+
+Unit hints use operation and field together. Sources are [EBS volume size](https://docs.aws.amazon.com/en_en/ebs/latest/userguide/ebs-creating-volume.html), [Lambda configuration](https://docs.aws.amazon.com/lambda/latest/api/API_FunctionConfiguration.html) and [RDS instance properties](https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBInstance.html). Do not infer units from a key alone.

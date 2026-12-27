@@ -2,6 +2,12 @@
 
 Only changes to this unofficial fork are listed here. Upstream releases and history remain in the root CHANGELOG.md.
 
+## 0.2.8 — unreleased
+
+- Connect file search to record selection, highlight hits and explain print and copy scope.
+- Prioritize configuration, distinguish account and page context, and navigate explicit EC2 references.
+- Improve narrow layouts, type and unit annotations, printed contents and page context. Preserve canonical JSON and the compact fallback.
+
 ## 0.2.7 — 2026-12-13 (JST)
 
 - Shared bilingual design taxonomy for specialized, generic, raw and diagnostic inputs, with explicit unknowns and capture-scope provenance.

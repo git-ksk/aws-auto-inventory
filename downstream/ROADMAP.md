@@ -138,7 +138,7 @@ Tracked by [#39](https://github.com/git-ksk/aws-auto-inventory/issues/39) and [m
 - [x] Functional, capacity, security and compatibility gates on exact fd1eccce (CI 48945313937); independent limited re-review ACCEPT, all five original findings closed. Same-input task comparison (48/48 per version) and sampled PC/mobile/actual A4 review complete; mixed-service baseline comparison recorded in ACCEPTANCE.md. Some redundant labels and whitespace remain as non-blocking polish.
 - [x] Final documentation-candidate CI (48946106926), explicit release approval, merge #40, verified [standalone ZIP](https://github.com/git-ksk/aws-auto-inventory/releases/tag/report-v0.2.5) and [public synthetic demo](https://git-ksk.github.io/aws-auto-inventory/); no new workflow or runtime dependency.
 
-After the released 0.2.6 design-document milestone, complete 0.2.7 navigation and optional multi-page output before integrating the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
+After the released 0.2.6 design-document milestone, follow 0.2.7 navigation and optional multi-page output with 0.2.8 readability improvements before integrating the accepted base into comparison PR #12 for 0.3.0. Prioritize further optional profiles (RDS, S3, IAM, Lambda, ELB, gateways/ENIs) according to observed use and coverage; no commitment to every AWS API. Cross-file topology and inferred network semantics are not part of this milestone.
 
 ### 0.2.6 — Resource-oriented AWS configuration design document
 
@@ -153,7 +153,7 @@ Deepen six existing profiles; retain 0.2.5 and generic fallback contracts.
 - [x] Refine VPC/subnet, route/SG, EC2/EBS design tables and supplemental provenance. All six implemented; scoped independent reviews and exact CI through 4c8efff passed.
 - [x] Compare same-input 0.2.5 task results, screenshots, sampled A4 PDF and performance; final job 182 passed 48/48 per version, 224/224 expected values and 104→48 navigation actions. Final independent static ACCEPT; exact product/test CI 49046419983 PASS (b23b6d4).
 - [x] Explicit merge/release approval, archive/demo publication and merged feature-branch cleanup. Report-v0.2.6 released; public demo bytes verified.
-- [ ] Integrate accepted base through 0.2.7 into PR #12 as separate 0.3.0 work.
+- [ ] Integrate accepted base through 0.2.8 into PR #12 as separate 0.3.0 work.
 
 ### 0.2.7 — Overview-first navigation and optional multi-page design document
 
@@ -183,6 +183,16 @@ in this milestone. Cross-page full-text search and automatic complete-export
 are deferred; single HTML remains the complete-report path. Implement WP2–WP6
 against the frozen contract; no merge or release without explicit approval.
 
+### 0.2.8 — Readability and navigation
+
+[Milestone 8](https://github.com/git-ksk/aws-auto-inventory/milestone/8) tracks the 36 observations in [#65](https://github.com/git-ksk/aws-auto-inventory/issues/65). Candidate implementation precedes comparison work.
+
+- Search, record selection and output scope (#51, #52)
+- First viewport, account context, split pages and single records (#53, #54, #55, #56)
+- Explicit references, field hierarchy, literal distinctions and verified units (#57, #58, #59, #60)
+- Narrow tables, A4 output, provenance and visual focus (#61, #62, #63, #64)
+- [ ] Verify the complete candidate in Downstream CI and review the rendered documents against #65. Merge and publication require separate approval.
+
 ### 0.3.0 — Explicitly selected comparison views
 
 The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2) tracks three open issues for [comparison PR #12](https://github.com/git-ksk/aws-auto-inventory/pull/12).
@@ -192,7 +202,7 @@ The [0.3.0 milestone](https://github.com/git-ksk/aws-auto-inventory/milestone/2)
 - [ ] [#16](https://github.com/git-ksk/aws-auto-inventory/issues/16) Explicitly present path-derived account (unknown if not established), region, service, API/metadata, snapshot and pointer. Do not claim authenticated collection provenance or introduce resource matching.
 - [ ] [#24](https://github.com/git-ksk/aws-auto-inventory/issues/24) High priority. Keep each column visibly linked to its source even when labels differ only in whitespace. Preserve the original labels and verify both languages on screen and in print without JavaScript.
 - [ ] [#26](https://github.com/git-ksk/aws-auto-inventory/issues/26) Read and parse each identical validated source once per comparison. Resolve pointers independently and preserve column order, diagnostics, source visibility, path checks and per-column byte accounting. Measure reads, parses, time and peak memory for repeated and distinct sources.
-- [ ] Incorporate all accepted 0.2.x changes through planned 0.2.7, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
+- [ ] Incorporate all accepted 0.2.x changes through planned 0.2.8, test comparison and existing report behavior, then complete usability acceptance, limited independent re-review, final CI and explicit merge/release approval.
 
 ### 0.4.0 — Sharing and audit support (subject to demonstrated need)
 

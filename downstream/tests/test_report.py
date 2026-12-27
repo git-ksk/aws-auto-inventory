@@ -81,6 +81,27 @@ class LeafExtract(HTMLParser):
             owner[kind] += data
 
 
+class ReadabilityTests(unittest.TestCase):
+    def test_explicit_names_and_conflicts(self):
+        aliases = {}
+        key = "000000000001"
+        record = {"id": key, "name": "Sample"}
+        report.collect_names(aliases, "", [record, {"name": "Unknown"}])
+        self.assertEqual(aliases, {key: "Sample"})
+        report.collect_names(aliases, key, dict(record, name="Other"))
+        report.collect_names(aliases, key, record)
+        self.assertIsNone(aliases[key])
+        report.collect_names(aliases, "000000000002", record)
+        self.assertIsNone(aliases["000000000002"])
+
+    def test_units_require_exact_operation(self):
+        volume = report.Entry("test.json", service="ec2", operation="describe_volumes")
+        self.assertEqual(report.field_unit(volume, "Size", "ja"), "GiB")
+        self.assertEqual(report.field_unit(volume, "size", "ja"), "")
+        volume.operation = "describe_instances"
+        self.assertEqual(report.field_unit(volume, "Size", "en"), "")
+
+
 class ReportTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -120,6 +141,21 @@ class ReportTests(unittest.TestCase):
             self.write(f"us-east-1/ec2-get_result_{i}.json", v)
         self.assertEqual(report.generate(self.root, self.output, "en"), 0)
         self.assertEqual(self.extract().values, values)
+
+    def test_rejected_metadata_cannot_supply_or_suppress_name(self):
+        org = self.parent / "organization-2026-01-01T12-00"
+        key = "000000000001"
+        deep = "[" * report.MAX_DEPTH + "0" + "]" * report.MAX_DEPTH
+        self.write("accounts.json", '[{"id":"' + key + '","name":"Rejected","extra":' + deep + '}]', org)
+        self.write(f"{key}/2026-01-01T12-01/us-east-1/s3-list_buckets.json", "[]", org)
+        for expected in ("", "Accepted"):
+            if expected:
+                self.write(f"{key}/account_info.json", '{"id":"' + key + '","name":"Accepted"}', org)
+            entries = report.read_snapshot(org)
+            self.assertTrue(next(e for e in entries if e.path == "accounts.json").error)
+            source = next(e for e in entries if not e.metadata)
+            self.assertFalse(source.error)
+            self.assertEqual(source.account_name, expected)
 
     def test_organization_metadata(self):
         org = self.parent / "organization-2026-01-01T12-00"
