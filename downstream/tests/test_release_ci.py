@@ -66,7 +66,7 @@ class PackageTests(unittest.TestCase):
 class AuditTests(unittest.TestCase):
     def test_actual_pins(self):
         pins = audit.packages()
-        self.assertIn(("npm", "playwright", "1.65.2"), pins)
+        self.assertIn(("npm", "playwright", "1.66.0"), pins)
         self.assertIn(("PyPI", "moto", "5.2.7"), pins)
         self.assertIn(("PyPI", "urllib3", "2.8.0"), pins)
         self.assertGreaterEqual(len(pins), 24)
