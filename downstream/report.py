@@ -420,7 +420,6 @@ button,.back a{cursor:pointer}button:disabled{cursor:default}
 .match-note,.output-scope{font-size:.85rem;color:#164761;overflow-wrap:anywhere}
 .match-note{border-left:4px solid #246183;background:#eff7fc;padding:.45rem .6rem;margin:.45rem 0}
 .match-note button{font-size:.84rem;margin-left:.4rem;border:1px solid #7297af;background:white;border-radius:.3rem}
-.unit{font-size:.9em;color:#365268}
 .sheet thead th:first-child:not([colspan]){width:32%}
 .sheet thead .print-record-heading th{width:auto}
 .sheet td,.nested-sheet td{line-height:1.45}
@@ -2030,10 +2029,10 @@ def structured(value, lang, node_limit=MAX_VIEW_NODES, byte_limit=MAX_VIEW_BYTES
             key_class = "field-key technical-key" if refined and base_path and field_label(path[len(base_path):]) else "field-key"
             original = (f'<small class="{key_class}"{term}>{esc(key)}</small>' if isinstance(key, str) and label != key else "")
             unit = field_unit(entry, key, lang) if base_path and len(path)==len(base_path)+1 and isinstance(v, Number) else ""
-            suffix = f' <small class="unit">{unit}</small>' if unit and unit not in label else ""
+            suffix = f" {unit}" if unit and unit not in label else ""
             rendered = literal(v)
             long_attr = ' class="long-value"' if len(rendered) > 800 else ""
-            emit(f'<tr{long_attr}><th scope="row"><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{value_term}>{rendered}</code>{suffix}</td></tr>')
+            emit(f'<tr{long_attr}><th scope=row><span class="display-label"{term}>{esc(label)}</span>{original}{path_markup(path)}</th><td><code class="literal"{value_term}>{rendered}</code>{suffix}</td></tr>')
 
     def section_table(node, spec, heading, record_path, planned, section_label):
         columns, rows = planned

@@ -217,13 +217,13 @@ try {
           if(kind==='single'){
             const query=page.locator('#q');
             await query.fill('vol-fictional-single-064');
-            const volumes=page.locator('article[data-operation=describe_volumes]');
-            assert.match(await volumes.locator('.record-detail:visible').innerText(),/vol-fictional-single-064/);
-            assert.ok(await volumes.locator('.term-hit:visible').count()>0);
-            assert.match(await volumes.locator('.output-scope').innerText(),/65/);
+            const hitFile=page.locator('article[data-operation=describe_volumes][data-region=ap-northeast-1]');
+            assert.match(await hitFile.locator('.record-detail:visible').innerText(),/vol-fictional-single-064/);
+            assert.ok(await hitFile.locator('.term-hit:visible').count()>0);
+            assert.match(await hitFile.locator('.output-scope').innerText(),/65/);
             await query.fill('vol-fictional-single-06');
-            await volumes.locator('.match-note button').last().click();
-            assert.match(await volumes.locator('.record-detail:visible').innerText(),/vol-fictional-single-060/);
+            await hitFile.locator('.match-note button').last().click();
+            assert.match(await hitFile.locator('.record-detail:visible').innerText(),/vol-fictional-single-060/);
             await query.fill('absent-028-fictional');
             assert.ok(await page.locator('#contents').isHidden());
             await page.locator('#reset').click();
